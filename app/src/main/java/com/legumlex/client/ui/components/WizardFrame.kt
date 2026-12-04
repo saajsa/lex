@@ -425,7 +425,8 @@ fun WizardDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 // Undimmed, the page shows above a dialog kept below the status bar; where the
                 // dialog runs under either bar, the frame below is padded clear of it.
                 w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-                w.setDimAmount(0f)
+                // Undimmed by clearing the dim flag, not a zero dim: a dimming window makes the system draw light status icons over a light page.
+                w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
                 androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
                     isAppearanceLightStatusBars = !dark
