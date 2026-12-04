@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -266,7 +267,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val darkRoute = currentRoute?.substringBefore("?") == Route.BoardSheet.path.substringBefore("?") || orderViewer
     Scaffold(
         containerColor = if (darkRoute) com.legumlex.client.ui.theme.Zinc950 else com.legumlex.client.ui.theme.Lex.colors.background,
-        topBar = { androidx.compose.foundation.layout.Column {
+        // REQ-065: this Column is always a top bar to the Scaffold, which then adds no status-bar inset of its own; where the
+        // header is hidden (framed wizards, the desk, the sheet) the Column keeps that inset itself, as the shell did before REQ-055.
+        topBar = { androidx.compose.foundation.layout.Column(if (showAppHeader(currentRoute)) Modifier else Modifier.statusBarsPadding()) {
             if (showAppHeader(currentRoute)) {
                 val headerBody: @Composable () -> Unit = { AppHeader(
                     showBack = showHeaderBack(currentRoute, canPop),

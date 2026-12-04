@@ -333,8 +333,6 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
         return false
     }
 
-    init { go { if (accountEntry) { acctStarted = true; enterAccount(true) } else next() } }
-
     private val t get() = _ui.value.terms
     private val ctx get() = t.context
 
@@ -2178,6 +2176,9 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
     }
 
     // ---- Words --------------------------------------------------------------------
+
+    // Last in the class (REQ-066): go() runs at once on Main.immediate, so every property above must already be initialised.
+    init { go { if (accountEntry) { acctStarted = true; enterAccount(true) } else next() } }
 
     companion object {
         val AREA = mapOf(

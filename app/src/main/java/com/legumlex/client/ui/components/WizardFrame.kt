@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -408,9 +409,9 @@ fun WizardDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // dialog runs past the bar, and the frame is padded by that much.
     val density = LocalDensity.current
     val navBottom = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
-    val screen = androidx.compose.ui.platform.LocalView.current.rootView.let { v ->
-        IntArray(2).also { v.getLocationOnScreen(it) }[1] + v.height
-    }
+    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
+    val rootTop = androidx.compose.ui.platform.LocalView.current.rootView.let { v -> IntArray(2).also { v.getLocationOnScreen(it) }[1] }
+    val screen = rootTop + androidx.compose.ui.platform.LocalView.current.rootView.height
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -419,18 +420,13 @@ fun WizardDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         val dark = com.legumlex.client.ui.theme.Lex.colors.isDark
         androidx.compose.runtime.SideEffect {
             window?.let { w ->
-                // Android keeps a dialog under the status bar, whatever it asks for;
-                // undimmed, the page's own head shows above it. Its foot is drawn
-                // under the navigation bar, so the frame is padded clear of that.
+                // Edge to edge comes from DialogProperties(decorFitsSystemWindows = false); the
+                // bars are transparent from the theme below Android 15 and always from 15 on.
+                // Undimmed, the page shows above a dialog kept below the status bar; where the
+                // dialog runs under either bar, the frame below is padded clear of it.
                 w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setDimAmount(0f)
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-                @Suppress("DEPRECATION")
-                run {
-                    w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-                    w.statusBarColor = android.graphics.Color.TRANSPARENT
-                    w.navigationBarColor = android.graphics.Color.TRANSPARENT
-                }
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
                 androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
@@ -438,10 +434,15 @@ fun WizardDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
             }
         }
         var over by remember { mutableStateOf(0) }
+        var under by remember { mutableStateOf(0) }
         Box(
             Modifier.fillMaxSize()
-                .onGloballyPositioned { c -> over = ((c.positionOnScreen().y + c.size.height) - (screen - navBottom)).toInt().coerceAtLeast(0) }
-                .background(BodyBg).padding(bottom = with(density) { over.toDp() }),
+                .onGloballyPositioned { c ->
+                    over = ((c.positionOnScreen().y + c.size.height) - (screen - navBottom)).toInt().coerceAtLeast(0)
+                    // Android 15+ may lay the dialog under the status bar too: keep the head clear of it.
+                    under = ((rootTop + statusTop).toFloat() - c.positionOnScreen().y).toInt().coerceAtLeast(0)
+                }
+                .background(BodyBg).padding(top = with(density) { under.toDp() }, bottom = with(density) { over.toDp() }),
         ) { content() }
     }
 }

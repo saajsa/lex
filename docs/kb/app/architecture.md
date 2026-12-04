@@ -50,6 +50,7 @@ Two token systems coexist: `ui/theme` (`Lex.colors`) and `ahc/theme` (`LlColor`,
 - `ProfileHub.refresh` once a signed-in screen is reached [:146-153].
 - Scaffold: `topBar = AppHeader(...)`, `bottomBar = LegumBottomBar(navController, lead)` [:157-181].
 - Per-route status/nav-bar icon colours; Splash and Login drawn edge to edge; 28 dp bottom lift so content clears the raised centre circle; `Modifier.grain()` paper texture over page content [:183-210].
+- Edge to edge (REQ-065, 2026-12-04): every activity calls `enableEdgeToEdge()`; the app code calls no `Window.setStatusBarColor`/`setNavigationBarColor`/`setDecorFitsSystemWindows`. `themes.xml` keeps both bar colours transparent only for dialog windows below Android 15 (`WizardDialog` inherits them; ignored from 15 on). `WizardDialog` pads its frame by the measured overlap with the status bar (top) and navigation bar (foot). The shell's `topBar` is always a Column (REQ-055 added the demo banner to it), so the Scaffold adds no status-bar inset of its own; where the header is hidden the Column takes `statusBarsPadding()` itself (REQ-065; before it, framed wizards, the desk and the sheet drew under the status bar, Close unreachable). Status: built; checked on the Android 17 emulator (framed wizard and desk, gesture and 3-button, light and dark), WizardDialog not yet.
 
 ## 4. Navigation
 
