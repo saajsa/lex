@@ -358,6 +358,25 @@ fun showAppHeader(route: String?): Boolean {
     return b !in headerHiddenBases
 }
 
+/**
+ * Header-hidden screens that keep clear of the status bar themselves (their own
+ * Scaffold or bar takes the inset); the shell must not add it again (REQ-065).
+ */
+private val selfInsetBases = setOf(
+    Route.AhcDocumentViewer.path,
+    Route.DocFileViewer.path.substringBefore("?"),
+    Route.NoticeDocViewer.path.substringBefore("?"),
+    Route.CaseDocViewer.path.substringBefore("?"),
+    Route.VideoLobby.path,
+    Route.DoLanding.path.substringBefore("?"),
+)
+
+/** Where the header is hidden, the shell keeps the page clear of the status bar, except on screens that do it themselves. */
+fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases
+
+/** The self-insetting screens draw their own dark head under the status bar, so its icons are light (REQ-065). */
+fun drawsOwnDarkStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) in selfInsetBases
+
 /** Back arrow shows on any non-tab screen that has somewhere to return to. */
 fun showHeaderBack(route: String?, canPop: Boolean): Boolean {
     val b = routeBase(route) ?: return false

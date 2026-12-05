@@ -268,8 +268,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
     Scaffold(
         containerColor = if (darkRoute) com.legumlex.client.ui.theme.Zinc950 else com.legumlex.client.ui.theme.Lex.colors.background,
         // REQ-065: this Column is always a top bar to the Scaffold, which then adds no status-bar inset of its own; where the
-        // header is hidden (framed wizards, the desk, the sheet) the Column keeps that inset itself, as the shell did before REQ-055.
-        topBar = { androidx.compose.foundation.layout.Column(if (showAppHeader(currentRoute)) Modifier else Modifier.statusBarsPadding()) {
+        // header is hidden (framed wizards, the desk, the sheet) the Column keeps that inset itself, as the shell did before REQ-055;
+        // not on the viewers that take it themselves (shellPadsStatusBar), which would then get it twice.
+        topBar = { androidx.compose.foundation.layout.Column(if (com.legumlex.client.ui.navigation.shellPadsStatusBar(currentRoute)) Modifier.statusBarsPadding() else Modifier) {
             if (showAppHeader(currentRoute)) {
                 val headerBody: @Composable () -> Unit = { AppHeader(
                     showBack = showHeaderBack(currentRoute, canPop),
@@ -333,7 +334,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             val splash = currentRoute == Route.Splash.path
             val login  = currentRoute == Route.Choose.path
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
-            bars.isAppearanceLightStatusBars = if (splash || door || darkRoute || upgradeDarkNow) false else if (login) true else !themeDark
+            bars.isAppearanceLightStatusBars = if (splash || door || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
             // The bottom bar is black: light navigation icons wherever it shows.
             bars.isAppearanceLightNavigationBars = if ((edge && currentRoute != Route.Login.path) || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else !themeDark
         }
