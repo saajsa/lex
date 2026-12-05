@@ -96,7 +96,8 @@ private class CalendarViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun CalendarScreen(
     onBack: () -> Unit,
-    onOpenHearing: (String) -> Unit,
+    /** A hearing opens in its case, at that hearing (REQ-067 amendment). */
+    onOpenHearing: (Hearing) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = remember(context) { context.applicationContext as Application }
@@ -135,7 +136,7 @@ fun CalendarScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalendarBody(hearings: List<Hearing>, onOpenHearing: (String) -> Unit) {
+private fun CalendarBody(hearings: List<Hearing>, onOpenHearing: (Hearing) -> Unit) {
     val spacing = LocalSpacing.current
 
     val today = remember { LocalDate.now() }
@@ -226,7 +227,7 @@ private fun CalendarBody(hearings: List<Hearing>, onOpenHearing: (String) -> Uni
                     color = SecondaryText,
                     modifier = Modifier.padding(top = spacing.s2, bottom = 4.dp),
                 )
-                SheetHearingCard(h) { onOpenHearing(h.id) }
+                SheetHearingCard(h) { onOpenHearing(h) }
             }
         }
         Spacer(Modifier.height(spacing.s5))
@@ -334,7 +335,7 @@ private fun DayCell(
 }
 
 @Composable
-private fun SheetContent(day: LocalDate, hearings: List<Hearing>, onOpen: (String) -> Unit) {
+private fun SheetContent(day: LocalDate, hearings: List<Hearing>, onOpen: (Hearing) -> Unit) {
     val spacing = LocalSpacing.current
     Column(modifier = Modifier
         .fillMaxWidth()
@@ -354,7 +355,7 @@ private fun SheetContent(day: LocalDate, hearings: List<Hearing>, onOpen: (Strin
         )
         Spacer(Modifier.height(spacing.s3))
         hearings.forEach { h ->
-            SheetHearingCard(h) { onOpen(h.id) }
+            SheetHearingCard(h) { onOpen(h) }
             Spacer(Modifier.height(spacing.s2))
         }
     }

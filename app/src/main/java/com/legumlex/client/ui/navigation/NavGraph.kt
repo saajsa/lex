@@ -43,7 +43,7 @@ import com.legumlex.client.feature.finance.InvoiceDetailScreen
 import com.legumlex.client.feature.finance.InvoicesScreen
 import com.legumlex.client.feature.healthchecks.funnel.AhcFunnelScreen
 import com.legumlex.client.feature.healthchecks.funnel.OnboardingAhcHandoffScreen
-import com.legumlex.client.feature.hearings.HearingDetailScreen
+import com.legumlex.client.feature.hearings.HearingLinkScreen
 import com.legumlex.client.feature.home.HomeScreen
 import com.legumlex.client.feature.more.MoreScreen
 import com.legumlex.client.feature.projects.ProjectDetailScreen
@@ -563,11 +563,15 @@ fun LegumNavGraph(navController: NavHostController) {
         // --- Nested destinations ---
         composable(
             route     = Route.CaseDetail.path,
-            arguments = listOf(navArgument(Route.CaseDetail.ARG) { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument(Route.CaseDetail.ARG) { type = NavType.StringType },
+                navArgument(Route.CaseDetail.ARG_HEARING) { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
         ) { entry ->
             val caseId = entry.arguments?.getString(Route.CaseDetail.ARG).orEmpty()
             CaseDetailScreen(
                 caseId             = caseId,
+                focusHearingId     = entry.arguments?.getString(Route.CaseDetail.ARG_HEARING),
                 onBack             = { navController.popBackStack() },
                 onOpenConsultation = { id -> navController.navigate(Route.ConsultationDetail.build(id)) },
                 onOpenOrderDocument = { order ->
@@ -576,7 +580,6 @@ fun LegumNavGraph(navController: NavHostController) {
                 onOpenDocument     = { file ->
                     navController.navigate(Route.CaseDocViewer.build("file", file.id, file.name))
                 },
-                onOpenHearing      = { id -> navController.navigate(Route.HearingDetail.build(id)) },
                 onOpenNotice       = { id -> navController.navigate(Route.NoticeDetail.build(id)) },
             )
         }
@@ -584,26 +587,23 @@ fun LegumNavGraph(navController: NavHostController) {
         composable(
             route     = Route.HearingDetail.path,
             arguments = listOf(navArgument(Route.HearingDetail.ARG) { type = NavType.StringType }),
-            // Deep-link target for hearing-reminder notifications. The arg
+            // Deep-link target for hearing-reminder notifications (old ones too). The arg
             // name must match Route.HearingDetail.ARG so the nav library
             // populates the same SavedStateHandle key as in-app navigation.
+            // A hearing has no screen (REQ-067 amendment): this reads its case
+            // and replaces itself with that case, opened at the hearing.
             deepLinks = listOf(navDeepLink {
                 uriPattern = "legumlex://hearing/{${Route.HearingDetail.ARG}}"
             }),
         ) { entry ->
             val hearingId = entry.arguments?.getString(Route.HearingDetail.ARG).orEmpty()
-            HearingDetailScreen(
-                hearingId  = hearingId,
-                onBack     = { navController.popBackStack() },
-                onOpenCase = { id ->
-                    navController.navigate(Route.CaseDetail.build(id)) {
-                        popUpTo(Route.Matters.path)
-                    }
-                },
-                onOpenOrderDocument = { order ->
-                    navController.navigate(Route.CaseDocViewer.build("order", order.id, order.documentName))
-                },
-            )
+            HearingLinkScreen(hearingId) { caseId, hid ->
+                navController.navigate(Route.CaseDetail.build(caseId, hid)) {
+                    popUpTo(Route.HearingDetail.path) { inclusive = true }
+                    // A link handled twice on a cold start would otherwise leave the case on the stack twice.
+                    launchSingleTop = true
+                }
+            }
         }
 
         composable(
@@ -782,7 +782,10 @@ fun LegumNavGraph(navController: NavHostController) {
         composable(Route.Calendar.path) {
             CalendarScreen(
                 onBack        = { navController.popBackStack() },
-                onOpenHearing = { id -> navController.navigate(Route.HearingDetail.build(id)) },
+                onOpenHearing = { h ->
+                    // Without its case on the row, the hearing link reads it first.
+                    navController.navigate(if (h.caseId.isNotBlank()) Route.CaseDetail.build(h.caseId, h.id) else Route.HearingDetail.build(h.id))
+                },
             )
         }
 

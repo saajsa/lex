@@ -63,7 +63,7 @@ Two token systems coexist: `ui/theme` (`Lex.colors`) and `ahc/theme` (`LlColor`,
 |---|---|
 | Top level | splash, login, register (dead, see section 9), home, matters, consultations, more, registry, office, profile |
 | Lead | lead, lead/enquiries, lead/more, lead/agreement-check, lead/open-account, lead/enquiry/{hash} |
-| Litigation | matters/{caseId}, hearings/d/{hearingId}, calendar, matters/doc/{kind}/{id}?name= |
+| Litigation | matters/{caseId}?hearing={hearing}, hearings/d/{hearingId} (link resolver only, no screen; 2026-12-05), calendar, matters/doc/{kind}/{id}?name= |
 | Consultations | consultations/d/{id}, consultations/new?preset=&account= (the desk), consultations/d/{id}/thread, consultations/{id}/ahc-document, consultations/doc-file/{rid}?name=, consultations/{id}/video-lobby |
 | Notices | notices, notices/d/{id}, notices/{id}/doc/{fileId}?name= |
 | Money | invoices, invoices/d/{id} |

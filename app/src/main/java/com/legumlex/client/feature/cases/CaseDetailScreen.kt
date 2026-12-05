@@ -3,6 +3,7 @@ package com.legumlex.client.feature.cases
 import android.app.Application
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,7 +82,8 @@ fun CaseDetailScreen(
     onOpenConsultation: (String) -> Unit = {},
     onOpenDocument: (CaseFile) -> Unit = {},
     onOpenOrderDocument: (CaseOrder) -> Unit = {},
-    onOpenHearing: (String) -> Unit = {},
+    /** Opened at this hearing (a link, the calendar): the Hearings tab, that hearing expanded and in view. */
+    focusHearingId: String? = null,
     onOpenNotice: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -99,7 +101,7 @@ fun CaseDetailScreen(
             is CaseDetailUiState.Loading -> Skeleton()
             is CaseDetailUiState.Error -> ErrorState(s.message, vm::load)
             is CaseDetailUiState.Ready -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh) {
-                Page(s.detail, s.notices, tab, { tab = it }, onOpenConsultation, onOpenDocument, onOpenOrderDocument, onOpenHearing, onOpenNotice)
+                Page(s.detail, s.notices, tab, { tab = it }, onOpenConsultation, onOpenDocument, onOpenOrderDocument, focusHearingId, onOpenNotice)
             }
         }
     }
@@ -115,7 +117,7 @@ private fun Page(
     onOpenConsultation: (String) -> Unit,
     onOpenDocument: (CaseFile) -> Unit,
     onOpenOrderDocument: (CaseOrder) -> Unit,
-    onOpenHearing: (String) -> Unit,
+    focusHearingId: String?,
     onOpenNotice: (String) -> Unit,
 ) {
     val hearings = d.upcomingHearings.size + d.pastHearings.size
@@ -133,7 +135,7 @@ private fun Page(
         item {
             Column(Modifier.padding(top = 4.dp, bottom = 120.dp)) {
                 when (tab) {
-                    "hearings" -> HearingsTab(d, onOpenOrderDocument, onOpenHearing)
+                    "hearings" -> HearingsTab(d, onOpenOrderDocument, focusHearingId)
                     "documents" -> DocumentsTab(d, onOpenDocument)
                     "notices" -> NoticesTab(notices, onOpenNotice)
                     else -> CounselTab(d.counsel)
@@ -342,9 +344,10 @@ private fun InfoDialog(d: CaseDetail, onClose: () -> Unit) {
  * place to show its notes and its orders in full.
  */
 @Composable
-private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, onOpenHearing: (String) -> Unit) {
+private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, focusHearingId: String?) {
     val today = remember { LocalDate.now(IST) }
-    var open by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // A hearing has no screen of its own (REQ-067 amendment): it opens here, in place; a link opens it already.
+    var open by rememberSaveable { mutableStateOf(setOfNotNull(focusHearingId?.takeIf { it.isNotBlank() })) }
     val toggle = { id: String -> open = if (id in open) open - id else open + id }
     val all = d.upcomingHearings + d.pastHearings
     val ordersFor = { h: HearingRow -> ordersForHearing(d.orders, h.id, h.date) }
@@ -359,8 +362,10 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
         if (upcoming.isNotEmpty()) {
             Section("Coming Up", upcoming.size)
             upcoming.forEachIndexed { i, h ->
-                UpcomingCard(h, today, lead = i == 0, expanded = h.id in open, onOpen = { toggle(h.id) },
-                    onMore = { if (h.id.isNotBlank()) onOpenHearing(h.id) })
+                FocusTarget(h.id == focusHearingId) {
+                    UpcomingCard(h, today, lead = i == 0, expanded = h.id in open, onOpen = { toggle(h.id) })
+                    AnimatedVisibility(h.id in open) { HearingExpansion(h, ordersFor(h), d, onOpenOrderDocument, today) }
+                }
                 Spacer(Modifier.height(10.dp))
             }
             Spacer(Modifier.height(10.dp))
@@ -373,8 +378,10 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
         if (concluded.isNotEmpty()) {
             Section("Concluded", concluded.size)
             concluded.forEachIndexed { i, h ->
-                ConcludedRow(h, ordersFor(h), d, last = i == concluded.lastIndex, expanded = h.id in open,
-                    onOpenOrderDocument = onOpenOrderDocument) { toggle(h.id) }
+                FocusTarget(h.id == focusHearingId) {
+                    ConcludedRow(h, ordersFor(h), d, last = i == concluded.lastIndex, expanded = h.id in open, today = today,
+                        onOpenOrderDocument = onOpenOrderDocument) { toggle(h.id) }
+                }
             }
         }
         if (all.isEmpty() && loose.isEmpty()) Empty(Icons.Outlined.Event, "No Hearings Yet",
@@ -384,7 +391,7 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
 
 /** A hearing still to come: ink, the date on a light tile, how soon, the purpose, and what is asked of the client. */
 @Composable
-private fun UpcomingCard(h: HearingRow, today: LocalDate, lead: Boolean, expanded: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+private fun UpcomingCard(h: HearingRow, today: LocalDate, lead: Boolean, expanded: Boolean, onOpen: () -> Unit) {
     val date = h.date ?: return
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AccentInk).clickable(onClick = onOpen).padding(16.dp),
@@ -435,18 +442,6 @@ private fun UpcomingCard(h: HearingRow, today: LocalDate, lead: Boolean, expande
                 Text(it, color = InverseText, fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp)
             }
         }
-        if (expanded) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, InverseText.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                    .clickable(onClick = onMore).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Hearing Details", color = InverseText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = InverseText, modifier = Modifier.size(15.dp))
-            }
-        }
     }
 }
 
@@ -457,7 +452,7 @@ private fun UpcomingCard(h: HearingRow, today: LocalDate, lead: Boolean, expande
  */
 @Composable
 private fun ConcludedRow(
-    h: HearingRow, orders: List<CaseOrder>, d: CaseDetail, last: Boolean, expanded: Boolean,
+    h: HearingRow, orders: List<CaseOrder>, d: CaseDetail, last: Boolean, expanded: Boolean, today: LocalDate,
     onOpenOrderDocument: (CaseOrder) -> Unit, onClick: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -487,9 +482,97 @@ private fun ConcludedRow(
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = TertiaryText, fontFamily = Inter, fontSize = 12.sp)
             if (orders.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = false) }
+                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = o.date != h.date) }
+            }
+            AnimatedVisibility(expanded) { HearingExpansion(h, orders, d, onOpenOrderDocument, today, ordersShown = true) }
+        }
+    }
+}
+
+/** The hearing a link opened at: brought into view once the page has laid out. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FocusTarget(focus: Boolean, content: @Composable () -> Unit) {
+    if (!focus) { content(); return }
+    val req = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); req.bringIntoView() }
+    Column(Modifier.bringIntoViewRequester(req)) { content() }
+}
+
+/**
+ * A hearing opened in place (REQ-067 amendment: the hearing has no screen of
+ * its own): where and before whom, what is asked of the client, the next
+ * date, the status, its orders (or that none is shared yet, once the date has
+ * come), and Add To Calendar while it is still to come. The details are the
+ * hearing's own (GET hearings/{id}), read when it is opened.
+ */
+@Composable
+private fun HearingExpansion(
+    h: HearingRow, orders: List<CaseOrder>, d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, today: LocalDate,
+    ordersShown: Boolean = false,
+) {
+    val ctx = LocalContext.current
+    val detail = androidx.compose.runtime.produceState<com.legumlex.client.feature.hearings.Hearing?>(null, h.id) {
+        if (h.id.isNotBlank()) value = com.legumlex.client.feature.hearings.HearingsRepository(com.legumlex.client.data.api.ApiClient.get(ctx)).detail(h.id).getOrNull()
+    }.value
+    val past = h.date != null && !h.date.isAfter(today)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface1)
+            .border(1.dp, BorderColor, RoundedCornerShape(12.dp)).padding(14.dp),
+    ) {
+        val court = detail?.courtName ?: d.court ?: d.summary.courtName
+        val room = (detail?.courtNumber ?: d.courtNumber ?: d.summary.courtNo)?.takeIf { it.isNotBlank() }?.let { "Court $it" }
+        val judge = formatJudge(detail?.judgeName ?: d.judge ?: d.summary.judgeName, court)
+        DetailLine("Court", court)
+        DetailLine("Room", room)
+        DetailLine("Judge", judge)
+        DetailLine("Your Attendance", com.legumlex.client.feature.hearings.attendanceLabel(detail?.clientAttendance ?: h.clientAttendance))
+        DetailLine("Instructions", (detail?.clientInstructions ?: h.clientInstructions)?.takeIf { it.isNotBlank() })
+        val next = (detail?.nextDate ?: h.nextDate)?.let { nd ->
+            listOfNotNull(nd.format(DayYear), detail?.nextTime?.format(Time), detail?.nextPurpose?.let { "for $it" }).joinToString(" · ")
+        }
+        DetailLine("Next Date", next)
+        // A past date still marked Scheduled has no outcome on file: Listed, as the hearings list says.
+        val status = if (past && h.status.equals("Scheduled", true) && h.outcome.isNullOrBlank()) "Listed"
+            else com.legumlex.client.feature.hearings.hearingStatusLabel(h.status, h.outcome)
+        DetailLine("Status", status)
+        if (past) {
+            if (!ordersShown && orders.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = o.date != h.date) }
+            } else if (orders.isEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("No Orders For This Hearing", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("An order passed at this hearing appears here once the firm shares it with you.", color = SecondaryText,
+                    fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 18.sp)
+            }
+        } else if (h.date != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(AccentInk).clickable {
+                    com.legumlex.client.feature.hearings.addToCalendar(ctx, detail ?: com.legumlex.client.feature.hearings.Hearing(
+                        id = h.id, caseId = d.summary.id, caseTitle = d.summary.title, caseNumber = d.summary.number, date = h.date, time = h.time,
+                        status = com.legumlex.client.feature.hearings.HearingStatus.from(h.status), courtName = d.court, courtNumber = d.courtNumber,
+                        judgeName = d.judge, purpose = h.purpose, nextDate = h.nextDate, nextTime = null, createdAt = null,
+                    ))
+                }.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = InverseText, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add To Calendar", color = InverseText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
             }
         }
+    }
+}
+
+/** One labelled line of a hearing opened in place; nothing when there is nothing to say. */
+@Composable
+private fun DetailLine(label: String, value: String?) {
+    if (value.isNullOrBlank()) return
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(label, color = SecondaryText, fontFamily = Inter, fontSize = 12.5.sp, modifier = Modifier.width(120.dp))
+        Text(value, color = PrimaryText, fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
     }
 }
 

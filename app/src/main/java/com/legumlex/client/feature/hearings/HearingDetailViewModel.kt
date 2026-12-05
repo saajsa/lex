@@ -35,7 +35,10 @@ class HearingDetailViewModel(
                 .onFailure { e ->
                     val msg = when (e) {
                         is HttpException -> when (e.code()) {
-                            401, 403   -> "Your session has expired. Please sign in again."
+                            401        -> "Your session has expired. Please sign in again."
+                            // A refusal is the server's, in its words; never "session expired".
+                            403        -> runCatching { org.json.JSONObject(e.response()?.errorBody()?.string().orEmpty()).optString("message") }
+                                .getOrNull().orEmpty().ifBlank { "This hearing is not part of your account." }
                             404        -> "This hearing is no longer available."
                             in 500..599 -> "A server error occurred. Please try again shortly."
                             else        -> "This hearing could not be loaded (error ${e.code()})."

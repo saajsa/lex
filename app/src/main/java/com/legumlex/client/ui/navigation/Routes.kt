@@ -105,10 +105,14 @@ sealed class Route(val path: String) {
     }
 
     // Nested destinations.
-    data object CaseDetail : Route("matters/{caseId}") {
+    /** A case; with [ARG_HEARING], opened on its Hearings tab at that hearing, expanded (REQ-067 amendment). */
+    data object CaseDetail : Route("matters/{caseId}?hearing={hearing}") {
         const val ARG = "caseId"
-        fun build(caseId: String) = "matters/$caseId"
+        const val ARG_HEARING = "hearing"
+        fun build(caseId: String, hearingId: String? = null) =
+            "matters/$caseId" + (hearingId?.takeIf { it.isNotBlank() }?.let { "?hearing=$it" } ?: "")
     }
+    /** A link to a hearing (push, legumlex://hearing/{id}): read for its case, then that case at the hearing. No screen of its own. */
     data object HearingDetail : Route("hearings/d/{hearingId}") {
         const val ARG = "hearingId"
         fun build(hearingId: String) = "hearings/d/$hearingId"
