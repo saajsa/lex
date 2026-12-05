@@ -597,7 +597,7 @@ fun LegumNavGraph(navController: NavHostController) {
             }),
         ) { entry ->
             val hearingId = entry.arguments?.getString(Route.HearingDetail.ARG).orEmpty()
-            HearingLinkScreen(hearingId) { caseId, hid ->
+            HearingLinkScreen(hearingId, onBack = { if (!navController.popBackStack()) navController.navigate(Route.Home.path) }) { caseId, hid ->
                 navController.navigate(Route.CaseDetail.build(caseId, hid)) {
                     popUpTo(Route.HearingDetail.path) { inclusive = true }
                     // A link handled twice on a cold start would otherwise leave the case on the stack twice.

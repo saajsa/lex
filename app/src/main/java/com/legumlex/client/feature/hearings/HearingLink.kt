@@ -47,7 +47,7 @@ import com.legumlex.client.ui.theme.StatusDanger
 
 /** Reads the hearing for its case, then [onResolved] (case id, hearing id); its error, with Try Again, if it cannot. */
 @Composable
-fun HearingLinkScreen(hearingId: String, onResolved: (caseId: String, hearingId: String) -> Unit) {
+fun HearingLinkScreen(hearingId: String, onBack: () -> Unit, onResolved: (caseId: String, hearingId: String) -> Unit) {
     val app = LocalContext.current.applicationContext as android.app.Application
     val vm: HearingDetailViewModel = viewModel(
         key = "hearing-$hearingId",
@@ -58,8 +58,8 @@ fun HearingLinkScreen(hearingId: String, onResolved: (caseId: String, hearingId:
     LaunchedEffect(ready) { ready?.hearing?.let { h -> if (h.caseId.isNotBlank()) onResolved(h.caseId, h.id.ifBlank { hearingId }) } }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (val s = state) {
-            is HearingDetailUiState.Error -> LinkError(s.message, vm::load)
-            is HearingDetailUiState.Ready -> if (s.hearing.caseId.isBlank()) LinkError("This hearing is no longer available.", vm::load)
+            is HearingDetailUiState.Error -> LinkError(s.message, onBack, vm::load)
+            is HearingDetailUiState.Ready -> if (s.hearing.caseId.isBlank()) LinkError("This hearing is no longer available.", onBack, vm::load)
                 else CircularProgressIndicator(color = PrimaryText)
             else -> CircularProgressIndicator(color = PrimaryText)
         }
@@ -67,7 +67,7 @@ fun HearingLinkScreen(hearingId: String, onResolved: (caseId: String, hearingId:
 }
 
 @Composable
-private fun LinkError(message: String, onRetry: () -> Unit) {
+private fun LinkError(message: String, onBack: () -> Unit, onRetry: () -> Unit) {
     val spacing = LocalSpacing.current
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s5),
@@ -82,6 +82,9 @@ private fun LinkError(message: String, onRetry: () -> Unit) {
         Spacer(Modifier.height(spacing.s2))
         Text(message, style = MaterialTheme.typography.bodyMedium, color = SecondaryText, textAlign = TextAlign.Center)
         Spacer(Modifier.height(spacing.s5))
+        // Another client's hearing, or one that is gone, is the server's answer: Back; Try Again for a dropped connection.
+        com.legumlex.client.ui.components.LegumPrimaryButton(text = "Back", onClick = onBack, modifier = Modifier.widthIn(max = 280.dp))
+        Spacer(Modifier.height(spacing.s2))
         LegumSecondaryButton(text = "Try Again", leadingIcon = Icons.Outlined.Refresh, onClick = onRetry, modifier = Modifier.widthIn(max = 280.dp))
     }
 }

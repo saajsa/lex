@@ -512,9 +512,13 @@ private fun HearingExpansion(
     ordersShown: Boolean = false,
 ) {
     val ctx = LocalContext.current
-    val detail = androidx.compose.runtime.produceState<com.legumlex.client.feature.hearings.Hearing?>(null, h.id) {
-        if (h.id.isNotBlank()) value = com.legumlex.client.feature.hearings.HearingsRepository(com.legumlex.client.data.api.ApiClient.get(ctx)).detail(h.id).getOrNull()
+    // The hearing's own details: quietly loading, then shown; on failure a retry, the date row and the orders staying meanwhile.
+    var attempt by androidx.compose.runtime.saveable.rememberSaveable(h.id) { mutableStateOf(0) }
+    val read = androidx.compose.runtime.produceState<Result<com.legumlex.client.feature.hearings.Hearing>?>(null, h.id, attempt) {
+        value = null
+        if (h.id.isNotBlank()) value = com.legumlex.client.feature.hearings.HearingsRepository(com.legumlex.client.data.api.ApiClient.get(ctx)).detail(h.id)
     }.value
+    val detail = read?.getOrNull()
     val past = h.date != null && !h.date.isAfter(today)
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface1)
@@ -536,6 +540,16 @@ private fun HearingExpansion(
         val status = if (past && h.status.equals("Scheduled", true) && h.outcome.isNullOrBlank()) "Listed"
             else com.legumlex.client.feature.hearings.hearingStatusLabel(h.status, h.outcome)
         DetailLine("Status", status)
+        when {
+            read == null && h.id.isNotBlank() -> Text("Loading the hearing's details…", color = TertiaryText, fontFamily = Inter,
+                fontStyle = FontStyle.Italic, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
+            read?.isFailure == true -> Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("The hearing's details could not be loaded.", color = SecondaryText, fontFamily = Inter, fontSize = 12.5.sp,
+                    modifier = Modifier.weight(1f))
+                Text("Try Again", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { attempt++ }.padding(horizontal = 8.dp, vertical = 6.dp))
+            }
+        }
         if (past) {
             if (!ordersShown && orders.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
