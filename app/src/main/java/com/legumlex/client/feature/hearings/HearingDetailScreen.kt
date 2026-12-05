@@ -56,6 +56,7 @@ fun HearingDetailScreen(
     hearingId: String,
     onBack: () -> Unit,
     onOpenCase: (String) -> Unit,
+    onOpenOrderDocument: (com.legumlex.client.feature.cases.CaseOrder) -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as Application }
@@ -77,7 +78,7 @@ fun HearingDetailScreen(
             when (val s = state) {
                 is HearingDetailUiState.Loading -> HearingDetailSkeleton()
                 is HearingDetailUiState.Error   -> HearingDetailError(s.message, vm::load)
-                is HearingDetailUiState.Ready   -> HearingDetailContent(s.hearing, onOpenCase = onOpenCase)
+                is HearingDetailUiState.Ready   -> HearingDetailContent(s.hearing, onOpenCase = onOpenCase, onOpenOrderDocument = onOpenOrderDocument)
             }
         }
     }
@@ -86,7 +87,7 @@ fun HearingDetailScreen(
 // --- Ready content -------------------------------------------------------
 
 @Composable
-private fun HearingDetailContent(h: Hearing, onOpenCase: (String) -> Unit) {
+private fun HearingDetailContent(h: Hearing, onOpenCase: (String) -> Unit, onOpenOrderDocument: (com.legumlex.client.feature.cases.CaseOrder) -> Unit) {
     val spacing = LocalSpacing.current
     Column(
         modifier = Modifier
@@ -145,6 +146,22 @@ private fun HearingDetailContent(h: Hearing, onOpenCase: (String) -> Unit) {
                 KvRow("Date", listOfNotNull(nd.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
                     h.nextTime?.format(DateTimeFormatter.ofPattern("h:mm a"))).joinToString(" · "))
                 h.nextPurpose?.let { Divider(); KvRow("Next", it) }
+            }
+        }
+
+        // The orders passed at this hearing (REQ-067), as the case's hearings list shows them; asked for once the date has come.
+        val held = h.date != null && !h.date.isAfter(LocalDate.now(IST))
+        if (h.orders.isNotEmpty() || held) {
+            Spacer(Modifier.height(spacing.s5))
+            EyebrowText("Orders")
+            Spacer(Modifier.height(spacing.s2))
+            if (h.orders.isEmpty()) InfoCard {
+                Text("No Orders For This Hearing", style = MaterialTheme.typography.bodyMedium, color = PrimaryText)
+                Spacer(Modifier.height(4.dp))
+                Text("An order passed at this hearing appears here once the firm shares it with you.",
+                    style = MaterialTheme.typography.bodySmall, color = SecondaryText)
+            } else h.orders.forEach { o ->
+                com.legumlex.client.feature.cases.OrderLine(o, h.courtName, h.judgeName, onOpenOrderDocument, showDate = o.date != h.date)
             }
         }
 

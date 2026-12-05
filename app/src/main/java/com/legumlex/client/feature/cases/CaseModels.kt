@@ -137,7 +137,18 @@ data class CaseOrder(
     val hasDocument: Boolean,  // the order itself is on file and shared with the client
     val documentName: String?,
     val ocrStatus: String,     // pending | done | failed — gates the summary state
+    /** The hearing the order's file is filed on (REQ-067); null when on the case, or from a server before REQ-067. */
+    val hearingId: String? = null,
 )
+
+/**
+ * The orders that belong to one hearing (REQ-067): by the hearing the order's
+ * file is filed on, and only for an order with none, by the date. An order
+ * filed on another hearing never matches by date.
+ */
+fun ordersForHearing(orders: List<CaseOrder>, hearingId: String, date: LocalDate?): List<CaseOrder> = orders.filter { o ->
+    if (o.hearingId != null) o.hearingId == hearingId else o.date != null && o.date == date
+}
 
 data class CaseFile(
     val id: String,

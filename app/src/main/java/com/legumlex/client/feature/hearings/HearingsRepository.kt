@@ -57,6 +57,7 @@ internal fun parseHearing(m: Map<String, Any?>): Hearing {
         createdAt         = parseDateTime(m["created_at"] as? String),
         history           = historyRaw.map(::parseHistoryEntry),
         outcome           = (m["outcome"] as? String)?.takeIf { it.isNotBlank() },
+        orders            = (m["orders"] as? List<Map<String, Any?>>).orEmpty().map { com.legumlex.client.feature.cases.parseOrder(it) },
     )
 }
 

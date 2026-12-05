@@ -106,6 +106,7 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 ## 10. hearings
 
 - `HearingDetailScreen` + VM; deep link `legumlex://hearing/{id}`. `HearingsRepository` calls hearings and upcomingHearings.
+- Hearing orders (REQ-067, 2026-12-05): `CaseOrder.hearingId` (from `hearing_id`, null when absent) and `Hearing.orders` (from hearings/{id} `orders`, empty when absent). `ordersForHearing` pairs by hearing id first, by date only for an order with none; the case's Hearings tab uses it, leftovers stay in Orders On The File. HearingDetailScreen shows an Orders section with the case screen's `OrderLine` (summary, full order, Open Order through CaseDocViewer kind `order`), or "No Orders For This Hearing" once the date has come. Tests: `HearingOrdersTest`. Status: built, not device-tested (the server change is on dev only).
 - No hearings list screen; lists live in Calendar and case detail.
 - Gap: 403 mapped to "session expired" [CODE K/feature/hearings/HearingDetailViewModel.kt:38].
 

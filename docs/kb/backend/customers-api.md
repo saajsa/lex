@@ -75,6 +75,7 @@ Legend: **Gate** after `isAuthorized()` ("auth" = isAuthorized only, "lead" = is
 | GET | cases/order-document/{orderId} | order_document_get (stream) | none | 404 | ✓ | CaseDocViewerScreen ("Open Order") |
 | GET | cases/document/{fileId} | document_get (stream) | none | 404 | ✓ | CaseDocViewerScreen (Docket) |
 | GET | hearings | Hearings::index_get | id, case_id | 400, 404 | ✓ | HearingDetailScreen, CalendarScreen |
+<!-- REQ-067 (5 Dec 2026, additive, announced, app not yet built): GET hearings?id= also returns `orders` (the hearing's client-visible orders, same shape as cases/{id} orders[]); GET cases/{id} orders[] each gain `hearing_id` (int|null). Pair by hearing_id first, then order_date == hearing date. -->
 | GET | hearings/upcoming | upcoming_get | none | none | ✓ | CalendarScreen |
 
 ### 2.4 Consultations (gate `consultations`, permission 8)

@@ -59,6 +59,8 @@ data class Hearing(
     val nextPurpose: String? = null,
     /** What was recorded (Heard, Adjourned, Postponed, No Appearance), or null; the status is then Completed. */
     val outcome: String? = null,
+    /** The orders passed at this hearing that the client may see (REQ-067); empty from a server before it. */
+    val orders: List<com.legumlex.client.feature.cases.CaseOrder> = emptyList(),
 ) {
     /** What to show: "Completed · Adjourned" when an outcome is recorded, else the status. */
     val statusLabel: String get() = hearingStatusLabel(status.label, outcome)

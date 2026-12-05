@@ -600,6 +600,9 @@ fun LegumNavGraph(navController: NavHostController) {
                         popUpTo(Route.Matters.path)
                     }
                 },
+                onOpenOrderDocument = { order ->
+                    navController.navigate(Route.CaseDocViewer.build("order", order.id, order.documentName))
+                },
             )
         }
 

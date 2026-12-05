@@ -347,7 +347,7 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
     var open by rememberSaveable { mutableStateOf(setOf<String>()) }
     val toggle = { id: String -> open = if (id in open) open - id else open + id }
     val all = d.upcomingHearings + d.pastHearings
-    val ordersFor = { h: HearingRow -> d.orders.filter { it.date != null && it.date == h.date } }
+    val ordersFor = { h: HearingRow -> ordersForHearing(d.orders, h.id, h.date) }
     val matched = all.flatMap(ordersFor).map { it.id }.toSet()
     val loose = d.orders.filter { it.id !in matched }
     val upcoming = all.filter { it.date != null && !it.date.isBefore(today) && it.isLive }.sortedBy { it.date }
@@ -367,7 +367,7 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
         }
         if (loose.isNotEmpty()) {
             Section("Orders On The File", loose.size)
-            loose.forEach { o -> OrderLine(o, d, onOpenOrderDocument, showDate = true) }
+            loose.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = true) }
             Spacer(Modifier.height(16.dp))
         }
         if (concluded.isNotEmpty()) {
@@ -487,7 +487,7 @@ private fun ConcludedRow(
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = TertiaryText, fontFamily = Inter, fontSize = 12.sp)
             if (orders.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                orders.forEach { o -> OrderLine(o, d, onOpenOrderDocument, showDate = false) }
+                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = false) }
             }
         }
     }
@@ -520,7 +520,7 @@ private fun Outcome(status: String, outcome: String? = null) {
  * opens it in place — the order as read, and the order itself to open.
  */
 @Composable
-private fun OrderLine(o: CaseOrder, d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, showDate: Boolean) {
+internal fun OrderLine(o: CaseOrder, court: String?, judge: String?, onOpenOrderDocument: (CaseOrder) -> Unit, showDate: Boolean) {
     var open by rememberSaveable(o.id) { mutableStateOf(false) }
     val body = !o.fullText.isNullOrBlank() || !o.summary.isNullOrBlank()
     Column(
@@ -555,7 +555,7 @@ private fun OrderLine(o: CaseOrder, d: CaseDetail, onOpenOrderDocument: (CaseOrd
             Text("Next ${o.nextDate.format(DayYear)}" + (o.purposeNext?.let { " · for $it" } ?: ""), color = TertiaryText,
                 fontFamily = Inter, fontSize = 12.sp)
         }
-        AnimatedVisibility(open) { OrderPaper(o, d) }
+        AnimatedVisibility(open) { OrderPaper(o, court, judge) }
         Spacer(Modifier.height(8.dp))
         CopyLink(o, onOpenOrderDocument)
     }
@@ -582,15 +582,15 @@ private fun CopyLink(o: CaseOrder, onOpen: (CaseOrder) -> Unit) {
 
 /** The order as read from the paper, on a sheet: the court, the coram, then its paragraphs. */
 @Composable
-private fun OrderPaper(o: CaseOrder, d: CaseDetail) {
-    val coram = o.coram?.takeIf { it.isNotBlank() } ?: formatJudge(d.judge, d.court)
+private fun OrderPaper(o: CaseOrder, court: String?, judge: String?) {
+    val coram = o.coram?.takeIf { it.isNotBlank() } ?: formatJudge(judge, court)
     val paragraphs = (o.fullText ?: o.summary).orEmpty().split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
     if (paragraphs.isEmpty()) return
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).background(Surface1)
             .border(1.dp, BorderColor, RoundedCornerShape(8.dp)).padding(14.dp),
     ) {
-        d.court?.let { Text(it, color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+        court?.let { Text(it, color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         coram?.let { Text("Coram: $it", color = SecondaryText, fontFamily = Inter, fontSize = 11.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }

@@ -140,7 +140,7 @@ private fun parseAct(m: Map<String, Any?>) = CaseAct(
     sections = (m["sections"] as? String)?.takeIf { it.isNotBlank() },
 )
 
-private fun parseOrder(m: Map<String, Any?>) = CaseOrder(
+internal fun parseOrder(m: Map<String, Any?>) = CaseOrder(
     id          = m["id"]?.toString() ?: "",
     date        = parseDate(m["order_date"] as? String),
     type        = (m["order_type"] as? String)?.takeIf { it.isNotBlank() } ?: "order",
@@ -153,6 +153,8 @@ private fun parseOrder(m: Map<String, Any?>) = CaseOrder(
     hasDocument = (m["has_document"] as? Boolean) ?: ((m["has_document"]?.toString() == "1") || (m["has_document"]?.toString() == "true")),
     documentName = (m["document_name"] as? String)?.takeIf { it.isNotBlank() },
     ocrStatus   = (m["ocr_status"] as? String)?.takeIf { it.isNotBlank() } ?: "done",
+    // A JSON number arrives as a Double (12.0): kept as the integer's text, to compare with a hearing's id.
+    hearingId   = when (val v = m["hearing_id"]) { is Number -> v.toLong().toString(); is String -> v.takeIf { it.isNotBlank() }; else -> null },
 )
 
 private fun parseCaseFile(m: Map<String, Any?>) = CaseFile(
