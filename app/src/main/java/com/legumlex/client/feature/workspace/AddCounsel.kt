@@ -47,8 +47,8 @@ private val FieldsSaver = listSaver<SnapshotStateMap<String, String>, String>(
 
 /**
  * Add Counsel Workspace (REQ-010, canvas 10b), from Profile: the certificate, the details and the confirmation, over the
- * workspace endpoints. Identity, PAN and mobile are already on the account, so only the Bar Council certificate is asked.
- * The workspace opens as soon as it is sent; the server's words are shown as they come.
+ * workspace endpoints. The mobile is already on the account; the PAN too, unless the server says pan_needed (REQ-085), when
+ * Details asks for it first. The workspace opens as soon as it is sent; the server's words are shown as they come.
  */
 @Composable
 fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
@@ -68,20 +68,25 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
     var starting by remember { mutableStateOf(true) }
     val f = rememberSaveable(saver = FieldsSaver) { mutableStateMapOf<String, String>() }
     var terms by rememberSaveable { mutableStateOf(false) }
+    var panNeeded by rememberSaveable { mutableStateOf(false) }
+    // A non-primary contact (and any other not_eligible): the server's words, and no Try Again that cannot succeed.
+    var refused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         // A draft already held is picked up; otherwise one is started.
         val asked = repo.state()
         val held = asked.getOrNull()?.draft
+        asked.getOrNull()?.let { panNeeded = it.panNeeded }
         if (held != null) standing = held
         else if (asked.isFailure) error = asked.exceptionOrNull()?.message.orEmpty()
-        else repo.begin().onSuccess { standing = it }.onFailure { error = it.message.orEmpty() }
+        else repo.begin().onSuccess { standing = it }.onFailure { error = it.message.orEmpty(); refused = (it as? com.legumlex.client.feature.counsel.CounselRefused)?.code == "not_eligible" }
         starting = false
     }
 
     fun doc() = standing?.onb?.documents.orEmpty().firstOrNull { it.type == CERT } ?: standing?.onb?.documents.orEmpty().firstOrNull()
     fun fill(r: CounselReview) {
         review = r
+        panNeeded = r.panNeeded
         if (f.isEmpty()) { f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar; f["state"] = r.state }
     }
 
@@ -101,6 +106,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
     fun problem(): String = when (step) {
         0 -> if (doc()?.uploaded != true || doc()?.problem != null) "Please add your Bar Council certificate or ID card." else ""
         1 -> when {
+            panNeeded && f["pan_number"].isNullOrBlank() -> "Your PAN is needed: ten characters, like ABCDE1234F."
             f["enrollment_number"].isNullOrBlank() -> "Your Bar Council enrolment number is needed."
             f["state"].isNullOrBlank() -> "Choose the state you practise in."
             else -> ""
@@ -121,7 +127,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     repo.saveReview(mapOf(
                         "full_name" to f["full_name"].orEmpty(), "enrollment_number" to f["enrollment_number"].orEmpty(),
                         "state_bar_council" to f["state_bar_council"].orEmpty(), "state" to f["state"].orEmpty(),
-                    )).onSuccess { step = 2 }.onFailure { error = it.message.orEmpty() }
+                    ) + (if (panNeeded) mapOf("pan_number" to f["pan_number"].orEmpty().filterNot { it.isWhitespace() }.uppercase()) else emptyMap())).onSuccess { step = 2 }.onFailure { error = it.message.orEmpty() }
                     busy = ""
                 }
                 else -> {
@@ -129,7 +135,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     repo.submit().onSuccess { (_, msg) -> onAdded(msg.ifBlank { "Your Counsel workspace is open." }) }
                         .onFailure { e ->
                             error = e.message.orEmpty()
-                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" }) step = 1
+                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" || it == "pan_number" }) step = 1
                         }
                     busy = ""
                 }
@@ -149,8 +155,10 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
     ) {
         when (step) {
             0 -> {
-                WizardHeading("Your Bar Council certificate or ID card", "Your identity, PAN and mobile are already verified. Scan the certificate, or choose a PDF, JPG or PNG of up to 10 MB. It is read as you send it.")
-                if (doc() == null && !starting) androidx.compose.material3.TextButton({
+                WizardHeading("Your Bar Council certificate or ID card", (if (panNeeded) "We need your Bar Council certificate or ID card and, on the next step, your PAN. "
+                    else "Your PAN and mobile are already on your account. We need only your Bar Council certificate or ID card. ") +
+                    "Scan the certificate, or choose a PDF, JPG or PNG of up to 10 MB. It is read as you send it.")
+                if (doc() == null && !starting && !refused) androidx.compose.material3.TextButton({
                     error = ""; starting = true
                     scope.launch { repo.begin().onSuccess { standing = it }.onFailure { error = it.message.orEmpty() }; starting = false }
                 }) { Text("Try Again", color = Lex.colors.foreground) }
@@ -167,6 +175,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                 if (r != null && r.unread.isNotEmpty()) Text("Your ${r.unread.joinToString(" and ")} could not be read automatically. Type it as it appears on your certificate; the firm checks it against the document.",
                     style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                 Spacer(Modifier.height(12.dp))
+                if (panNeeded) Field(f, "pan_number", "Your PAN", "Your own PAN. Every counsel on the platform gives one; it is matched to your account.", upper = true)
                 Locked("Name", f["full_name"].orEmpty(), "As on your account.")
                 if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "Read from your certificate.")
                 else Field(f, "enrollment_number", "Enrolment Number", "Written like P&H/123/2015: state, number, year.", upper = true)
@@ -174,9 +183,11 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                 WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
             }
             else -> {
-                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Trial credits come with it, once per enrolment number. The firm then verifies your enrolment.")
+                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Trial credits follow once the firm verifies your enrolment, once per enrolment number. Your matters with the firm stay exactly as they are.")
                 WizardRows(listOfNotNull(
-                    "Name" to f["full_name"].orEmpty(), "Enrolment Number" to f["enrollment_number"].orEmpty(),
+                    "Name" to f["full_name"].orEmpty(),
+                    f["pan_number"].orEmpty().takeIf { panNeeded && it.isNotBlank() }?.let { "PAN" to it.filterNot { c -> c.isWhitespace() }.uppercase() },
+                    "Enrolment Number" to f["enrollment_number"].orEmpty(),
                     f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
                     "State" to f["state"].orEmpty(),
                 ))

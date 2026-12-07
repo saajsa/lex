@@ -12,12 +12,33 @@ import kotlinx.coroutines.withTimeoutOrNull
  * answer for this run only: nothing is remembered between openings.
  */
 
-/** One workspace as the server lists it. `status` is the server's own word (none, pending, rejected, active, suspended, removed). */
+/**
+ * One workspace as the server lists it. `status` is the server's own word (none, pending, rejected, active, suspended,
+ * firm_suspended, removed); `statusLabel` its display words (REQ-085), shown wherever the status is.
+ */
 data class WorkspaceItem(
     val kind: String, val label: String, val status: String, val enter: Boolean, val note: String,
     val canAdd: Boolean, val canRemove: Boolean,
     /** The chooser's figures, when the server sends them (counsel: listed_today, credits; portal: matters, hearings_week). */
     val stats: Map<String, Int> = emptyMap(),
+    val statusLabel: String = "",
+) {
+    /** The server's `enter`, but never for a status this app does not know (REQ-085 contract: unknown statuses are not enterable). */
+    val enterable: Boolean get() = enter && status in ENTERABLE_STATUSES
+    /** The words for the status: the server's label, else the same words for a known status, else a neutral fallback. */
+    val statusText: String get() = statusLabel.ifBlank { STATUS_WORDS[status] ?: "Not Available" }
+}
+
+/**
+ * Statuses the server may let a person enter. firm_suspended is entered when the server says so: on the web the board stays readable
+ * and the server refuses the paid actions (board_contact_is_counsel ignores the firm's suspension).
+ */
+private val ENTERABLE_STATUSES = setOf("active", "pending", "firm_suspended")
+
+/** The server's own words (lexon_workspace_status), for an answer from before status_label was sent. */
+private val STATUS_WORDS = mapOf(
+    "none" to "Not Added", "pending" to "With Our Reviewers", "active" to "Active", "rejected" to "Needs A Correction",
+    "suspended" to "Paused While You Work With The Firm", "firm_suspended" to "Suspended By The Firm", "removed" to "Removed",
 )
 
 data class Workspaces(val items: List<WorkspaceItem>, val choose: Boolean, val counselOnly: Boolean) {
@@ -38,6 +59,7 @@ fun parseWorkspaceList(d: Map<String, Any?>?): Workspaces {
             status = (it["status"] as? String).orEmpty(), enter = it["enter"] == true, note = (it["note"] as? String).orEmpty(),
             canAdd = it["can_add"] == true, canRemove = it["can_remove"] == true,
             stats = (it["stats"] as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? Number)?.toInt()?.let { n -> k to n } }.toMap(),
+            statusLabel = (it["status_label"] as? String).orEmpty().trim(),
         )
     }
     return Workspaces(items, d["choose"] == true, d["counsel_only"] == true)
@@ -172,8 +194,8 @@ const val ADDED_NOTE = "A Counsel workspace has been added to your account. Choo
 
 fun workspaceChange(before: Workspaces?, after: Workspaces, mode: Mode): WorkspaceChange {
     if (before == null) return WorkspaceChange.None
-    val had = before.counsel?.enter == true
-    val has = after.counsel?.enter == true
+    val had = before.counsel?.enterable == true
+    val has = after.counsel?.enterable == true
     return when {
         had && !has -> WorkspaceChange.CounselGone(after.counsel?.note?.takeIf { it.isNotBlank() } ?: GONE_NOTE, mode == Mode.Counsel)
         !had && has -> WorkspaceChange.CounselAdded(ADDED_NOTE)
@@ -212,7 +234,7 @@ fun workspaceForPush(tag: String?, held: Workspaces?, mode: Mode): PushRoute {
     val target = if (tag == "counsel") Mode.Counsel else Mode.Portal
     if (held != null) {
         val item = if (target == Mode.Counsel) held.counsel else held.portal
-        if (item == null || !item.enter) return PushRoute.Drop
+        if (item == null || !item.enterable) return PushRoute.Drop
     }
     return when (mode) {
         target -> PushRoute.Stay
@@ -239,6 +261,18 @@ fun statLines(item: WorkspaceItem): List<Pair<String, String>> {
         )
     }
 }
+
+/**
+ * The header's workspace switch (REQ-085 item 11, as the web's topbar): shown only to an account holding both (`choose`; never
+ * counsel-only, client-only or paused), and it goes straight to the other workspace, named by where it goes.
+ */
+fun headerSwitchTarget(ws: Workspaces?, inCounsel: Boolean): Mode? = when {
+    ws?.choose != true -> null
+    inCounsel -> if (ws.portal?.enterable == true) Mode.Portal else null
+    else -> if (ws.counsel?.enterable == true) Mode.Counsel else null
+}
+
+fun headerSwitchLabel(target: Mode): String = if (target == Mode.Counsel) "Counsel Workspace" else "Client Portal"
 
 /** What the counsel door does for an existing client who signed in with Google (REQ-010). */
 enum class DoorNext { AddCounsel, Open }

@@ -57,7 +57,7 @@ private val FieldsSaver = listSaver<SnapshotStateMap<String, String>, String>(
  * away; the draft is kept on the server.
  */
 @Composable
-fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
+fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () -> Unit = onClose, onClientFirst: () -> Unit = onClose) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { CounselRepository(context) }
@@ -77,6 +77,8 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
     // The picked file is kept, so a failed upload is retried without choosing it again.
     var progress by remember { mutableStateOf<Float?>(null) }
     var kept by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    // REQ-085: a refusal that has a way on (sign in to the account that exists, or open the client account first).
+    var way by remember { mutableStateOf(RefusalWay.None) }
 
     LaunchedEffect(Unit) {
         repo.triage().onSuccess { t ->
@@ -96,7 +98,8 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
 
     fun upload(type: String, uri: Uri) = scope.launch {
         busy = type; busySince = System.currentTimeMillis(); error = ""; notice = ""; progress = 0f; kept = type to uri
-        repo.upload(type, uri) { progress = it }.onSuccess { (s, n) -> standing = s; review = null; notice = n; kept = null }.onFailure { error = it.message.orEmpty() }
+        repo.upload(type, uri) { progress = it }.onSuccess { (s, n, exists) -> standing = s; review = null; notice = n; kept = null; if (exists) way = RefusalWay.SignIn }
+            .onFailure { error = it.message.orEmpty(); refusalWay(it).takeIf { w -> w != RefusalWay.None }?.let { w -> way = w } }
         progress = null; busy = ""
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) upload(target, uri) }
@@ -148,13 +151,14 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
     }
 
     fun submit() = scope.launch {
-        busy = "submit"; error = ""
+        busy = "submit"; error = ""; way = RefusalWay.None
         repo.submit(mobile).onSuccess { o ->
             // The workspace is open: the lead's sign-in gives way to the account's.
             auth.switchedTo(o.token, o.clientId, o.contactId)
             onOpened()
         }.onFailure { e ->
             error = e.message.orEmpty()
+            way = refusalWay(e)
             val field = (e as? CounselRefused)?.field.orEmpty()
             when {
                 field == "phonenumber" || field == "phone_verify" || field == "phone_taken" -> { if (field == "phone_verify") phone = phone.copy(verified = null); step = 3 }
@@ -238,7 +242,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
                 )
             }
             else -> {
-                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Trial credits come with it, once per enrolment number. The firm then verifies your enrolment.")
+                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Trial credits follow once the firm verifies your enrolment, once per enrolment number.")
                 WizardRows(listOfNotNull(
                     "Name" to f["full_name"].orEmpty(), "Enrolment Number" to f["enrollment_number"].orEmpty(),
                     f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
@@ -247,6 +251,14 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 WizardTick(terms, "I confirm these details are correct and the documents are genuine and mine. I understand the firm verifies my enrolment.") { terms = it }
             }
+        }
+        // The server's words are the error above; this is the way on that they point to.
+        when (way) {
+            RefusalWay.SignIn -> androidx.compose.material3.OutlinedButton({ scope.launch { auth.forget(); onSignIn() } }, enabled = busy.isEmpty(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) { Text("Sign In To Your Account", color = Lex.colors.foreground) }
+            RefusalWay.ClientFirst -> androidx.compose.material3.OutlinedButton(onClientFirst, enabled = busy.isEmpty(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) { Text("Open Your Client Account", color = Lex.colors.foreground) }
+            RefusalWay.None -> Unit
         }
     }
 

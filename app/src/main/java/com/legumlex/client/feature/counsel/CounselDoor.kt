@@ -78,6 +78,8 @@ fun CounselRegisterScreen(
     onSignedInAsClient: () -> Unit,
     /** An existing client whose account can take the Counsel workspace: straight into Add Counsel Workspace. */
     onAddCounsel: () -> Unit = onSignedInAsClient,
+    /** REQ-085 client_first: a lead with matters at the firm opens the client account first (the lead's own Open Account). */
+    onOpenClientAccount: () -> Unit = onSignIn,
 ) {
     val context = LocalContext.current
     val activity = context.requireActivity()
@@ -102,7 +104,13 @@ fun CounselRegisterScreen(
     fun startRegistration() {
         busy = true; error = ""
         scope.launch {
-            repo.begin().onSuccess { busy = false; onForm() }.onFailure { busy = false; error = it.message.orEmpty() }
+            repo.begin().onSuccess { busy = false; onForm() }.onFailure { e ->
+                busy = false
+                // A 409 names another outcome (REQ-085 adds company and client_first): shown as the triage would have shown it.
+                val o = outcomeOf(e)
+                if (o != null) { triage = triage?.copy(outcome = o, message = e.message.orEmpty(), note = "") ?: CounselTriage(o, e.message.orEmpty(), "", EMPTY_STANDING); stage = "outcome" }
+                else error = e.message.orEmpty()
+            }
         }
     }
 
@@ -153,7 +161,7 @@ fun CounselRegisterScreen(
             }
             when (stage) {
                 "door" -> Door(still)
-                "outcome" -> Outcome(triage, busy, error, onStart = ::startRegistration, onBack = { scope.launch { leave() } })
+                "outcome" -> Outcome(triage, busy, error, onStart = ::startRegistration, onBack = { scope.launch { leave() } }, onClientAccount = onOpenClientAccount)
                 "client" -> ClientNote(addCounsel, onContinue = if (addCounsel) onAddCounsel else onSignedInAsClient)
                 else -> Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold, strokeWidth = 2.dp) }
             }
@@ -218,15 +226,9 @@ private fun Pop(delayMs: Int, still: Boolean, content: @Composable () -> Unit) {
 
 /** The server's answer for someone who cannot start: new is handled before, so these are client, counsel, pending, rejected, staff. */
 @Composable
-private fun Outcome(t: CounselTriage?, busy: Boolean, error: String, onStart: () -> Unit, onBack: () -> Unit) {
+private fun Outcome(t: CounselTriage?, busy: Boolean, error: String, onStart: () -> Unit, onBack: () -> Unit, onClientAccount: () -> Unit) {
     val o = t?.outcome.orEmpty()
-    val label = when (o) {
-        "rejected" -> "NEEDS CHANGES"
-        "pending" -> "WITH THE FIRM"
-        "staff" -> "NOT AVAILABLE HERE"
-        "client", "counsel" -> "SIGN IN"
-        else -> "REGISTRATION"
-    }
+    val label = outcomeLabel(o)
     Column(Modifier.padding(top = 44.dp)) {
         Text(label, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 2.2.sp, color = Gold)
         Text(t?.message.orEmpty(), fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 31.sp, color = Chalk, modifier = Modifier.padding(top = 12.dp))
@@ -237,9 +239,26 @@ private fun Outcome(t: CounselTriage?, busy: Boolean, error: String, onStart: ()
         error.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFE8735A), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp)) }
         Spacer(Modifier.height(30.dp))
         if (o == "rejected") DoorButton(if (busy) "Opening…" else "Fix And Resubmit", !busy, primary = true, onClick = onStart)
-        DoorButton(if (o == "rejected") "Back" else "Back To Sign In", !busy, primary = o != "rejected", onClick = onBack)
+        if (o == "client_first") DoorButton("Open Your Client Account", !busy, primary = true, onClick = onClientAccount)
+        // company: the server's words say to register with their own email; back at the door they do so.
+        val back = if (o == "rejected" || o == "client_first") "Back" else "Back To Sign In"
+        DoorButton(back, !busy, primary = o != "rejected" && o != "client_first", onClick = onBack)
     }
 }
+
+/** The words over the server's message, by outcome (REQ-085 adds company and client_first). */
+internal fun outcomeLabel(o: String): String = when (o) {
+    "rejected" -> "NEEDS CHANGES"
+    "pending" -> "WITH THE FIRM"
+    "staff" -> "NOT AVAILABLE HERE"
+    "client", "counsel" -> "SIGN IN"
+    "company" -> "YOUR OWN EMAIL"
+    "client_first" -> "CLIENT ACCOUNT FIRST"
+    else -> "REGISTRATION"
+}
+
+/** A standing with nothing in it, for an outcome learnt from a 409 before any triage answer. */
+private val EMPTY_STANDING get() = standingOfCounsel(emptyMap())
 
 /** An existing client signed in with Google: no second registration; the way to add Counsel is in Profile. */
 @Composable

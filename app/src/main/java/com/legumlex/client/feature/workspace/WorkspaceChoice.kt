@@ -70,7 +70,7 @@ fun WorkspaceChoiceScreen(onPick: (Mode) -> Unit, hour: Int = java.time.LocalTim
     val name by WorkspaceSession.name.collectAsState()
     val note by WorkspaceSession.note.collectAsState()
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { WorkspaceSession.noteShown() } }
-    val enterable = ws?.items.orEmpty().filter { it.enter }
+    val enterable = ws?.items.orEmpty().filter { it.enterable }
     val context = androidx.compose.ui.platform.LocalContext.current
     // After the process was killed the screen comes back with nothing known: the server is asked again (a person who now holds one
     // workspace goes straight to it).
@@ -120,9 +120,9 @@ fun WorkspaceChoiceScreen(onPick: (Mode) -> Unit, hour: Int = java.time.LocalTim
                                 Spacer(Modifier.height(22.dp))
                                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(w.label.uppercase(), fontFamily = com.legumlex.client.ui.theme.Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 2.4.sp, color = if (counsel) Gold else Mute)
-                                    // The firm has not yet verified the enrolment: said beside the name, as on the web.
-                                    if (counsel && w.status == "pending") Text(
-                                        "WITH OUR REVIEWERS", fontFamily = com.legumlex.client.ui.theme.Display, fontWeight = FontWeight.SemiBold, fontSize = 9.sp, letterSpacing = 1.4.sp, color = Ink,
+                                    // Not yet verified, or suspended by the firm: the server's words beside the name, as on the web.
+                                    if (counsel && w.status != "active") Text(
+                                        w.statusText.uppercase(), fontFamily = com.legumlex.client.ui.theme.Display, fontWeight = FontWeight.SemiBold, fontSize = 9.sp, letterSpacing = 1.4.sp, color = Ink,
                                         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Gold).padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
@@ -189,7 +189,7 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
             val soft = com.legumlex.client.ui.theme.Lex.colors.mutedForeground
             if (here != null && w.choose) Text("You are in your $here workspace.", style = body, color = ink)
             if (counsel != null) {
-                Text("Counsel: " + statusWord(counsel.status), style = body, color = ink)
+                Text("Counsel: " + counsel.statusText, style = body, color = ink)
                 if (counsel.note.isNotBlank()) Text(counsel.note, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = soft)
             }
             if (error.isNotBlank()) Text(error, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = com.legumlex.client.ui.theme.Lex.colors.danger.softText)
@@ -219,9 +219,6 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
         containerColor = com.legumlex.client.ui.theme.Lex.colors.card,
     )
 }
-
-/** The server's status word, as a label: pending, rejected, active, suspended, removed. */
-fun statusWord(status: String): String = status.replaceFirstChar { it.uppercase() }.ifBlank { "Not Added" }
 
 /**
  * The paused screen, as the web's /board/paused: a counsel-only account whose workspace is paused while the person is engaged with

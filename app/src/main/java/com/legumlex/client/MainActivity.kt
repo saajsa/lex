@@ -227,7 +227,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
             navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
         }
     }
-    val wsChoose = com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.collectAsState().value?.choose == true
     // A refusal is asked again when the app comes back to the front (at most once a minute): one odd answer never lasts.
     var lastBoardAsk by remember { mutableStateOf(0L) }
     LaunchedEffect(resumes) {
@@ -261,6 +260,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
 
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val switchTo = if (lead || waiting) null else com.legumlex.client.feature.workspace.headerSwitchTarget(wsList, counsel)
 
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
     val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
@@ -286,7 +286,14 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     avatarUrl = if (lead) null else profile?.avatarUrl,
                     onProfile = { navController.navigate(Route.Profile.path) { launchSingleTop = true } },
                     onSignOut = if (!lead) ({ confirmSignOut = true }) else null,
-                    onSwitchWorkspace = if (counsel && wsChoose) ({ navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } } }) else null,
+                    // REQ-085: on both sides, for an account holding both, straight to the other workspace (as the web's topbar).
+                    onSwitchWorkspace = switchTo?.let { m -> {
+                        com.legumlex.client.feature.workspace.WorkspaceSession.set(m)
+                        if (m == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide()
+                        else com.legumlex.client.feature.board.BoardHub.clear()
+                        navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
+                    } },
+                    switchLabel = switchTo?.let { com.legumlex.client.feature.workspace.headerSwitchLabel(it) }.orEmpty(),
                     showBell = !lead,
                     subtitle = if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Portal",
                     spacedSubtitle = counsel,
@@ -295,7 +302,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     }) else null,
                     // Keyed to the signed-in contact: a sign-out and in as someone
                     // else (same Activity) reads their accounts afresh.
-                    accountSwitch = profile?.takeIf { !lead && !counsel }?.let { p ->
+                    accountSwitch = profile?.takeIf { !lead }?.let { p ->
                         { com.legumlex.client.feature.profile.AccountSwitch(androidx.lifecycle.viewmodel.compose.viewModel(key = "accounts-" + p.email.orEmpty())) }
                     },
                 ) }

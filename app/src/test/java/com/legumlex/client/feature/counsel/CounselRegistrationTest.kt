@@ -76,4 +76,37 @@ class CounselRegistrationTest {
         assertEquals("", triageOf(mapOf("outcome" to "new", "message" to "m")).next)
         assertEquals("add_counsel", CounselRefused("outcome_client", "", "m", "add_counsel").next)
     }
+
+    // REQ-085
+    @Test fun a_409_begin_names_its_outcome_including_company_and_client_first() {
+        assertEquals("company", outcomeOf(CounselRefused("outcome_company", "", "Register with your own email.")))
+        assertEquals("client_first", outcomeOf(CounselRefused("outcome_client_first", "", "Open your client account first.")))
+        assertNull(outcomeOf(CounselRefused("begin", "", "x")))
+        assertNull(outcomeOf(CounselRefused("outcome_", "", "x")))
+        assertNull(outcomeOf(IllegalStateException("x")))
+        assertEquals("client_first", triageOf(mapOf("outcome" to "client_first", "message" to "m")).outcome)
+        assertEquals("company", triageOf(mapOf("outcome" to "company", "message" to "m")).outcome)
+    }
+
+    @Test fun the_door_names_the_new_outcomes_and_keeps_the_old() {
+        assertEquals("YOUR OWN EMAIL", outcomeLabel("company"))
+        assertEquals("CLIENT ACCOUNT FIRST", outcomeLabel("client_first"))
+        assertEquals("NEEDS CHANGES", outcomeLabel("rejected"))
+        assertEquals("REGISTRATION", outcomeLabel("something_new"))
+    }
+
+    @Test fun a_refusal_offers_sign_in_when_the_account_exists_and_the_client_account_when_client_first() {
+        assertEquals(RefusalWay.SignIn, refusalWay(CounselRefused("pan_taken", "pan_number", "You already have an account.", accountExists = true)))
+        assertEquals(RefusalWay.SignIn, refusalWay(CounselRefused("phone_taken", "phonenumber", "You already have an account.", accountExists = true)))
+        assertEquals(RefusalWay.None, refusalWay(CounselRefused("pan_taken", "pan_number", "Taken.")))
+        assertEquals(RefusalWay.ClientFirst, refusalWay(CounselRefused("client_first", "", "Open your client account first.")))
+        assertEquals(RefusalWay.None, refusalWay(java.io.IOException("x")))
+        assertEquals(RefusalWay.None, refusalWay(null))
+    }
+
+    @Test fun review_says_when_the_pan_is_needed() {
+        assertTrue(reviewOf(mapOf("pan_needed" to true)).panNeeded)
+        assertFalse(reviewOf(mapOf("pan_needed" to false)).panNeeded)
+        assertFalse(reviewOf(emptyMap()).panNeeded)
+    }
 }

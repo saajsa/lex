@@ -38,20 +38,25 @@ data class CounselReview(
     val fullName: String, val nameLocked: Boolean, val enrolment: String, val numberLocked: Boolean,
     val stateBar: String, val enrolledOn: String, val pan: String, val panLocked: Boolean,
     val state: String, val states: List<String>, val unread: List<String>,
+    /** Add Counsel Workspace (REQ-085): no PAN on the account, so Review asks for it and review POST carries pan_number. */
+    val panNeeded: Boolean = false,
 )
 
 /** The account that opened: the client token to switch to. */
 data class CounselOpened(val token: String, val clientId: Int, val contactId: Int)
 
-/** A refusal: the server's code, the field it is about and its words (409 begin carries the outcome as code outcome_<x>). */
-class CounselRefused(val code: String, val field: String, message: String, val next: String = "") : Exception(message)
+/**
+ * A refusal: the server's code, the field it is about and its words (409 begin carries the outcome as code outcome_<x>).
+ * `accountExists` (REQ-085): the person already has an account; the way on is to sign in with it.
+ */
+class CounselRefused(val code: String, val field: String, message: String, val next: String = "", val accountExists: Boolean = false) : Exception(message)
 
 internal fun Throwable.counselRefusal(fallback: String): CounselRefused {
     if (this is CounselRefused) return this
     if (this is HttpException) {
         val j = runCatching { JSONObject(response()?.errorBody()?.string().orEmpty()) }.getOrNull()
         val msg = j?.optString("message").orEmpty().ifBlank { fallback }
-        return CounselRefused(j?.optString("code").orEmpty(), j?.optString("field").orEmpty(), msg, j?.optString("next").orEmpty())
+        return CounselRefused(j?.optString("code").orEmpty(), j?.optString("field").orEmpty(), msg, j?.optString("next").orEmpty(), j?.optBoolean("account_exists") == true)
     }
     return CounselRefused("", "", if (this is java.io.IOException) offlineMessage() else fallback)
 }
@@ -73,7 +78,21 @@ internal fun reviewOf(d: Map<String, Any?>) = CounselReview(
     d["full_name"].s(), d["name_locked"] == true, d["enrollment_number"].s(), d["number_locked"] == true,
     d["state_bar_council"].s(), d["enrollment_date"].s(), d["pan_number"].s(), d["pan_locked"] == true,
     d["state"].s(), (d["states"] as? List<*>).orEmpty().mapNotNull { it as? String }, (d["unread"] as? List<*>).orEmpty().mapNotNull { it as? String },
+    d["pan_needed"] == true,
 )
+
+/** The outcome a 409 begin names (code outcome_<x>, REQ-085 adds company and client_first), or null for any other refusal. */
+internal fun outcomeOf(e: Throwable): String? = (e as? CounselRefused)?.code?.takeIf { it.startsWith("outcome_") }?.removePrefix("outcome_")?.takeIf { it.isNotBlank() }
+
+/** What a refusal offers beyond its words (REQ-085): sign in to the account that exists, or open the client account first. */
+enum class RefusalWay { None, SignIn, ClientFirst }
+
+internal fun refusalWay(e: Throwable?): RefusalWay = when {
+    e !is CounselRefused -> RefusalWay.None
+    e.code == "client_first" -> RefusalWay.ClientFirst
+    e.accountExists -> RefusalWay.SignIn
+    else -> RefusalWay.None
+}
 
 /** A body that says how much of itself has gone out (0 to 1), so a slow upload shows it is moving. */
 internal class ProgressBody(private val inner: okhttp3.RequestBody, private val onProgress: (Float) -> Unit) : okhttp3.RequestBody() {
@@ -117,12 +136,13 @@ class CounselRepository(private val context: Context) {
     suspend fun begin(): Result<CounselStanding> = runCatching { standingOfCounsel(api.counselBegin()["data"] as Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Registration could not be started. Please try again.") }
 
-    /** Upload one document: the standing, and a notice or warning to show. */
+    /** Upload one document: the standing, a notice or warning to show, and whether the PAN read is already on an account (REQ-085 account_exists). */
     @Suppress("UNCHECKED_CAST")
-    suspend fun upload(type: String, uri: Uri, onProgress: (Float) -> Unit = {}): Result<Pair<CounselStanding, String>> = runCatching {
+    suspend fun upload(type: String, uri: Uri, onProgress: (Float) -> Unit = {}): Result<Triple<CounselStanding, String, Boolean>> = runCatching {
         val parts = documentParts(context, type, uri, onProgress)
         val d = api.counselDocument(parts)["data"] as Map<String, Any?>
-        standingOfCounsel(d["standing"] as Map<String, Any?>) to listOf(d["notice"].s(), d["warning"].s()).filter { it.isNotBlank() }.joinToString(" ")
+        Triple(standingOfCounsel(d["standing"] as Map<String, Any?>), listOf(d["notice"].s(), d["warning"].s()).filter { it.isNotBlank() }.distinct().joinToString(" "),
+            d["account_exists"].s().isNotBlank())
     }.recoverCatching { throw it.counselRefusal("The file could not be uploaded. Please try again.") }
 
     @Suppress("UNCHECKED_CAST")

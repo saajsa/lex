@@ -12,7 +12,7 @@ import com.legumlex.client.feature.counsel.standingOfCounsel
 import com.legumlex.client.feature.lead.s
 
 /** What Profile shows about the Counsel workspace, and what Add Counsel Workspace needs: the server's list, eligibility and any draft. */
-data class WorkspaceState(val workspaces: Workspaces, val eligible: Boolean, val reason: String, val draft: CounselStanding?)
+data class WorkspaceState(val workspaces: Workspaces, val eligible: Boolean, val reason: String, val draft: CounselStanding?, val panNeeded: Boolean = false)
 
 /**
  * Add / Remove Counsel Workspace (REQ-010), over customers_api workspace*. The server decides who may add, what the documents
@@ -26,7 +26,7 @@ class WorkspaceRepository(private val context: Context) {
         val d = api.workspaceList()["data"] as Map<String, Any?>
         val ws = parseWorkspaceList(d)
         WorkspaceSession.update(ws)
-        WorkspaceState(ws, d["eligible"] == true, d["reason"].s(), heldDraft(d["draft"] as? Map<String, Any?>))
+        WorkspaceState(ws, d["eligible"] == true, d["reason"].s(), heldDraft(d["draft"] as? Map<String, Any?>), d["pan_needed"] == true)
     }.recoverCatching { throw it.counselRefusal("Your workspaces could not be loaded just now. Please try again.") }
 
     @Suppress("UNCHECKED_CAST")

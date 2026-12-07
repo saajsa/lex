@@ -91,8 +91,45 @@ class WorkspacesTest {
         assertEquals(WorkspaceChange.None, workspaceChange(null, ws(true), Mode.Counsel))
     }
 
-    @Test fun the_status_word_is_the_servers_own_capitalised() {
-        assertEquals("Pending", statusWord("pending")); assertEquals("Rejected", statusWord("rejected")); assertEquals("Not Added", statusWord(""))
+    // REQ-085: the server's status_label is what shows; the known words stand in for an older answer; unknown is never entered.
+    private fun one(status: String, label: String?, enter: Boolean) = parseWorkspaceList(mapOf("items" to listOf(
+        mapOf("kind" to "counsel", "label" to "Counsel", "status" to status, "enter" to enter) + (if (label != null) mapOf("status_label" to label) else emptyMap()),
+    ))).counsel!!
+
+    @Test fun the_status_shows_the_servers_label() {
+        assertEquals("With Our Reviewers", one("pending", "With Our Reviewers", true).statusText)
+        assertEquals("Suspended By The Firm", one("firm_suspended", " Suspended By The Firm ", true).statusText)
+        assertEquals("Needs A Correction", one("rejected", null, false).statusText)
+        assertEquals("Paused While You Work With The Firm", one("suspended", "", false).statusText)
+        assertEquals("Not Available", one("archived", null, true).statusText)
+        assertEquals("Archived", one("archived", "Archived", true).statusText)
+    }
+
+    @Test fun firm_suspended_follows_the_server_and_an_unknown_status_is_never_entered() {
+        assertTrue(one("firm_suspended", "Suspended By The Firm", true).enterable)
+        assertFalse(one("firm_suspended", "Suspended By The Firm", false).enterable)
+        assertFalse(one("archived", "Archived", true).enterable)
+        assertFalse(one("suspended", null, true).enterable)
+        assertTrue(one("pending", null, true).enterable)
+    }
+
+    @Test fun an_unknown_status_drops_the_counsel_push_and_reads_as_gone() {
+        val odd = Workspaces(listOf(one("archived", null, true), WorkspaceItem("portal", "Client Portal", "active", true, "", false, false)), choose = true, counselOnly = false)
+        assertEquals(PushRoute.Drop, workspaceForPush("counsel", odd, Mode.Portal))
+        assertTrue(workspaceChange(parseWorkspaceList(both), odd, Mode.Portal) is WorkspaceChange.CounselGone)
+    }
+
+    @Test fun the_header_switch_goes_to_the_other_workspace_only_for_an_account_holding_both() {
+        val ws = parseWorkspaceList(both)
+        assertEquals(Mode.Counsel, headerSwitchTarget(ws, inCounsel = false))
+        assertEquals(Mode.Portal, headerSwitchTarget(ws, inCounsel = true))
+        assertEquals("Counsel Workspace", headerSwitchLabel(Mode.Counsel)); assertEquals("Client Portal", headerSwitchLabel(Mode.Portal))
+        // Counsel-only, client-only and paused accounts: the server's choose is false, so no switch.
+        assertNull(headerSwitchTarget(ws.copy(choose = false), inCounsel = false))
+        assertNull(headerSwitchTarget(ws.copy(choose = false), inCounsel = true))
+        assertNull(headerSwitchTarget(null, inCounsel = false))
+        // A counsel item the app cannot enter: no way into it from the Portal.
+        assertNull(headerSwitchTarget(Workspaces(listOf(one("archived", null, true), ws.portal!!), choose = true, counselOnly = false), inCounsel = false))
     }
 }
 

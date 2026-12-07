@@ -70,6 +70,8 @@ fun AppHeader(
     onSignOut: (() -> Unit)? = null,
     /** Switch Workspace beside Sign Out, for a person who holds both workspaces. */
     onSwitchWorkspace: (() -> Unit)? = null,
+    /** Where the switch goes ("Counsel Workspace" or "Client Portal"): its name on a long press and to a screen reader. */
+    switchLabel: String = "",
     /** The account switch, beside the bell (shown only to a person with more than one account). */
     accountSwitch: (@Composable () -> Unit)? = null,
 ) {
@@ -132,7 +134,7 @@ fun AppHeader(
                         }
                     }
                 }
-                if (onSwitchWorkspace != null) SwitchButton(onSwitchWorkspace)
+                if (onSwitchWorkspace != null) SwitchButton(switchLabel.ifBlank { "Switch Workspace" }, onSwitchWorkspace)
                 if (initials != null) {
                     Spacer(Modifier.width(4.dp))
                     Box(
@@ -182,14 +184,14 @@ private fun CountBadge(count: Int, bg: androidx.compose.ui.graphics.Color, fg: a
 /** Sign Out as a symbol button; a long press names it. The confirm dialog is the caller's. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SwitchButton(onClick: () -> Unit) {
+private fun SwitchButton(label: String, onClick: () -> Unit) {
     androidx.compose.material3.TooltipBox(
         positionProvider = com.legumlex.client.feature.board.OnScreenTooltip,
-        tooltip = { PlainTooltip { Text("Switch Workspace") } },
+        tooltip = { PlainTooltip { Text(label) } },
         state = androidx.compose.material3.rememberTooltipState(),
     ) {
         IconButton(onClick = onClick) {
-            Icon(Icons.Outlined.SwapHoriz, contentDescription = "Switch Workspace", tint = Lex.colors.secondaryForeground)
+            Icon(Icons.Outlined.SwapHoriz, contentDescription = label, tint = Lex.colors.secondaryForeground)
         }
     }
 }

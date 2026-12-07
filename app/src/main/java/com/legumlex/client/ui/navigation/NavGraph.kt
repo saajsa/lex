@@ -67,6 +67,11 @@ fun LegumNavGraph(navController: NavHostController) {
             if (thenAddCounsel && !choose) nc.navigate(Route.AddCounsel.path)
         }
     }
+    // REQ-085 client_first: the lead (still signed in) opens the client account first, with the lead app's own Open Account.
+    fun openLeadAccount(nc: NavHostController) {
+        nc.navigate(Route.LeadHome.path) { popUpTo(0) { inclusive = true } }
+        nc.navigate(Route.NewConsultation.build(account = true))
+    }
     // Where a waiting item opens (the action queue, now in Notifications).
     val navCtx = androidx.compose.ui.platform.LocalContext.current
     val actionRoutes = com.legumlex.client.feature.home.ActionRoutes(
@@ -157,6 +162,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 onForm = { navController.navigate(Route.CounselForm.path) },
                 onSignedInAsClient = { openClient(navController) },
                 onAddCounsel = { openClient(navController, thenAddCounsel = true) },
+                onOpenClientAccount = { openLeadAccount(navController) },
             )
         }
         composable(Route.CounselForm.path) {
@@ -166,6 +172,8 @@ fun LegumNavGraph(navController: NavHostController) {
                     navController.navigate(back) { popUpTo(0) { inclusive = true } }
                 },
                 onOpened = { openClient(navController) },
+                onSignIn = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
+                onClientFirst = { openLeadAccount(navController) },
             )
         }
 
