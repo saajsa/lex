@@ -69,6 +69,8 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
     val f = rememberSaveable(saver = FieldsSaver) { mutableStateMapOf<String, String>() }
     var terms by rememberSaveable { mutableStateOf(false) }
     var panNeeded by rememberSaveable { mutableStateOf(false) }
+    // REQ-085 W8: Remove asks first, as on the web.
+    var confirmRemove by remember { mutableStateOf(false) }
     // A non-primary contact (and any other not_eligible): the server's words, and no Try Again that cannot succeed.
     var refused by remember { mutableStateOf(false) }
 
@@ -145,7 +147,8 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
 
     WizardFrame(
         title = "Add Counsel Workspace", steps = Steps, step = step,
-        ready = busy.isEmpty() && !starting, saving = busy == "submit" || busy == "save" || busy == "review",
+        // On the certificate step Next waits for an uploaded certificate (after a Remove it is off again).
+        ready = busy.isEmpty() && !starting && (step != 0 || doc()?.uploaded == true), saving = busy == "submit" || busy == "save" || busy == "review",
         saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else "Checking…",
         error = error,
         onClose = { scope.launch { if (busy.isEmpty()) repo.discard(); onClose() } },
@@ -163,10 +166,16 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     scope.launch { repo.begin().onSuccess { standing = it }.onFailure { error = it.message.orEmpty() }; starting = false }
                 }) { Text("Try Again", color = Lex.colors.foreground) }
                 doc()?.let { d ->
-                    // Replace as on the web (a second upload replaces the first). Remove waits for an app endpoint (workspace/document remove).
-                    DocCard(d, busy, busySince, false,
-                        onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) }, onRemove = {}, canRemove = false, progress = progress,
-                        replace = true)
+                    // Replace and Remove as on the web: a second upload replaces the first; Remove (W8) takes it off the draft.
+                    // The card fades between its empty and uploaded states (200 ms, the one easing; at once under reduced motion).
+                    val reduced = com.legumlex.client.feature.board.rememberReducedMotion()
+                    androidx.compose.animation.Crossfade(d.uploaded, label = "certificate",
+                        animationSpec = androidx.compose.animation.core.tween(if (reduced) 0 else com.legumlex.client.ui.components.StepEnterMs,
+                            easing = com.legumlex.client.ui.components.WizardEase)) { _ ->
+                        DocCard(d, busy, busySince, false,
+                            onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) },
+                            onRemove = { confirmRemove = true }, canRemove = true, progress = progress, replace = true)
+                    }
                 }
                 if (notice.isNotBlank()) Text(notice, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                 kept?.takeIf { busy.isEmpty() && error.isNotBlank() }?.let { (t, u) -> androidx.compose.material3.TextButton({ upload(t, u) }) { Text("Try Again With The Same File", color = Lex.colors.foreground) } }
@@ -198,4 +207,23 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
             }
         }
     }
+
+    if (confirmRemove) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove This Certificate?") },
+        text = { Text("It is taken off your request. You upload it again before you go on.") },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                confirmRemove = false
+                val t = doc()?.type ?: CERT
+                busy = "remove"; error = ""; notice = ""   // not the document's type: the card shows no reading while it goes
+                scope.launch {
+                    repo.removeDocument(t).onSuccess { standing = it; review = null; kept = null }.onFailure { error = it.message.orEmpty() }
+                    busy = ""
+                }
+            }) { Text("Remove", color = Lex.colors.danger.softText) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmRemove = false }) { Text("Cancel", color = Lex.colors.foreground) } },
+        containerColor = Lex.colors.card,
+    )
 }

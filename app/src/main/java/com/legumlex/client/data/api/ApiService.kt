@@ -877,6 +877,11 @@ interface ApiService {
     @GET("workspace/review")
     suspend fun workspaceReview(): Map<String, Any?>
 
+    /** REQ-085 W8: takes one document off the Add Counsel draft; answers the draft's standing (as workspace/document). */
+    @FormUrlEncoded
+    @POST("workspace/document/remove")
+    suspend fun workspaceDocumentRemove(@Field("document_type") type: String): Map<String, Any?>
+
     @FormUrlEncoded
     @POST("workspace/review")
     suspend fun workspaceReviewSave(@FieldMap fields: Map<String, String>): Map<String, Any?>

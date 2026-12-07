@@ -39,6 +39,10 @@ class WorkspaceRepository(private val context: Context) {
         standingOfCounsel(d["standing"] as Map<String, Any?>) to listOf(d["notice"].s(), d["warning"].s()).filter { it.isNotBlank() }.joinToString(" ")
     }.recoverCatching { throw it.counselRefusal("The file could not be uploaded. Please try again.") }
 
+    /** Remove one document from the draft (REQ-085 W8, as the web's remove_document). 409 no_draft / 404 not_found come back with their words. */
+    suspend fun removeDocument(type: String): Result<CounselStanding> = runCatching { removedStanding(api.workspaceDocumentRemove(type)) }
+        .recoverCatching { throw it.counselRefusal("The document could not be removed. Please try again.") }
+
     @Suppress("UNCHECKED_CAST")
     suspend fun review(): Result<CounselReview> = runCatching { reviewOf(api.workspaceReview()["data"] as Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your details could not be loaded. Please try again.") }
@@ -84,6 +88,11 @@ class WorkspaceRepository(private val context: Context) {
  */
 @Suppress("UNCHECKED_CAST")
 internal fun heldDraft(d: Map<String, Any?>?): CounselStanding? = d?.let { standingOfCounsel(it) }?.takeIf { it.started }
+
+/** The draft's standing from a document-remove answer ({status, data: standing}); an answer without it is a failure, never an empty draft. */
+@Suppress("UNCHECKED_CAST")
+internal fun removedStanding(r: Map<String, Any?>): CounselStanding =
+    standingOfCounsel(r["data"] as? Map<String, Any?> ?: throw IllegalStateException("no standing in the answer"))
 
 /** The list to act on after Add Counsel: the fresh one when it could be read, else the submit's own. */
 fun settledAfterAdd(submitted: Workspaces, fresh: Workspaces?): Workspaces = fresh ?: submitted
