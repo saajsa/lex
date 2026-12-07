@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.data.api.jsonObject
+
 // -----------------------------------------------------------------------------
 // The advocate's Daily Board (REQ-008): what customers_api/v1/board/* sends,
 // read from its loose maps into plain classes. Nothing is invented here:
@@ -14,7 +16,7 @@ internal fun Any?.dbl(): Double = (this as? Number)?.toDouble() ?: (this as? Str
 
 @Suppress("UNCHECKED_CAST")
 internal fun Any?.map(): Map<String, Any?> = (this as? Map<String, Any?>) ?: emptyMap()
-internal fun Any?.list(): List<Map<String, Any?>> = (this as? List<*>)?.mapNotNull { it as? Map<String, Any?> }.orEmpty()
+internal fun Any?.list(): List<Map<String, Any?>> = (this as? List<*>)?.mapNotNull { it.jsonObject() }.orEmpty()
 
 /** The junior who covers a case: "case" when named on it, "court" when through its court. */
 data class JuniorRef(val id: Int, val name: String, val by: String? = null)

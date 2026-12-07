@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
@@ -613,7 +613,7 @@ private fun ExpandableBreakdown(detail: InvoiceDetail) {
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.ReceiptLong, null, tint = LlColor.InkFaint, modifier = Modifier.size(17.dp))
+            Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, tint = LlColor.InkFaint, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(8.dp))
             Text("Breakdown", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                 color = LlColor.Ink, modifier = Modifier.weight(1f))
@@ -845,7 +845,7 @@ private fun sharePaymentLink(context: android.content.Context, inv: Invoice) {
 
 // Amount without the currency symbol (rendered separately in the hero); paise shown, as on the invoice.
 private fun formatAmountOnly(amount: Double): String {
-    val nf = java.text.NumberFormat.getNumberInstance(java.util.Locale("en", "IN")).apply {
+    val nf = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("en-IN")).apply {
         minimumFractionDigits = 2
         maximumFractionDigits = 2
     }

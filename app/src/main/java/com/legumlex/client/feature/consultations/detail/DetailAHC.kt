@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Description
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -290,7 +290,7 @@ private fun AhcWarmHeader(
                         ahcData?.agreementType?.let { MetaRow(Icons.Outlined.Description, it) }
                         ahcData?.parties?.let { MetaRow(Icons.Outlined.Groups, it) }
                         submitted?.let { MetaRow(Icons.Outlined.Schedule, "Submitted $it") }
-                        docLine?.let { MetaRow(Icons.Outlined.InsertDriveFile, it) }
+                        docLine?.let { MetaRow(Icons.AutoMirrored.Outlined.InsertDriveFile, it) }
                     }
                 }
 

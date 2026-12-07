@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.notices
 
+import com.legumlex.client.data.api.jsonObject
 import com.legumlex.client.data.api.ApiService
 import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -85,7 +86,7 @@ class NoticesRepository(private val api: ApiService) {
                 filetype = it["filetype"] as? String,
             )
         },
-        parent = (m["parent"] as? Map<String, Any?>)?.let(::parseSummary),
+        parent = m["parent"].jsonObject()?.let(::parseSummary),
         children = childRows(m["children"]),
         subject = (m["subject"] as? String)?.takeIf { it.isNotBlank() },
         receivedDate = date(m["received_date"] as? String),

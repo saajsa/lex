@@ -280,7 +280,7 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val CONFIRMING = "Confirming Your Payment…"
 
-        fun money(v: Double): String = "₹" + java.text.NumberFormat.getNumberInstance(Locale("en", "IN"))
+        fun money(v: Double): String = "₹" + java.text.NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN"))
             .apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(v)
     }
 }

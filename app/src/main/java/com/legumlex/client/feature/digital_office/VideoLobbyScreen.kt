@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -530,7 +531,7 @@ private fun Reassure(text: String) {
 @Composable
 private fun ReassureStrip(handing: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        StripItem(Icons.Outlined.OpenInNew, if (handing) "Handing Off To Meet" else "Opens In Google Meet")
+        StripItem(Icons.AutoMirrored.Outlined.OpenInNew, if (handing) "Handing Off To Meet" else "Opens In Google Meet")
         Box(Modifier.padding(horizontal = 18.dp).size(3.dp).clip(CircleShape).background(LobbyC.Line))
         StripItem(Icons.Outlined.Lock, "Private And Secure")
     }

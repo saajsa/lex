@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -175,7 +176,7 @@ private fun SessionStateCard(s: DoSession, spacing: Spacing) {
             else "Your advocate did not respond in time, so the request lapsed. Nothing was charged.",
         )
         DoSessionStatus.UNKNOWN -> StateInfo(
-            icon  = Icons.Outlined.HelpOutline,
+            icon  = Icons.AutoMirrored.Outlined.HelpOutline,
             tint  = TertiaryText,
             title = "Session",
             sub   = "This session's status is not available at present.",
@@ -349,7 +350,7 @@ private fun NoSessionCard(spacing: Spacing) {
             modifier              = Modifier.padding(spacing.s6).fillMaxWidth(),
             horizontalAlignment   = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Outlined.HelpOutline, null, tint = TertiaryText, modifier = Modifier.size(36.dp))
+            Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, tint = TertiaryText, modifier = Modifier.size(36.dp))
             Spacer(Modifier.height(spacing.s3))
             Text(
                 "No live session attached",

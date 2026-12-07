@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Login
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -873,7 +873,7 @@ private fun HowItWorks(ink: ChamberInk, onToDesk: () -> Unit) {
                 "Choose an advocate who is at the desk. You are already signed in, so they know who is asking."),
             Step(Icons.Outlined.EditNote, "Say what has happened", "your words",
                 "In your own words. The advocate reads it before deciding to take the call."),
-            Step(Icons.Outlined.ReceiptLong, "See the fee, and confirm", "before you pay",
+            Step(Icons.AutoMirrored.Outlined.ReceiptLong, "See the fee, and confirm", "before you pay",
                 "The fee for the consultation is shown here, before you pay, and only once the advocate has agreed."),
             Step(Icons.Outlined.Videocam, "Face to face", "Google Meet",
                 "The consultation opens in Google Meet, with the advocate who read your words, in the Meet app on your phone."),

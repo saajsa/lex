@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.desk
 
+import com.legumlex.client.data.api.jsonObject
 import com.legumlex.client.feature.consultations.apiError
 import android.content.Context
 import android.net.Uri
@@ -294,7 +295,7 @@ class DeskRepository(private val context: Context) {
         phoneCall { if (lead) api.leadDeskPhoneVerify(code, sessionHash, langField(lang)) else api.deskPhoneVerify(code, sessionHash, langField(lang)) }
 
     private suspend fun phoneCall(call: suspend () -> Map<String, Any?>): PhoneResult = try {
-        parsePhoneOk(call()["data"] as? Map<String, Any?>)
+        parsePhoneOk(call()["data"].jsonObject())
     } catch (e: HttpException) {
         val body = runCatching { JSONObject(e.response()?.errorBody()?.string().orEmpty()) }.getOrNull()
         if (e.code() == 422 && body != null) parsePhoneRefusal(refusalMap(body)) else PhoneResult.Failed

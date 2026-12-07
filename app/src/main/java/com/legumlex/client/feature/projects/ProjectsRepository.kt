@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.projects
 
+import com.legumlex.client.data.api.jsonObject
 import com.legumlex.client.data.api.ApiService
 import okhttp3.MultipartBody
 import okhttp3.ResponseBody
@@ -91,7 +92,7 @@ class ProjectsRepository(private val api: ApiService) {
         if (response["status"] != true) error(response["message"]?.toString() ?: "Could not post comment")
         @Suppress("UNCHECKED_CAST")
         val data = response["data"] as? Map<String, Any?> ?: error("No data")
-        val author = data["author"] as? Map<String, Any?>
+        val author = data["author"].jsonObject()
         TaskComment(
             id         = jId(data["id"]) ?: "",
             content    = data["content"] as? String ?: content,
@@ -356,7 +357,7 @@ private fun parseTaskDetail(m: Map<String, Any?>): TaskDetail {
         )
     }
     val comments = (m["comments"] as? List<Map<String, Any?>>).orEmpty().map { c ->
-        val author = c["author"] as? Map<String, Any?>
+        val author = c["author"].jsonObject()
         TaskComment(
             id         = jId(c["id"]) ?: "",
             content    = c["content"] as? String ?: "",
@@ -411,7 +412,7 @@ private fun parseDiscussionDetail(m: Map<String, Any?>): DiscussionDetail = Disc
 )
 
 private fun parseDiscussionComment(c: Map<String, Any?>): DiscussionComment {
-    val author = c["author"] as? Map<String, Any?>
+    val author = c["author"].jsonObject()
     return DiscussionComment(
         id         = jId(c["id"]) ?: "",
         content    = c["content"] as? String ?: "",

@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -363,5 +364,5 @@ private fun iconFor(mime: String): androidx.compose.ui.graphics.vector.ImageVect
     mime == "application/pdf"             -> Icons.Outlined.PictureAsPdf
     mime.startsWith("audio/")             -> Icons.Outlined.Mic
     mime.startsWith("video/")             -> Icons.Outlined.Videocam
-    else                                  -> Icons.Outlined.InsertDriveFile
+    else                                  -> Icons.AutoMirrored.Outlined.InsertDriveFile
 }

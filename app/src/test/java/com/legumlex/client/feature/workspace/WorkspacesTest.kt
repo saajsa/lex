@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.workspace
 
+import com.legumlex.client.data.api.jsonObject
 import com.legumlex.client.feature.board.BoardAccess
 import com.legumlex.client.feature.board.counselChromeFor
 import com.legumlex.client.feature.board.workspaceUnknownFor
@@ -195,7 +196,7 @@ class OpenDecisionTest {
     @Test fun the_sign_in_answer_is_enough_to_decide_without_a_second_call() {
         // The sign-in answer carries `workspaces`; open() reads it from there (no profile call, no timeout).
         val signIn = mapOf("name" to "Ravinder Kaur", "workspaces" to mapOf("choose" to true, "counsel_only" to false, "items" to emptyList<Any>()))
-        assertEquals(OpenAs.Choose, openAs(parseWorkspaceList(signIn["workspaces"] as Map<String, Any?>)))
+        assertEquals(OpenAs.Choose, openAs(parseWorkspaceList(signIn["workspaces"].jsonObject())))
     }
 }
 

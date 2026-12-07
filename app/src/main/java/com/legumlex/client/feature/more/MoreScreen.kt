@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QuestionAnswer
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +124,7 @@ fun MoreScreen(
             Item(Icons.Outlined.Description, "Documents", "The papers the firm has shared with you", onOpenVault).takeIf { may("cases") },
             Item(Icons.Outlined.MarkEmailUnread, "Notices", "Legal notices sent for you, and received", onOpenNotices).takeIf { may("notices") },
             Item(Icons.Outlined.CalendarMonth, "Calendar", "Your hearings, by date", onOpenCalendar).takeIf { may("cases") },
-            Item(Icons.Outlined.ReceiptLong, "Invoices", "Your balance, what is due and what you have paid", onOpenInvoices).takeIf { may("invoices") },
+            Item(Icons.AutoMirrored.Outlined.ReceiptLong, "Invoices", "Your balance, what is due and what you have paid", onOpenInvoices).takeIf { may("invoices") },
         ))
         Group("Ask", listOf(
             Item(Icons.Outlined.QuestionAnswer, "Consult", "Ask the advocates a new question, have an agreement read, or track a notice", onAskAdvocate),

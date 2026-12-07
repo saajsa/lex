@@ -7,7 +7,7 @@ import java.util.Locale
 // Indian locale renders large amounts with lakhs/crores grouping (e.g. ₹12,34,567.00),
 // which matches what clients see on the Perfex side.
 private val numberFormat: NumberFormat by lazy {
-    NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+    NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply {
         minimumFractionDigits = 2
         maximumFractionDigits = 2
     }

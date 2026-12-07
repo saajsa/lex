@@ -248,7 +248,7 @@ fun pushOpenedNote(mode: Mode) = if (mode == Mode.Counsel) "Opened in your Couns
 
 /** The figures a card shows, as (number, words) in the design's order; empty when the server sent none. */
 fun statLines(item: WorkspaceItem): List<Pair<String, String>> {
-    fun n(v: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(v)
+    fun n(v: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("en-IN")).format(v)
     val st = item.stats
     return when (item.kind) {
         KIND_COUNSEL -> listOfNotNull(
