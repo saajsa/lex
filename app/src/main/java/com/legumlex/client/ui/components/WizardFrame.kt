@@ -46,7 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -74,10 +81,15 @@ import com.legumlex.client.ui.theme.TertiaryText
 // filled up to the current one, the step's body, and Back / Next — the last
 // step's button does the step's work. Every multi-step form uses it.
 
+/** The wizard's one easing and its step entrance (REQ-085 A7 direction: 120 ms feedback, 200 ms a step entering). */
+internal val WizardEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
+internal const val StepEnterMs = 200
+
 /** Fields and buttons: Mylex rounded-lg; cards: rounded-xl. */
 private val FieldShape = RoundedCornerShape(8.dp)
 private val CardShape = RoundedCornerShape(12.dp)
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun WizardFrame(
     title: String,
@@ -101,6 +113,26 @@ fun WizardFrame(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val last = step == steps.lastIndex
+    val scroll = rememberScrollState()
+    val reduced = com.legumlex.client.feature.board.rememberReducedMotion()
+    // A new step starts at its top, and rises in (REQ-085 A7: fade and a 4 dp rise, 200 ms; still under reduced motion).
+    val enter = remember(step) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(step) {
+        scroll.scrollTo(0)
+        if (!reduced) enter.animateTo(1f, androidx.compose.animation.core.tween(StepEnterMs, easing = WizardEase))
+    }
+    // A refused Next or Save: the error is brought into view and focused, so it is seen and announced (REQ-085 A7, B2).
+    // Keyed on each press as well as the words, so the same refusal twice is still shown.
+    var presses by remember { mutableStateOf(0) }
+    val errorView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val errorFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(error, presses) {
+        if (!error.isNullOrBlank()) {
+            kotlinx.coroutines.delay(16)   // the error's own first layout
+            errorView.bringIntoView()
+            runCatching { errorFocus.requestFocus() }
+        }
+    }
     // While a call is running (a paid read, an import) nothing closes or steps back: the call finishes first.
     val back: () -> Unit = { if (!saving) { if (step == 0) onClose() else onStep(step - 1) } }
     BackHandler(onBack = back)
@@ -130,13 +162,16 @@ fun WizardFrame(
             }
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp)
+                .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 4.dp.toPx() },
         ) {
             body()
             error?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(16.dp))
-                Text(it, color = StatusDanger.solid, fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp)
+                Text(it, color = StatusDanger.solid, fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp,
+                    modifier = Modifier.bringIntoViewRequester(errorView).focusRequester(errorFocus).focusable()
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Assertive })
             }
         }
         if (showActions) Row(
@@ -155,6 +190,7 @@ fun WizardFrame(
                 Modifier.weight(1f).height(52.dp).clip(FieldShape)
                     .background(if (ready && !saving) AccentInk else Surface2)
                     .clickable(enabled = ready && !saving) {
+                        presses++
                         when {
                             onNext != null -> onNext()
                             last -> onSave()
@@ -177,6 +213,30 @@ fun WizardFrame(
                 }
             }
         }
+    }
+}
+
+/** Content that arrives after a wait fades in with the step's own rise (200 ms), at once under reduced motion. */
+@Composable
+fun WizardReveal(content: @Composable ColumnScope.() -> Unit) {
+    val reduced = com.legumlex.client.feature.board.rememberReducedMotion()
+    val shown = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!reduced) shown.animateTo(1f, androidx.compose.animation.core.tween(StepEnterMs, easing = WizardEase)) }
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 4.dp.toPx() }, content = content)
+}
+
+/** A quiet stand-in while a step's first answer is on its way: a heading, two lines and a card, in the muted fill. */
+@Composable
+fun WizardPlaceholder() {
+    val fill = Surface2
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loading" }) {
+        Box(Modifier.fillMaxWidth(0.8f).height(28.dp).clip(FieldShape).background(fill))
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(FieldShape).background(fill))
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth(0.6f).height(14.dp).clip(FieldShape).background(fill))
+        Spacer(Modifier.height(30.dp))
+        Box(Modifier.fillMaxWidth().height(132.dp).clip(CardShape).background(fill))
     }
 }
 
@@ -363,7 +423,7 @@ fun WizardTextField(
         }
         if (locked) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Outlined.Lock, contentDescription = "Read from the documents", tint = TertiaryText, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.Lock, contentDescription = help.ifBlank { "Read from the documents." }, tint = TertiaryText, modifier = Modifier.size(16.dp))
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))

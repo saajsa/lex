@@ -44,9 +44,9 @@ class OfficePresenceTest {
         assertTrue(main.contains("onOffice = null,") && main.contains("onSignOut = if (!lead) ({ confirmSignOut = true }) else null,") && !main.contains("signOutBesideBell"))
         val header = java.io.File("src/main/java/com/legumlex/client/ui/navigation/AppHeader.kt").readText()
         // Owner, 24 Nov: Sign Out last, after the bell and the profile circle (client and counsel alike), and only once.
-        val bell = header.indexOf("if (showBell) Box {"); val profile = header.indexOf("if (initials != null) {"); val out = header.indexOf("if (onSignOut != null) SignOutButton(onSignOut)")
+        val bell = header.indexOf("if (showBell) Box {"); val profile = header.indexOf("if (initials != null) {"); val out = header.indexOf("if (onSignOut != null) SignOutButton(btn, onSignOut)")
         assertTrue(bell in 0 until profile && profile < out)
-        assertEquals(1, Regex("SignOutButton\\(onSignOut\\)").findAll(header).count())
+        assertEquals(1, Regex("SignOutButton\\(btn, onSignOut\\)").findAll(header).count())
         assertFalse(header.contains("signOutBesideBell"))
     }
 }

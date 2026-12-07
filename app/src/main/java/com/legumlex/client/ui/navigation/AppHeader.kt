@@ -33,7 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,39 +80,49 @@ fun AppHeader(
     // Chrome: a solid step deeper than the page, with a hairline where they meet.
     Surface(color = Lex.colors.chrome, tonalElevation = 0.dp, shadowElevation = 0.dp) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            // REQ-085 A7: on a narrow phone with every symbol present the row must not clip. The words give way first (they
+            // ellipsise to nothing), then the symbol buttons shrink from 48 to 40 dp.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val symbols = listOf(showBack, onOffice != null, accountSwitch != null, showBell, onSwitchWorkspace != null, onSignOut != null).count { it }
+            val rowWidth = maxWidth
+            val btn = headerButtonSize(rowWidth.value, symbols, trailingChip != null, initials != null).dp
             Row(
                 Modifier.fillMaxWidth().height(56.dp).padding(start = if (showBack) 4.dp else 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showBack) {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(btn)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Lex.colors.foreground)
                     }
                 }
                 LegumMark(size = 24.dp, fillColor = Lex.colors.foreground)
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
+                // Words that cannot show whole are not shown at all ("Legu…" reads as broken); asked again when the width changes.
+                val wordsFitState = androidx.compose.runtime.remember(rowWidth) { androidx.compose.runtime.mutableStateOf(true) }
+                val wordsFit = wordsFitState.value
+                val fits: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { if (it.hasVisualOverflow) wordsFitState.value = false }
+                Column(Modifier.weight(1f).then(if (wordsFit) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})) {
                     // On a screen with a back arrow the Counsel header drops the "Legum Lex" word, so the mark and
                     // COUNSEL fit on one line on a narrow screen.
                     if (!(showBack && spacedSubtitle)) Text(
                         "Legum Lex", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, lineHeight = 18.sp,
-                        maxLines = 1, softWrap = false,
+                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = fits,
                     )
                     Text(
-                        subtitle, fontSize = 11.5.sp, color = Lex.colors.mutedForeground, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+                        subtitle, fontSize = 11.5.sp, color = Lex.colors.mutedForeground, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         letterSpacing = if (spacedSubtitle) 2.4.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                        fontWeight = if (spacedSubtitle) FontWeight.SemiBold else null,
+                        fontWeight = if (spacedSubtitle) FontWeight.SemiBold else null, onTextLayout = fits,
                     )
                 }
                 // The Digital Office, beside the bell (owner, 2026-10-20: it left
                 // the bottom bar when Consult took the centre).
-                if (onOffice != null) IconButton(onClick = onOffice) {
+                if (onOffice != null) IconButton(onClick = onOffice, modifier = Modifier.size(btn)) {
                     Icon(Icons.Outlined.Videocam, contentDescription = "Digital Office", tint = Lex.colors.secondaryForeground)
                 }
                 accountSwitch?.invoke()
                 trailingChip?.invoke()
                 if (showBell) Box {
-                    IconButton(onClick = onNotifications) {
+                    IconButton(onClick = onNotifications, modifier = Modifier.size(btn)) {
                         Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Lex.colors.secondaryForeground)
                     }
                     if (unreadCount > 0) {
@@ -134,7 +146,7 @@ fun AppHeader(
                         }
                     }
                 }
-                if (onSwitchWorkspace != null) SwitchButton(switchLabel.ifBlank { "Switch Workspace" }, onSwitchWorkspace)
+                if (onSwitchWorkspace != null) SwitchButton(switchLabel.ifBlank { "Switch Workspace" }, btn, onSwitchWorkspace)
                 if (initials != null) {
                     Spacer(Modifier.width(4.dp))
                     Box(
@@ -158,7 +170,8 @@ fun AppHeader(
                     }
                 }
                 // Owner, 24 Nov 2026: Sign Out is always last, at the far right, after the profile circle.
-                if (onSignOut != null) SignOutButton(onSignOut)
+                if (onSignOut != null) SignOutButton(btn, onSignOut)
+            }
             }
             HorizontalDivider(color = Lex.colors.chromeRule, thickness = 1.dp)
         }
@@ -184,13 +197,13 @@ private fun CountBadge(count: Int, bg: androidx.compose.ui.graphics.Color, fg: a
 /** Sign Out as a symbol button; a long press names it. The confirm dialog is the caller's. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SwitchButton(label: String, onClick: () -> Unit) {
+private fun SwitchButton(label: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     androidx.compose.material3.TooltipBox(
         positionProvider = com.legumlex.client.feature.board.OnScreenTooltip,
         tooltip = { PlainTooltip { Text(label) } },
         state = androidx.compose.material3.rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick) {
+        IconButton(onClick = onClick, modifier = Modifier.size(size)) {
             Icon(Icons.Outlined.SwapHoriz, contentDescription = label, tint = Lex.colors.secondaryForeground)
         }
     }
@@ -198,14 +211,24 @@ private fun SwitchButton(label: String, onClick: () -> Unit) {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SignOutButton(onClick: () -> Unit) {
+private fun SignOutButton(size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     androidx.compose.material3.TooltipBox(
         positionProvider = com.legumlex.client.feature.board.OnScreenTooltip,
         tooltip = { PlainTooltip { Text("Sign Out") } },
         state = androidx.compose.material3.rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick) {
+        IconButton(onClick = onClick, modifier = Modifier.size(size)) {
             Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Sign Out", tint = Lex.colors.secondaryForeground)
         }
     }
+}
+
+/**
+ * The header's symbol-button size (dp) for a row this wide: 48 while the row's fixed parts fit, else 40. Fixed parts: the side
+ * padding (24), the mark and its gap (34), each symbol (48), the credits chip (56), the profile circle (40) and room for a few
+ * letters of the words (40). The words themselves always give way first.
+ */
+internal fun headerButtonSize(width: Float, symbols: Int, chip: Boolean, profile: Boolean): Float {
+    val fixed = 24f + 34f + 40f + (if (chip) 56f else 0f) + (if (profile) 40f else 0f)
+    return if (fixed + symbols * 48f <= width) 48f else 40f
 }

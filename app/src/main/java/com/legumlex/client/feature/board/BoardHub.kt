@@ -54,6 +54,11 @@ object BoardHub {
     val chip: StateFlow<Chip?> = _chip.asStateFlow()
     fun setChip(balance: Int, low: Boolean) { _chip.value = Chip(balance, low) }
 
+    /** The web's counsel-page notice, as board/today last said (null: nothing to tell). */
+    private val _notice = MutableStateFlow<AccountNotice?>(null)
+    val notice: StateFlow<AccountNotice?> = _notice.asStateFlow()
+    fun setNotice(n: AccountNotice?) { _notice.value = n }
+
     /**
      * The balance after a spend or a purchase, as the server reported it: the chip follows. A balance that went up is no longer low;
      * one that went down keeps the flag it had (the server's own flag arrives with board/today).
@@ -80,9 +85,9 @@ object BoardHub {
     /** Whether this run is known to be in the Counsel workspace (the chooser's answer, or the server's counsel-only). */
     private fun expectCounsel() = com.legumlex.client.feature.workspace.WorkspaceSession.mode.value == com.legumlex.client.feature.workspace.Mode.Counsel
 
-    fun clear() { _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _chosen.value = null; seenToday = null }
+    fun clear() { _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _chosen.value = null; seenToday = null }
 
-    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary) }
+    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account }
 
     /** The server refused the board (404 board_off, 403): hide it. */
     fun hide() { _unreachable.value = false; _access.value = BoardAccess.No }

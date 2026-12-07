@@ -197,7 +197,9 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
             if (counsel != null && counsel.canAdd) androidx.compose.material3.OutlinedButton(onClick = onAdd, shape = RoundedCornerShape(8.dp)) {
                 Text(if (counsel.status == "rejected") "Fix And Resubmit" else "Add Counsel Workspace", color = ink)
             }
-            if (counsel != null && counsel.canRemove) androidx.compose.material3.TextButton(onClick = { confirm = true }, enabled = !busy) {
+            // Aligned with the text above (no button inset), at the card's own gap.
+            if (counsel != null && counsel.canRemove) androidx.compose.material3.TextButton(onClick = { confirm = true }, enabled = !busy,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
                 Text("Remove Counsel Workspace", color = com.legumlex.client.ui.theme.Lex.colors.danger.softText)
             }
         }

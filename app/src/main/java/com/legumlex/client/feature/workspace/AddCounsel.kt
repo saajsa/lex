@@ -154,7 +154,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
         onSave = { go() },
     ) {
         when (step) {
-            0 -> {
+            0 -> if (starting && standing == null) com.legumlex.client.ui.components.WizardPlaceholder() else com.legumlex.client.ui.components.WizardReveal {
                 WizardHeading("Your Bar Council certificate or ID card", (if (panNeeded) "We need your Bar Council certificate or ID card and, on the next step, your PAN. "
                     else "Your PAN and mobile are already on your account. We need only your Bar Council certificate or ID card. ") +
                     "Scan the certificate, or choose a PDF, JPG or PNG of up to 10 MB. It is read as you send it.")
@@ -163,8 +163,10 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     scope.launch { repo.begin().onSuccess { standing = it }.onFailure { error = it.message.orEmpty() }; starting = false }
                 }) { Text("Try Again", color = Lex.colors.foreground) }
                 doc()?.let { d ->
+                    // Replace as on the web (a second upload replaces the first). Remove waits for an app endpoint (workspace/document remove).
                     DocCard(d, busy, busySince, false,
-                        onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) }, onRemove = {}, canRemove = false, progress = progress)
+                        onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) }, onRemove = {}, canRemove = false, progress = progress,
+                        replace = true)
                 }
                 if (notice.isNotBlank()) Text(notice, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                 kept?.takeIf { busy.isEmpty() && error.isNotBlank() }?.let { (t, u) -> androidx.compose.material3.TextButton({ upload(t, u) }) { Text("Try Again With The Same File", color = Lex.colors.foreground) } }
@@ -175,7 +177,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                 if (r != null && r.unread.isNotEmpty()) Text("Your ${r.unread.joinToString(" and ")} could not be read automatically. Type it as it appears on your certificate; the firm checks it against the document.",
                     style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                 Spacer(Modifier.height(12.dp))
-                if (panNeeded) Field(f, "pan_number", "Your PAN", "Your own PAN. Every counsel on the platform gives one; it is matched to your account.", upper = true)
+                if (panNeeded) Field(f, "pan_number", "Your PAN", "Your own PAN. Every counsel on the platform gives one; it is matched to your account.", upper = true, placeholder = "ABCDE1234F")
                 Locked("Name", f["full_name"].orEmpty(), "As on your account.")
                 if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "Read from your certificate.")
                 else Field(f, "enrollment_number", "Enrolment Number", "Written like P&H/123/2015: state, number, year.", upper = true)

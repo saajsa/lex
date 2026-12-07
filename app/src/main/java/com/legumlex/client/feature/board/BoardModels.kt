@@ -125,6 +125,8 @@ data class BoardSummary(
     val credits: Int,
     /** True when the server makes this account's app the Counsel workspace (board/summary `counsel`). */
     val counsel: Boolean = false,
+    /** The web's counsel-page notice (board/summary `account`, E2E 6 Dec), or null. */
+    val account: AccountNotice? = null,
 )
 
 data class ImportRowError(val row: Int, val message: String)
@@ -283,6 +285,7 @@ internal fun parseSummary(d: Map<String, Any?>) = BoardSummary(
     unassignedToday = d["unassigned_today"].int(),
     credits = d["credits"].int(),
     counsel = d["counsel"] == true,
+    account = parseAccountNotice(d["account"].map()),
 )
 
 internal fun parsePreview(d: Map<String, Any?>) = ImportPreview(
@@ -375,7 +378,18 @@ data class CounselToday(
     val checkedAt: String?,
     val courtsN: Int,
     val needsEye: List<NeedsEye>,
+    /** The account's state as the web's notice says it (board/today `account`, E2E 6 Dec), or null when there is nothing to tell. */
+    val account: AccountNotice? = null,
 )
+
+/** The web's counsel-page notice (board_account_notice): state, title and message, in the server's words. */
+data class AccountNotice(val state: String, val title: String, val message: String)
+
+internal fun parseAccountNotice(d: Map<String, Any?>): AccountNotice? =
+    d.takeIf { it.isNotEmpty() }?.let { AccountNotice(it["state"].str(), it["title"].str(), it["message"].str()) }?.takeIf { it.state.isNotBlank() }
+
+/** The web shows its notice on every counsel page only while the firm has suspended paid actions (account_notice.php). */
+fun shownNotice(n: AccountNotice?): AccountNotice? = n?.takeIf { it.state == "suspended" && (it.title.isNotBlank() || it.message.isNotBlank()) }
 
 internal fun parseToday(d: Map<String, Any?>): CounselToday {
     val c = d["credits"].map()
@@ -398,6 +412,7 @@ internal fun parseToday(d: Map<String, Any?>): CounselToday {
         needsEye = d["needs_eye"].list().map {
             NeedsEye(it["id"].int(), it["cnr"].str(), it["case_no"].str(), it["title"].str(), it["ecourts_date"].strOrNull(), it["earlier_date"].strOrNull())
         },
+        account = parseAccountNotice(d["account"].map()),
     )
 }
 

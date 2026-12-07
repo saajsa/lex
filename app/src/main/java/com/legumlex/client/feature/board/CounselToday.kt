@@ -126,6 +126,7 @@ class CounselTodayViewModel(app: Application) : AndroidViewModel(app) {
         r.onSuccess {
             _state.value = TodayState.Ready(it)
             BoardHub.setChip(it.credits.balance, it.credits.low)
+            BoardHub.setNotice(it.account)
         }.onFailure { e ->
             if (decideAccess(true, answers) == Verdict.No) BoardHub.hide()
             // A page already shown stays when a refresh cannot reach the server or is refused once.

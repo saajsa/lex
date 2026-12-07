@@ -36,6 +36,8 @@ import com.legumlex.client.ui.navigation.showAppHeader
 import com.legumlex.client.ui.navigation.showHeaderBack
 import com.legumlex.client.ui.theme.LegumLexTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * The host Activity. The app takes no payments: fees and invoices are paid on
@@ -188,14 +190,15 @@ private fun AppShell(deepLinkIntent: Intent?) {
             com.legumlex.client.feature.board.BoardHub.markUnreachable()
         }
     }
-    LaunchedEffect(currentRoute, profile, lead) {
+
+    // The Counsel workspace (REQ-008): when the server says so, the header, the bar and Home are the counsel's own.
+    val wsMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    // Keyed on the workspace too (REQ-085 A7, B1): the header switch stays on Home, so only the mode says the board must be asked again.
+    LaunchedEffect(currentRoute, profile, lead, wsMode) {
         if (!lead && boardAccess is com.legumlex.client.feature.board.BoardAccess.Unknown && showAppFooter(currentRoute)) {
             com.legumlex.client.feature.board.BoardHub.refresh(context)
         }
     }
-
-    // The Counsel workspace (REQ-008): when the server says so, the header, the bar and Home are the counsel's own.
-    val wsMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
     // A workspace added or removed: said once on arrival, never a silent swap (the chooser shows its own).
     val wsNote by com.legumlex.client.feature.workspace.WorkspaceSession.note.collectAsState()
     LaunchedEffect(wsNote, currentRoute) {
@@ -260,7 +263,15 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
 
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    // Keyed to the signed-in contact: a sign-out and in as someone else (same Activity) reads their accounts afresh.
+    val accountsVm = profile?.takeIf { !lead }?.let { p ->
+        androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + p.email.orEmpty())
+    }
+    val manyAccounts = (accountsVm?.state?.collectAsState()?.value?.accounts?.size ?: 0) >= 2
     val switchTo = if (lead || waiting) null else com.legumlex.client.feature.workspace.headerSwitchTarget(wsList, counsel)
+    // The header switch fades the page out, changes workspace and fades the other one in (REQ-085 A7): no spinner or skeleton flash.
+    val switchFade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val reducedMotion = com.legumlex.client.feature.board.rememberReducedMotion()
 
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
     val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
@@ -287,12 +298,20 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     onProfile = { navController.navigate(Route.Profile.path) { launchSingleTop = true } },
                     onSignOut = if (!lead) ({ confirmSignOut = true }) else null,
                     // REQ-085: on both sides, for an account holding both, straight to the other workspace (as the web's topbar).
-                    onSwitchWorkspace = switchTo?.let { m -> {
+                    onSwitchWorkspace = switchTo?.let { m -> { signOutScope.launch {
+                        val ease = com.legumlex.client.ui.components.WizardEase
+                        if (!reducedMotion) switchFade.animateTo(0f, androidx.compose.animation.core.tween(120, easing = ease))
                         com.legumlex.client.feature.workspace.WorkspaceSession.set(m)
                         if (m == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide()
                         else com.legumlex.client.feature.board.BoardHub.clear()
-                        navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
-                    } },
+                        // Already on Home, Home turns into the other workspace's in place; anywhere else, Home opens afresh.
+                        if (currentRoute != Route.Home.path) navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
+                        // Into Counsel: the board's answer first (the effect above asks), at most 1.5 s, so its spinner is never seen.
+                        if (m == com.legumlex.client.feature.workspace.Mode.Counsel) kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                            com.legumlex.client.feature.board.BoardHub.access.first { it !is com.legumlex.client.feature.board.BoardAccess.Unknown }
+                        }
+                        if (reducedMotion) switchFade.snapTo(1f) else switchFade.animateTo(1f, androidx.compose.animation.core.tween(200, easing = ease))
+                    } } },
                     switchLabel = switchTo?.let { com.legumlex.client.feature.workspace.headerSwitchLabel(it) }.orEmpty(),
                     showBell = !lead,
                     subtitle = if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Portal",
@@ -300,11 +319,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     trailingChip = if (counsel) ({
                         com.legumlex.client.feature.board.CounselCreditsChip(compact = showHeaderBack(currentRoute, canPop)) { navController.navigateTab(Route.BoardCredits.path) }
                     }) else null,
-                    // Keyed to the signed-in contact: a sign-out and in as someone
-                    // else (same Activity) reads their accounts afresh.
-                    accountSwitch = profile?.takeIf { !lead }?.let { p ->
-                        { com.legumlex.client.feature.profile.AccountSwitch(androidx.lifecycle.viewmodel.compose.viewModel(key = "accounts-" + p.email.orEmpty())) }
-                    },
+                    // Passed only when there is a second account to switch to, so the header's width rule counts only what shows.
+                    accountSwitch = accountsVm?.takeIf { manyAccounts }?.let { vm -> { com.legumlex.client.feature.profile.AccountSwitch(vm) } },
                 ) }
                 // The Upgrade room is dark until the light is lit: the header goes dark with it (0.9 s), status bar included.
                 val upgradeDark by com.legumlex.client.feature.board.UpgradeRoom.dark.collectAsState()
@@ -315,6 +331,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 }
                 // REQ-055: a demo sign-in says so under the header, on every signed-in screen.
                 com.legumlex.client.feature.demo.DemoBanner()
+                // REQ-085 A7: the web's notice on every counsel page while the firm has suspended paid actions.
+                if (counsel) com.legumlex.client.feature.board.AccountNoticeBanner()
             }
         } },
         bottomBar = { if (showAppFooter(currentRoute) && !waiting) LegumBottomBar(navController, lead, counsel) },
@@ -360,7 +378,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {
-                    Box(Modifier.padding(bottom = lift)) { LegumNavGraph(navController) }
+                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController) }
                 }
             }
             // REQ-055: the demo's floating Feedback button, above the tab bar (or the counsel bar's zone) and the screen's own bar.

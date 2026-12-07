@@ -513,7 +513,9 @@ private val TypeSubs = mapOf(
 /** One document: what it is, then Scan / Choose, its reading, or what is on file. */
 @Composable
 internal fun DocCard(d: OnbDoc, busy: String, busySince: Long, reopened: Boolean,
-                    onScan: () -> Unit, onPick: () -> Unit, onRemove: () -> Unit, canRemove: Boolean = true, progress: Float? = null) {
+                    onScan: () -> Unit, onPick: () -> Unit, onRemove: () -> Unit, canRemove: Boolean = true, progress: Float? = null,
+                    /** Scan Again and Replace on a document that is fine too (the web's Add Counsel offers Replace on every upload). */
+                    replace: Boolean = false) {
     val bad = d.problem != null
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.card)
@@ -554,7 +556,7 @@ internal fun DocCard(d: OnbDoc, busy: String, busySince: Long, reopened: Boolean
                         Text(v, style = MaterialTheme.typography.bodySmall, color = Lex.colors.foreground) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (d.kept || bad) {
+                    if (d.kept || bad || replace) {
                         DocButton("Scan Again", Icons.Outlined.DocumentScanner, busy.isEmpty(), onScan)
                         DocButton("Replace", Icons.Outlined.UploadFile, busy.isEmpty(), onPick)
                     }
@@ -693,8 +695,8 @@ private fun from(r: OnbReview?, key: String, otherwise: String): String =
 
 @Composable
 internal fun Field(f: MutableMap<String, String>, key: String, label: String, help: String, upper: Boolean = false,
-                  lines: Int = 1, digits: Boolean = false, phone: Boolean = false) {
-    WizardTextField(label, f[key].orEmpty(), { v -> f[key] = if (upper) v.uppercase() else v }, help = help, lines = lines,
+                  lines: Int = 1, digits: Boolean = false, phone: Boolean = false, placeholder: String = "") {
+    WizardTextField(label, f[key].orEmpty(), { v -> f[key] = if (upper) v.uppercase() else v }, help = help, lines = lines, placeholder = placeholder,
         keyboardType = when { digits -> KeyboardType.Number; phone -> KeyboardType.Phone; else -> KeyboardType.Text },
         prefix = if (key == "phonenumber" && digits) "+91" else "")
 }
