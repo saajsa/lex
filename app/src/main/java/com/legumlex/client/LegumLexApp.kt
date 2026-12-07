@@ -17,6 +17,7 @@ class LegumLexApp : Application() {
         // Beams / FCM bootstrap — no-op if BEAMS_INSTANCE_ID is blank,
         // so dev builds without push configured still run cleanly.
         PushSetup.init(this)
+        PushSetup.resume(this)
         // Razorpay's sheet loads faster on first use when warmed (its docs ask for it).
         Checkout.preload(applicationContext)
     }

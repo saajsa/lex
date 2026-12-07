@@ -190,6 +190,7 @@ private fun DayFeed(
 
     LazyColumn(Modifier.fillMaxSize()) {
         item("top") { TopBar(unread, onBack, onMarkAll) }
+        item("off") { com.legumlex.client.push.NotificationsOffRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) }
         if (waiting.isNotEmpty()) {
             item("waiting-head") {
                 Text("Requires Your Attention", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,

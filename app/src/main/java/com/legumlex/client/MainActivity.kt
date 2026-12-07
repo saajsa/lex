@@ -98,28 +98,44 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // (notification taps after launch). The NavController matches the
     // intent's data URI against composables' registered deepLinks.
     var handledKey by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(deepLinkIntent) {
+    var workspaceKey by remember { mutableStateOf<Int?>(null) }
+    val pushMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    LaunchedEffect(deepLinkIntent, currentRoute, pushMode) {
+        if (deepLinkIntent == null) return@LaunchedEffect
         val k = System.identityHashCode(deepLinkIntent)
+        if (k == handledKey) return@LaunchedEffect
         // A push says which workspace it is for: open it there through the same rules as the chooser, never a silent swap.
-        if (deepLinkIntent != null && k != handledKey) deepLinkIntent.getStringExtra("workspace")?.let { tag ->
-            val session = com.legumlex.client.feature.workspace.WorkspaceSession
-            when (val r = com.legumlex.client.feature.workspace.workspaceForPush(tag, session.workspaces.value, session.mode.value)) {
-                com.legumlex.client.feature.workspace.PushRoute.Drop -> if (session.workspaces.value != null) session.say(com.legumlex.client.feature.workspace.PUSH_GONE_NOTE)
-                is com.legumlex.client.feature.workspace.PushRoute.Open -> {
-                    if (session.workspaces.value == null) session.pushHint = tag // cold start: the opening honours it
-                    else {
-                        session.set(r.mode)
-                        if (r.mode == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide() else com.legumlex.client.feature.board.BoardHub.clear()
-                        if (r.told) session.say(com.legumlex.client.feature.workspace.pushOpenedNote(r.mode))
+        // REQ-087 A4: a push for another account of this phone opens the account switcher, never this session.
+        if (deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null) {
+            handledKey = k
+            com.legumlex.client.push.AccountSwitchRequest.ask()
+            return@LaunchedEffect
+        }
+        if (k != workspaceKey) {
+            workspaceKey = k
+            deepLinkIntent.getStringExtra("workspace")?.let { tag ->
+                val session = com.legumlex.client.feature.workspace.WorkspaceSession
+                when (val r = com.legumlex.client.feature.workspace.workspaceForPush(tag, session.workspaces.value, session.mode.value)) {
+                    com.legumlex.client.feature.workspace.PushRoute.Drop -> if (session.workspaces.value != null) session.say(com.legumlex.client.feature.workspace.PUSH_GONE_NOTE)
+                    is com.legumlex.client.feature.workspace.PushRoute.Open -> {
+                        if (session.workspaces.value == null) session.pushHint = tag // cold start: the opening honours it
+                        else {
+                            session.set(r.mode)
+                            if (r.mode == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide() else com.legumlex.client.feature.board.BoardHub.clear()
+                            if (r.told) session.say(com.legumlex.client.feature.workspace.pushOpenedNote(r.mode))
+                        }
                     }
+                    com.legumlex.client.feature.workspace.PushRoute.Stay -> Unit
                 }
-                com.legumlex.client.feature.workspace.PushRoute.Stay -> Unit
             }
         }
-        if (deepLinkIntent != null && k != handledKey && deepLinkIntent.data != null) {
-            navController.handleDeepLink(deepLinkIntent)
-            handledKey = k
+        // REQ-087 A5: the link itself waits until Splash has settled the workspace.
+        when (com.legumlex.client.feature.workspace.linkHold(currentRoute, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value)) {
+            com.legumlex.client.feature.workspace.LinkHold.Wait -> return@LaunchedEffect
+            com.legumlex.client.feature.workspace.LinkHold.Go -> if (deepLinkIntent.data != null) navController.handleDeepLink(deepLinkIntent)
+            com.legumlex.client.feature.workspace.LinkHold.Drop -> Unit
         }
+        handledKey = k
     }
 
     // The server ended the sign-in (expired, or revoked): forget it here and
@@ -240,8 +256,20 @@ private fun AppShell(deepLinkIntent: Intent?) {
         }
     }
     val counsel = !lead && com.legumlex.client.feature.board.counselChromeFor(boardAccess, wsMode)
+    // REQ-087 A6: the Counsel bell's badge is the server's unread count, asked on a route change or a return (at most once a minute).
+    val alertsUnread by com.legumlex.client.feature.board.BoardHub.alertsUnread.collectAsState()
+    var lastAlertsAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(currentRoute, resumes, counsel) {
+        val now = System.currentTimeMillis()
+        if (counsel && showAppFooter(currentRoute) && now - lastAlertsAt >= 60_000L) {
+            lastAlertsAt = now
+            com.legumlex.client.feature.board.BoardHub.refreshAlerts(context)
+        }
+    }
     // Waiting only while the server is still being asked: once it could not be reached the portal chrome (and its bottom bar) shows.
     val waiting = !lead && !boardUnreachable && com.legumlex.client.feature.board.workspaceUnknownFor(boardAccess, wsMode)
+    // REQ-087 A1: once, after sign-in, on a settled signed-in screen (Add Counsel returns to one too).
+    com.legumlex.client.push.AskNotificationsOnce(active = !lead && !waiting && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && showAppFooter(currentRoute))
     var confirmSignOut by remember { mutableStateOf(false) }
     val signOutScope = androidx.compose.runtime.rememberCoroutineScope()
     if (confirmSignOut) com.legumlex.client.feature.board.SignOutDialog(
@@ -292,7 +320,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     onNotifications = { navController.navigate(if (counsel) Route.BoardAlerts.path else Route.Notifications.path) { launchSingleTop = true } },
                     // REQ-048: the Digital Office moved to the Home's day row; the client's header has Sign Out in its place.
                     onOffice = null,
-                    unreadCount = if (counsel) 0 else unreadCount,
+                    unreadCount = if (counsel) alertsUnread else unreadCount,
                     initials = if (lead) null else profile?.initials,
                     avatarUrl = if (lead) null else profile?.avatarUrl,
                     onProfile = { navController.navigate(Route.Profile.path) { launchSingleTop = true } },

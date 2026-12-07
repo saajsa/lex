@@ -85,7 +85,13 @@ object BoardHub {
     /** Whether this run is known to be in the Counsel workspace (the chooser's answer, or the server's counsel-only). */
     private fun expectCounsel() = com.legumlex.client.feature.workspace.WorkspaceSession.mode.value == com.legumlex.client.feature.workspace.Mode.Counsel
 
-    fun clear() { _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _chosen.value = null; seenToday = null }
+    /** REQ-087 A6: the Counsel bell's badge, the server's unread count of the alerts. */
+    private val _alertsUnread = MutableStateFlow(0)
+    val alertsUnread: StateFlow<Int> = _alertsUnread.asStateFlow()
+    fun setAlertsUnread(n: Int) { _alertsUnread.value = n.coerceAtLeast(0) }
+    suspend fun refreshAlerts(context: Context) { BoardRepository(context).alertsUnread().onSuccess { setAlertsUnread(it) } }
+
+    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _chosen.value = null; seenToday = null }
 
     fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account }
 

@@ -122,6 +122,8 @@ class AuthRepository(
         com.legumlex.client.feature.workspace.WorkspaceSession.clear()
         clearDocumentCache()
         tokens.save(jwt, clientId.toString(), contactId.toString(), role = "client")
+        // One device is one Beams user (REQ-087 A2): the old account's goes, the new one signs in.
+        PushSetup.clear()
         PushSetup.registerContact(contactId)
     }
 

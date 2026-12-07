@@ -450,11 +450,13 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.registry.RegistryAgreementScreen()
         }
         // --- The advocate's Counsel workspace (Today is Home; Credits; the case and the sheet) ---
-        composable(Route.BoardAlerts.path) {
+        composable(Route.BoardAlerts.path, deepLinks = listOf(navDeepLink { uriPattern = com.legumlex.client.feature.board.COUNSEL_ALERTS_LINK })) {
             com.legumlex.client.feature.board.BoardAlertsScreen(onOpen = { t ->
                 when (t) {
                     com.legumlex.client.feature.board.AlertTarget.Today -> navController.navigateTab(Route.CounselCalendar.path)
                     is com.legumlex.client.feature.board.AlertTarget.Case -> navController.navigate(Route.BoardCase.build(t.id))
+                    com.legumlex.client.feature.board.AlertTarget.Credits -> navController.navigateTab(Route.BoardCredits.path)
+                    com.legumlex.client.feature.board.AlertTarget.Profile -> navController.navigate(Route.Profile.path) { launchSingleTop = true }
                 }
             })
         }
@@ -499,7 +501,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 onBack = { navController.popBackStack() },
             )
         }
-        composable(Route.BoardCredits.path) { com.legumlex.client.feature.board.BoardCreditsScreen() }
+        composable(Route.BoardCredits.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/credits" })) { com.legumlex.client.feature.board.BoardCreditsScreen() }
         composable(
             Route.BoardSheet.path,
             arguments = listOf(
@@ -525,7 +527,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 onOpenDay = { d -> navController.navigate(Route.BoardSheet.build(d, Route.BoardSheet.OWN, "Cause List")) },
             )
         }
-        composable(Route.Profile.path) {
+        composable(Route.Profile.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://profile" })) {
             com.legumlex.client.feature.profile.ProfileScreen(
                 onSwitchWorkspace = { navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } } },
                 onAddCounsel = { navController.navigate(Route.AddCounsel.path) },

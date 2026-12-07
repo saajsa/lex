@@ -221,6 +221,12 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     suspend fun alerts(): Result<List<BoardAlert>> = runCatching { parseAlerts(data(api.boardAlerts(50))) }
 
+    /** REQ-087 A6: the unread count for the bell (the newest alert only is asked for). */
+    suspend fun alertsUnread(): Result<Int> = runCatching { parseUnread(data(api.boardAlerts(1))) }
+
+    /** Marks every alert read; the unread count left comes back. */
+    suspend fun markAlertsRead(): Result<Int> = runCatching { parseUnread(data(api.boardAlertsRead())) }
+
     suspend fun filters(): Result<BoardFilters> = runCatching { parseFilters(data(api.boardFilters())) }
 
     /** Add ([id] 0) or rename a folder or tag; the saved name comes back. */

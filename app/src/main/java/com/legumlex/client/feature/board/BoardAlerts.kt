@@ -10,7 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,19 +46,44 @@ internal fun parseAlerts(d: Map<String, Any?>): List<BoardAlert> = d["items"].li
 sealed interface AlertTarget {
     data object Today : AlertTarget
     data class Case(val id: Int) : AlertTarget
+    /** REQ-087 A8: a credits alert opens Credits; a rejected registration opens Profile. */
+    data object Credits : AlertTarget
+    data object Profile : AlertTarget
 }
 
 /** "board" is Today; "board/cases/{id}" is that case; anything else is Today (the board is still the right place). */
 internal fun alertTarget(route: String?): AlertTarget {
-    val id = route?.trim()?.removePrefix("/")?.let { Regex("^board/cases/(\\d+)$").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-    return if (id != null && id > 0) AlertTarget.Case(id) else AlertTarget.Today
+    val r = route?.trim()?.removePrefix("/")
+    val id = r?.let { Regex("^board/cases/(\\d+)$").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+    return when {
+        id != null && id > 0 -> AlertTarget.Case(id)
+        r == "board/credits" -> AlertTarget.Credits
+        r == "profile" -> AlertTarget.Profile
+        else -> AlertTarget.Today
+    }
 }
 
 /** The deep link a counsel push opens (matched by the NavGraph's counsel deep links). */
 internal fun counselDeepLink(route: String?): String = when (val t = alertTarget(route)) {
     AlertTarget.Today -> "legumlex://counsel/today"
     is AlertTarget.Case -> "legumlex://counsel/case/${t.id}"
+    AlertTarget.Credits -> "legumlex://counsel/credits"
+    AlertTarget.Profile -> "legumlex://profile"
 }
+
+/** REQ-087 A6: the server's unread count of the alerts (GET board/alerts, data.unread). */
+internal fun parseUnread(d: Map<String, Any?>): Int = d["unread"].int().coerceAtLeast(0)
+
+/** REQ-087 A8: the icon of an alert's kind; a kind the app does not know keeps the plain bell. */
+internal fun alertIcon(kind: String): androidx.compose.ui.graphics.vector.ImageVector = when (kind) {
+    "order" -> Icons.Outlined.Description
+    "credits" -> Icons.Outlined.AccountBalanceWallet
+    "registration" -> Icons.Outlined.HowToReg
+    else -> Icons.Outlined.NotificationsNone
+}
+
+/** The deep link of the Alerts list itself (the group summary's tap, REQ-087 A7). */
+const val COUNSEL_ALERTS_LINK = "legumlex://counsel/alerts"
 
 /** A counsel alert push (data workspace=counsel with an alert_id): posted under that tag so one alert never shows twice. */
 internal fun isCounselAlert(data: Map<String, String>): Boolean = data["workspace"] == "counsel" && !data["alert_id"].isNullOrBlank()
@@ -69,7 +97,9 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     val today = BoardDates.today()
-    LaunchedEffect(tick) { repo.alerts().onSuccess { items = it; error = null }.onFailure { error = it.boardMessage() } }
+    LaunchedEffect(tick) {
+        repo.alerts().onSuccess { items = it; error = null; repo.markAlertsRead().onSuccess { n -> BoardHub.setAlertsUnread(n) } }.onFailure { error = it.boardMessage() }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Lex.colors.background),
@@ -77,6 +107,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { PageHeader(eyebrow = "Counsel", title = "Alerts") }
+        item { com.legumlex.client.push.NotificationsOffRow() }
         val list = items
         when {
             error != null && list == null -> item { LexCard { LexEmpty("Alerts Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { tick++ }) }) } }
@@ -84,11 +115,14 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
             list.isEmpty() -> item { LexCard { LexEmpty("No Alerts Yet", "The morning list and any moved date will show here.", icon = Icons.Outlined.NotificationsNone) } }
             else -> items(list, key = { it.id }) { a ->
                 LexCard(onClick = { onOpen(alertTarget(a.route)) }) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.Icon(alertIcon(a.kind), contentDescription = null, tint = Lex.colors.mutedForeground)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(a.title, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
                         if (a.body.isNotBlank()) Text(a.body, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                         BoardDates.checkedLabel(a.at, today)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground) }
                     }
+                  }
                 }
             }
         }

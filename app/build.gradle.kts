@@ -48,6 +48,14 @@ val googleServicesFile = file("google-services.json")
 if (googleServicesFile.exists()) {
     apply(plugin = libs.plugins.google.services.get().pluginId)
 }
+// REQ-087: without google-services.json Firebase never starts and no push arrives. A release build is refused; a debug build warns.
+gradle.taskGraph.whenReady {
+    if (!googleServicesFile.exists()) {
+        if (allTasks.any { (it.name.startsWith("assemble") || it.name.startsWith("bundle")) && it.name.contains("Release") })
+            throw GradleException("Push notifications need app/google-services.json from the Firebase console; release builds without it are refused.")
+        logger.warn("WARNING: app/google-services.json is missing; this build has no push notifications.")
+    }
+}
 
 android {
     namespace = "com.legumlex.client"

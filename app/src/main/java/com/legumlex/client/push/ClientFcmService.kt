@@ -32,6 +32,11 @@ class ClientFcmService : MessagingService() {
         val title = notif?.title ?: data["title"] ?: "Legum Lex"
         val body  = notif?.body  ?: data["body"]  ?: ""
 
+        // REQ-087 A2: the same alert never shows twice (it may reach the device by interest and by user).
+        if (!SeenAlerts.firstTime(data["alert_id"])) return
+        // REQ-087 A4: a push for another account on this phone says so, and a tap opens the account switcher, not this session.
+        val signed = kotlinx.coroutines.runBlocking { com.legumlex.client.data.auth.TokenStore(applicationContext).accountKey() }.substringAfter('-', "")
+        if (isForOtherAccount(data, signed)) { showForOtherAccount(remoteMessage, title); return }
         // A push for a workspace this person no longer holds is not shown (the server drops these too).
         if (com.legumlex.client.feature.workspace.workspaceForPush(data["workspace"], com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.value,
                 com.legumlex.client.feature.workspace.WorkspaceSession.mode.value) == com.legumlex.client.feature.workspace.PushRoute.Drop) return
@@ -54,7 +59,8 @@ class ClientFcmService : MessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val builder = NotificationCompat.Builder(applicationContext, PushSetup.DEFAULT_CHANNEL_ID)
+        val channel = PushSetup.channelFor(data)
+        val builder = NotificationCompat.Builder(applicationContext, channel)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
             .setContentText(body)
@@ -89,13 +95,32 @@ class ClientFcmService : MessagingService() {
         if (com.legumlex.client.feature.board.isCounselAlert(data)) {
             builder.setGroup(COUNSEL_GROUP)
             nm.notify(data["alert_id"], ALERT_ID, builder.build())
-            val summary = NotificationCompat.Builder(applicationContext, PushSetup.DEFAULT_CHANNEL_ID)
+            // REQ-087 A7: the group summary opens the Alerts list, not the newest alert.
+            val listIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("workspace", "counsel")
+                setData(Uri.parse(com.legumlex.client.feature.board.COUNSEL_ALERTS_LINK))
+            }
+            val listPi = PendingIntent.getActivity(applicationContext, ALERT_ID, listIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val summary = NotificationCompat.Builder(applicationContext, channel)
                 .setSmallIcon(R.drawable.ic_stat_notification).setContentTitle("Counsel Alerts")
-                .setGroup(COUNSEL_GROUP).setGroupSummary(true).setAutoCancel(true).setContentIntent(pi).build()
+                .setGroup(COUNSEL_GROUP).setGroupSummary(true).setAutoCancel(true).setContentIntent(listPi).build()
             nm.notify(COUNSEL_GROUP, ALERT_ID, summary)
             return
         }
         nm.notify(notificationId(remoteMessage), builder.build())
+    }
+
+    private fun showForOtherAccount(m: RemoteMessage, title: String) {
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_OTHER_ACCOUNT, "1")
+        }
+        val pi = PendingIntent.getActivity(applicationContext, notificationId(m), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(applicationContext, PushSetup.channelFor(m.data))
+            .setSmallIcon(R.drawable.ic_stat_notification).setContentTitle("For your other account").setContentText(title)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pi).build()
+        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(notificationId(m), n)
     }
 
     /**
@@ -116,6 +141,7 @@ class ClientFcmService : MessagingService() {
             "hearing" -> data["hearing_id"]
                 ?.takeIf { it.isNotBlank() }
                 ?.let { Uri.parse("legumlex://hearing/$it") }
+            "profile" -> Uri.parse("legumlex://profile")
             "project" -> data["project_id"]
                 ?.takeIf { it.isNotBlank() }
                 ?.let { Uri.parse("legumlex://project/$it") }

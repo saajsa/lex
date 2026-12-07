@@ -1032,6 +1032,15 @@ interface ApiService {
     @GET("board/alerts")
     suspend fun boardAlerts(@Query("limit") limit: Int = 50): Map<String, Any?>
 
+    /** REQ-087 A6: mark the alerts read (all, or comma-separated [ids]); {data{unread}}. */
+    @FormUrlEncoded
+    @POST("board/alerts/read")
+    suspend fun boardAlertsRead(@Field("ids") ids: String? = null): Map<String, Any?>
+
+    /** REQ-087 A2: the Beams token for this contact ("contact-{id}"); 403 not_yours, 503 push_held / push_off. */
+    @GET("push/beams_token")
+    suspend fun pushBeamsToken(@Query("user_id") userId: String): Map<String, Any?>
+
     /** REQ-038 038.5: {counts, courts, folders, tags} for the Cases filters. */
     @GET("board/filters")
     suspend fun boardFilters(): Map<String, Any?>

@@ -199,6 +199,9 @@ fun AccountSwitch(vm: AccountsViewModel = viewModel()) {
         // A switch refused before any code was sent: said here, the menu being closed.
         if (s.error != null && s.code == null) android.widget.Toast.makeText(ctx, s.error, android.widget.Toast.LENGTH_LONG).show()
     }
+    // A tap on a push for another account (REQ-087 A4) opens this menu.
+    val asked by com.legumlex.client.push.AccountSwitchRequest.pending.collectAsState()
+    LaunchedEffect(asked) { if (asked && s.accounts.size >= 2) { open = true; com.legumlex.client.push.AccountSwitchRequest.consume() } }
     if (s.accounts.size < 2) return
 
     Box {
