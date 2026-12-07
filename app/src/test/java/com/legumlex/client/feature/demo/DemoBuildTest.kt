@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.demo
 
+import com.legumlex.client.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +13,8 @@ class DemoBuildTest {
     @Test fun theReleaseTargetsLiveUnlessToldDemo() {
         val f = java.io.File("build.gradle.kts").takeIf { it.isFile } ?: return
         val g = f.readText()
-        assertTrue(g.contains("versionCode = 10")); assertTrue(g.contains("versionName = \"0.5.0\""))
+        // The build file and the BuildConfig the app reports from agree (read, not hard-coded, so a version bump never breaks this).
+        assertTrue(g.contains("versionCode = ${BuildConfig.VERSION_CODE}")); assertTrue(g.contains("versionName = \"${BuildConfig.VERSION_NAME}\""))
         assertTrue(g.contains("findProperty(\"lexTarget\")"))
         assertTrue(g.contains("?: \"live\""))
         assertTrue(g.contains("\"live\" -> \"https://www.legumlex.com/customers_api/v1/\""))
@@ -34,7 +36,7 @@ class DemoBuildTest {
         val f = feedbackFields("  It froze.  ", "consultation_detail", "Android 15", "Nothing A065")
         assertEquals(listOf("message", "screen", "app_version", "version_code", "os", "device"), f.map { it.first })
         assertEquals("It froze.", f[0].second)
-        assertEquals("0.5.0", f.toMap()["app_version"]); assertEquals("10", f.toMap()["version_code"])
+        assertEquals(BuildConfig.VERSION_NAME, f.toMap()["app_version"]); assertEquals(BuildConfig.VERSION_CODE.toString(), f.toMap()["version_code"])
         assertEquals(1600 to 800, shotSize(3200, 1600)); assertEquals(900 to 1600, shotSize(1080, 1920))
         assertEquals(800 to 600, shotSize(800, 600))   // never enlarged
     }
@@ -46,7 +48,7 @@ class DemoBuildTest {
         assertEquals("java.lang.IllegalStateException", r["exception"])
         assertEquals(500, (r["message"] as String).length)
         assertTrue((r["stack"] as String).length <= 16 * 1024)
-        assertEquals(10, r["version_code"]); assertEquals("desk", r["screen"]); assertEquals("main", r["thread"])
+        assertEquals(BuildConfig.VERSION_CODE, r["version_code"]); assertEquals("desk", r["screen"]); assertEquals("main", r["thread"])
     }
 
     @Test fun reportsAreKeptTenAndAWeek() {
@@ -62,7 +64,7 @@ class DemoBuildTest {
         assertEquals(9, p.size); assertFalse(java.io.File(dir, "id-11.json").exists())
         assertEquals("id-10", p.first().nameWithoutExtension)   // newest first
         val back = readReport(p.first())!!
-        assertEquals(10, back["version_code"]); assertEquals("e10", back["message"])
+        assertEquals(BuildConfig.VERSION_CODE, back["version_code"]); assertEquals("e10", back["message"])
     }
 }
 
