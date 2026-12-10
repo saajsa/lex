@@ -115,3 +115,17 @@ internal fun countUp(target: Int, elapsedMs: Float, totalMs: Float): Int =
 
 /** The ring is one element for a screen reader: the heading and the score. */
 internal fun ringDescription(lean: HomeLean?): String = ringHeading(lean) + (scoreOf(lean)?.let { ", score $it out of 10" } ?: "")
+
+/** The ring on the profile card (REQ-095): 120 dp, shrunk to 104 dp when the card is narrower than 340 dp (a 360 dp phone) so it never meets the enrolment number. */
+internal fun ringSizeDp(cardWidthDp: Float): Int = if (cardWidthDp >= 340f) 120 else 104
+
+/** The enrolment number's size: 26 sp, 24 sp on a narrow card. */
+internal fun enrolmentSp(cardWidthDp: Float): Int = if (cardWidthDp >= 340f) 26 else 24
+
+internal data class KeyWordSplit(val before: String, val key: String, val after: String)
+
+private val KeyWords = Regex("\\b(people|justice|injustice|both sides)\\b", RegexOption.IGNORE_CASE)
+
+/** The sentence cut around its key word (people, justice, injustice, both sides; the first in the sentence), or null for no marker. */
+internal fun splitKeyWord(sentence: String): KeyWordSplit? =
+    KeyWords.find(sentence)?.let { KeyWordSplit(sentence.substring(0, it.range.first), it.value, sentence.substring(it.range.last + 1)) }

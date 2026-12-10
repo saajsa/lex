@@ -185,4 +185,16 @@ class CounselScoreTest {
             assertTrue(title.split(" ").size <= 2)   // two words at most: a wrap can only fall at the one space
         }
     }
+
+    @Test fun keyWordAndRingSize() {
+        assertEquals(KeyWordSplit("Your practice puts ", "people", " first"), splitKeyWord("Your practice puts people first"))
+        assertEquals("injustice", splitKeyWord("Your practice stands against injustice")?.key)
+        assertEquals("Justice", splitKeyWord("Your practice serves Justice")?.key)
+        assertEquals("both sides", splitKeyWord("Your practice serves both sides")?.key)
+        assertNull(splitKeyWord("Your practice leans on procedure"))
+        assertEquals(120, ringSizeDp(358f)); assertEquals(104, ringSizeDp(328f))
+        assertEquals(24, enrolmentSp(328f)); assertEquals(26, enrolmentSp(358f))
+        // No lean: no ring, the heading falls back, no score.
+        assertEquals("Your practice", ringHeading(null)); assertNull(scoreOf(null)); assertNull(splitKeyWord("Your practice"))
+    }
 }

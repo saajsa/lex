@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -155,7 +157,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val steps = h.firstSteps
-        ProfileCard(h.profile, h.specialty.trade, onReload)
+        ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload)
         if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits) else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases)
@@ -165,25 +167,15 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "eCourts moved them; you knew first", Modifier.weight(1f).fillMaxHeight(), null)
                 HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null)
             }
-            TraitCard(h.specialty, picked, { picked = it }, onOpenCases)
         }
     }
-}
-
-/** A tiny press scale (no ripple, no colour change); off under reduced motion. */
-@Composable
-private fun Modifier.pressable(onClick: () -> Unit): Modifier {
-    val still = rememberReducedMotion()
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && !still) 0.97f else 1f, tween(100), label = "press")
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }.clickable(source, null, onClick = onClick)
 }
 
 // ---- the profile card (7f) -------------------------------------------------------------------
 
 @Composable
-private fun ProfileCard(p: HomeProfile, trade: String, onChambersSaved: () -> Unit) {
+private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onChambersSaved: () -> Unit) {
+    val trade = sp.trade
     val context = LocalContext.current
     var editChambers by rememberSaveable { mutableStateOf(false) }
     if (editChambers) ChambersWizard(onClose = { editChambers = false }, onSaved = { editChambers = false; onChambersSaved() })
@@ -193,14 +185,19 @@ private fun ProfileCard(p: HomeProfile, trade: String, onChambersSaved: () -> Un
     val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
     val onInk = Color(0xFFFAFAFA)
     val soft = onInk.copy(alpha = 0.7f)
-    Column(Modifier.fillMaxWidth().clip(shape).background(ink).border(1.dp, if (Lex.colors.isDark) Color(0xFF2E2E32) else ink, shape).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(54.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(ink).border(1.dp, if (Lex.colors.isDark) Color(0xFF2E2E32) else ink, shape)) {
+    // REQ-095: the ring joins the card (right edge, below the name row); a narrow card shrinks the ring and the number.
+    val ring = ringSizeDp(maxWidth.value).dp
+    val hasLean = sp.lean != null
+    val numberSp = enrolmentSp(maxWidth.value)
+    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
                 Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(p.displayName.ifBlank { p.name }, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
-                profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 16.sp, color = soft) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(p.displayName.ifBlank { p.name }, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
+                profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = soft) }
             }
             // A small chevron, no box: the touch area is the usual 48 dp around it (Compose widens a small target).
             Icon(
@@ -210,18 +207,26 @@ private fun ProfileCard(p: HomeProfile, trade: String, onChambersSaved: () -> Un
             )
         }
         val council = councilLine(p); val years = yearsLine(p)
-        if (p.enrolmentNo.isNotBlank() || council.isNotEmpty() || years.isNotEmpty()) {
-            // One row of ticks with one gold tick, the divider.
-            Row(Modifier.padding(top = 16.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(12) { i -> Box(Modifier.width(2.dp).height(12.dp).clip(RoundedCornerShape(1.dp)).background(if (i == 11) CounselGold else onInk.copy(alpha = 0.3f))) }
-            }
-            Column(Modifier.padding(top = 16.dp)) {
-                if (p.enrolmentNo.isNotBlank()) {
-                    Text("Enrolment", fontSize = 13.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.5f))
-                    Text(p.enrolmentNo, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = onInk, modifier = Modifier.padding(bottom = 8.dp))
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(end = if (hasLean) ring + 8.dp else 0.dp)) {
+                if (p.enrolmentNo.isNotBlank() || council.isNotEmpty() || years.isNotEmpty()) {
+                    // One row of ticks with one gold tick, the divider.
+                    Row(Modifier.padding(top = 16.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(12) { i -> Box(Modifier.width(2.dp).height(12.dp).clip(RoundedCornerShape(1.dp)).background(if (i == 11) CounselGold else onInk.copy(alpha = 0.3f))) }
+                    }
+                    Column(Modifier.padding(top = 14.dp)) {
+                        if (p.enrolmentNo.isNotBlank()) {
+                            Text("Enrolment", fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f))
+                            Text(p.enrolmentNo, fontSize = numberSp.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = onInk, modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                        if (council.isNotEmpty()) Text(council, fontSize = 14.sp, lineHeight = 20.sp, color = onInk)
+                        if (years.isNotEmpty()) Text(years, fontSize = 14.sp, lineHeight = 20.sp, color = onInk)
+                    }
                 }
-                if (council.isNotEmpty()) Text(council, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
-                if (years.isNotEmpty()) Text(years, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
+            }
+            if (hasLean) Column(Modifier.align(Alignment.TopEnd).padding(top = 16.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TraitRing(sp, picked, onPick, ring, onInk)
+                RingSentence(ringHeading(sp.lean), onInk)
             }
         }
         enrolmentLine(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
@@ -241,6 +246,7 @@ private fun ProfileCard(p: HomeProfile, trade: String, onChambersSaved: () -> Un
             DetailRow(Icons.Outlined.LocationOn, courtsLine(p), "Courts And Districts", onInk)
         }
     }
+    }
 }
 
 @Composable
@@ -256,35 +262,17 @@ private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tex
 // ---- Specialty Trait: the ring of the practice mix (REQ-091) ----------------------------------------
 
 @Composable
-private fun TraitCard(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onOpenCases: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(ringHeading(s.lean), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).border(1.dp, Lex.colors.border, CircleShape).pressable(onOpenCases),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open Your Cases", tint = Lex.colors.foreground, modifier = Modifier.size(16.dp)) }
-        }
-        TraitRing(s, picked, onPick)
-    }
-}
-
-@Composable
-private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
+private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, ring: androidx.compose.ui.unit.Dp, onInk: Color) {
     val c = Lex.colors
     val still = rememberReducedMotion()
     val rows = remember(s.mix) { ringRows(s.mix) }
     val owners = remember(rows) { tickOwners(rows.map { it.share }) }
     // Each tick's colour: its row's side and rank, 'both' alternating ink and gold by the tick's place in its row.
-    val colours = remember(owners, rows, c.isDark) {
+    val colours = remember(owners, rows) {
         val rank = HashMap<TraitSide, Int>()
         val rowRank = rows.map { r -> val side = traitSide(r.side); val n = rank.getOrDefault(side, 0); rank[side] = n + 1; n }
         val seen = IntArray(rows.size)
-        owners.map { o -> o?.let { tickColour(traitSide(rows[it].side), rowRank[it], seen[it]++, c.isDark) } }
+        owners.map { o -> o?.let { tickColour(traitSide(rows[it].side), rowRank[it], seen[it]++, true) } }
     }
     // Ticks appear 18 ms apart, each fading in over 400 ms; one clock in milliseconds drives them all, and the score counts up on it.
     val total = (TickCount - 1) * 18f + 400f
@@ -297,26 +285,27 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
     LaunchedEffect(picked) { if (picked != null) last = picked }
     val shown = picked ?: last
     val winning = remember(rows, s.lean) { rows.map { isWinningRow(s.lean, it) } }
-    val off = c.input
-    val muted = c.mutedForeground
+    // The card is ink in both themes: off ticks are white at 20 percent.
+    val off = onInk.copy(alpha = 0.2f)
+    val muted = onInk.copy(alpha = 0.6f)
     val description = ringDescription(s.lean)
     val score = scoreOf(s.lean)
     Box(
-        Modifier.fillMaxWidth().clearAndSetSemantics {
+        Modifier.size(ring).clearAndSetSemantics {
             contentDescription = description
             customActions = rows.mapIndexed { i, r -> CustomAccessibilityAction("Show ${r.label}") { onPick(i); true } }
         },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(RingBox), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(ring), contentAlignment = Alignment.Center) {
             Canvas(
                 Modifier.fillMaxSize().pointerInput(owners) {
-                    fun hit(o: Offset) = onPick(hitTick(o.x, o.y, size.width / 2f, size.height / 2f, 62.dp.toPx(), 98.dp.toPx(), owners))
+                    fun hit(o: Offset) = onPick(hitTick(o.x, o.y, size.width / 2f, size.height / 2f, 62f * size.width / 200f, 98f * size.width / 200f, owners))
                     detectTapGestures(onLongPress = { hit(it) }, onTap = { hit(it) })
                 },
             ) {
                 val mid = Offset(size.width / 2f, size.height / 2f)
-                val outer = 90.dp.toPx(); val lift = 3.dp.toPx() * focus
+                val u = size.width / 200f; val outer = 90f * u; val lift = 3.dp.toPx() * focus
                 for (i in 0 until TickCount) {
                     val a = Math.toRadians(i * 360.0 / TickCount - 90.0)
                     val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
@@ -324,35 +313,55 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
                     if (alpha <= 0f) continue
                     val owner = owners[i]
                     val base = owner?.let { colours[i]?.let { argb -> Color(argb) } ?: muted } ?: off
-                    val inner = tickInner(owner != null && winning[owner]).dp.toPx()
+                    val inner = tickInner(owner != null && winning[owner]) * u
                     val here = owner != null && owner == shown
                     val dim = if (here) 1f else 1f - 0.7f * focus
                     val k = if (here) lift else 0f
                     drawLine(
                         base.copy(alpha = alpha * dim), Offset(mid.x + (inner + k) * dx, mid.y + (inner + k) * dy), Offset(mid.x + (outer + k) * dx, mid.y + (outer + k) * dy),
-                        strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round,
+                        strokeWidth = 5f * u, cap = StrokeCap.Round,
                     )
                 }
             }
             // At rest the score alone; on a pick the kind's name over its percentage, one fading into the other.
             if (score != null) Row(Modifier.graphicsLayer { alpha = 1f - focus }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(countUp(score, clock.value, total).toString(), fontSize = 40.sp, lineHeight = 40.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = c.foreground, modifier = Modifier.alignByBaseline())
-                Text("/10", fontSize = 14.sp, color = c.mutedForeground, modifier = Modifier.alignByBaseline())
+                Text(countUp(score, clock.value, total).toString(), fontSize = 28.sp, lineHeight = 28.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = onInk, modifier = Modifier.alignByBaseline())
+                Text("/10", fontSize = 10.sp, color = onInk.copy(alpha = 0.6f), modifier = Modifier.alignByBaseline())
             }
             shown?.let { rows.getOrNull(it) }?.let { row ->
                 val (name, pct) = pickedLines(row)
-                Column(Modifier.widthIn(max = HoleWidth).graphicsLayer { alpha = focus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name, fontSize = 14.sp, lineHeight = 17.sp, color = c.foreground, textAlign = TextAlign.Center, maxLines = 2)
-                    Text(pct, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Light, color = c.foreground)
+                Column(Modifier.widthIn(max = ring * 0.6f).graphicsLayer { alpha = focus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, fontSize = 11.sp, lineHeight = 13.sp, color = onInk, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(pct, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Light, color = onInk)
                 }
             }
         }
     }
 }
 
-private val RingBox = 200.dp
-/** The ring's hole is 140 dp across; the centre text keeps inside it. */
-private val HoleWidth = 132.dp
+/** The sentence under the ring (16 sp, 500, white, right-aligned); its key word sits on a gold marker (4 dp radius, 8 dp side padding). */
+@Composable
+private fun RingSentence(sentence: String, onInk: Color) {
+    val split = remember(sentence) { splitKeyWord(sentence) }
+    val style = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, color = onInk, textAlign = TextAlign.End)
+    if (split == null) { Text(sentence, style = style, modifier = Modifier.widthIn(max = 170.dp)); return }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val keyW = with(density) { (measurer.measure(split.key, style.copy(color = Color.Unspecified)).size.width.toDp() + 16.dp).toSp() }
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        append(split.before); appendInlineContent("key", split.key); append(split.after)
+    }
+    Text(
+        text, style = style, modifier = Modifier.widthIn(max = 170.dp),
+        inlineContent = mapOf("key" to androidx.compose.foundation.text.InlineTextContent(
+            androidx.compose.ui.text.Placeholder(keyW, 24.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+        ) { w ->
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(CounselGold), contentAlignment = Alignment.Center) {
+                Text(w, style = style.copy(color = Color(0xFF141414), lineHeight = 16.sp))
+            }
+        }),
+    )
+}
 
 @Composable
 private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?) {
