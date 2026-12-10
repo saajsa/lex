@@ -72,7 +72,7 @@ internal fun parseFirstSteps(d: Any?): FirstSteps? {
 /** The credits step: ticked when there are credits in hand; otherwise the second step to do. */
 data class CreditsStep(val done: Boolean, val title: String, val body: String)
 
-private const val PAYS = "Credits pay for the morning eCourts check."
+private const val PAYS = "Credits pay for the Court Check."
 
 fun creditsStep(fs: FirstSteps): CreditsStep = when {
     fs.balance <= 0 -> CreditsStep(false, "Add Credits", PAYS)

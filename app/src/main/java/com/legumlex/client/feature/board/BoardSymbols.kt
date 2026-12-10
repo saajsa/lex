@@ -70,13 +70,13 @@ enum class SymTone { Grey, Green, Red, Ink, Pale }
 /** Every symbol the counsel workspace shows. [name] is what a screen reader says and the legend's line explains it. */
 enum class Sym(val label: String, val line: String, val tone: SymTone) {
     Checked("Checked", "The next date was checked with eCourts, by a check or a read.", SymTone.Grey),
-    CheckedToday("Confirmed Today", "This morning's eCourts check confirmed the date.", SymTone.Green),
+    CheckedToday("Confirmed Today", "Court Check confirmed the date.", SymTone.Green),
     Moved("Date Moved", "eCourts moved the next date today or yesterday.", SymTone.Red),
     NeedsEye("Needs Your Eye", "eCourts shows a different date: choose which is right.", SymTone.Red),
     Undated("No Date", "The case has no next date yet.", SymTone.Grey),
     EdgeRed("Red Edge", "Needs your eye, or the date was moved.", SymTone.Red),
     EdgeInk("Black Edge", "Disposed.", SymTone.Ink),
-    EdgeGreen("Green Edge", "Watched daily.", SymTone.Green),
+    EdgeGreen("Green Edge", "Watched.", SymTone.Green),
     EdgeGrey("Grey Edge", "Not watched.", SymTone.Pale),
     // REQ-051 D4: the legend says how to reach Fetch Again From Court (a long press).
     OrderKept("Order Kept", "Kept on the platform: tap to open, free. Press and hold a kept order to fetch it again from the court.", SymTone.Green),

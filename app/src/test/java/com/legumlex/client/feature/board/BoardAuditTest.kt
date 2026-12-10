@@ -27,7 +27,7 @@ class BoardAuditTest {
 
     @Test fun importLineWhenTheCheckStopped() {
         val d = ImportDone(3, 0, 3, check = ImportCheck(0, 0, "no_credits"))
-        assertTrue(importDoneLine(d).endsWith("They are checked on eCourts from tomorrow morning."))
+        assertTrue(importDoneLine(d).endsWith("Their Court Check starts from tomorrow."))
     }
 
     @Test fun importLineCountsTheDatesToSettle() {
@@ -55,7 +55,7 @@ class BoardAuditTest {
 
     @Test fun shortBannerWords() {
         val s = CheckShort(checked = 3, of = 7, creditsHad = 3, unchecked = 4)
-        assertEquals("Only 3 of your 7 cases were checked this morning", shortTitle(s))
+        assertEquals("Court Check read only 3 of your 7 cases", shortTitle(s))
         assertTrue(shortInfo(s).startsWith("You had 3 credits, so we checked the 3 cases listed soonest. The other 4 keep their last known dates"))
         assertTrue(shortInfo(CheckShort(1, 7, 1, 6)).startsWith("You had 1 credit, so we checked the 1 case listed soonest."))
     }

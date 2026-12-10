@@ -461,7 +461,7 @@ internal fun Tile(value: String, label: String, modifier: Modifier, info: String
 }
 
 /** "Only X of your Y cases were checked this morning", as the web's banner words it. */
-internal fun shortTitle(s: CheckShort) = "Only ${s.checked} of your ${s.of} ${plural(s.of, "case was", "cases were")} checked this morning"
+internal fun shortTitle(s: CheckShort) = "Court Check read only ${s.checked} of your ${s.of} ${plural(s.of, "case", "cases")}"
 
 internal fun shortInfo(s: CheckShort) =
     "You had ${creditsLabel(s.creditsHad)}, so we checked the ${s.checked} ${plural(s.checked, "case", "cases")} listed soonest. The other ${s.unchecked} keep their last known dates and are marked Not Checked. Buy credits to check every case again tomorrow."
@@ -483,7 +483,7 @@ private fun ShortBanner(s: CheckShort, onCredits: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(shortTitle(s), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = red.softText)
-        InfoTip(shortInfo(s), label = "About this morning's check")
+        InfoTip(shortInfo(s), label = "About this Court Check")
         TextButton(onCredits) { Text("Add Credits", color = red.softText, fontWeight = FontWeight.SemiBold) }
     }
 }
@@ -591,7 +591,7 @@ internal fun stepThreeText(cost: Int) = "Your cause list is ready by 7 AM. Each 
 
 @Composable
 private fun StepThree(c: TodayCredits) = StepCard(
-    3, "Your Morning Court Check",
+    3, "Your Court Check",
     stepThreeText(c.cost),
 )
 

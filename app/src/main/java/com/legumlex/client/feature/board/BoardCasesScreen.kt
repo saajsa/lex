@@ -232,7 +232,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
                     BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", BoardDates.long(d)) }
                     BoardDates.parse(x.lastDate)?.let { KeyValueRow("Last Date", BoardDates.long(it)) }
-                    x.checkText?.let { KeyValueRow("Daily eCourts Check", it) }
+                    x.checkText?.let { KeyValueRow("Court Check", it) }
                     x.check?.let { KeyValueRow("Last Check", it.label + (BoardDates.parse(it.forDate)?.let { d -> " for ${BoardDates.short(d, today)}" } ?: "")) }
                     if (x.note.isNotBlank()) KeyValueRow("Note", x.note)
                     KeyValueRow("Source", sourceLabel(x.source))
@@ -295,7 +295,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     }
 }
 
-/** Watch Daily (owner, 23 Nov 2026: "I was in favour of the toggle"): a real switch, green when on, its line muted; no cost shown. */
+/** Watch Case (owner, 23 Nov 2026: "I was in favour of the toggle"): a real switch, green when on, its line muted; no cost shown. */
 @Composable
 internal fun WatchRow(on: Boolean, line: String?, enabled: Boolean, onToggle: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -307,7 +307,7 @@ internal fun WatchRow(on: Boolean, line: String?, enabled: Boolean, onToggle: ()
     }
 }
 
-internal const val WATCH_TITLE = "Watch Daily"
+internal const val WATCH_TITLE = "Watch Case"
 
 /** A plain, borderless icon button with its name on long-press and for screen readers. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -624,7 +624,7 @@ internal fun courtLine(c: BoardCase): String = listOf(c.courtShown, c.folder?.na
 
 /** What a screen reader says for a row: the case, its next date and mark, and whether it is watched. */
 internal fun rowSpeech(c: BoardCase, today: java.time.LocalDate): String =
-    listOfNotNull(c.heading, nextLine(c, today), dateMark(c, today)?.label, if (c.morningCheck) "Watched daily" else null).joinToString(". ")
+    listOfNotNull(c.heading, nextLine(c, today), dateMark(c, today)?.label, if (c.morningCheck) "Watched" else null).joinToString(". ")
 
 /** Court, Folder and Tag in a sheet (the filter icon), the server's options with their counts; Clear sets all three back. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

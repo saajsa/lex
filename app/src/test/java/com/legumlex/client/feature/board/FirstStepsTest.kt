@@ -12,19 +12,19 @@ class FirstStepsTest {
     @Test fun the_trial_credits_step_when_the_balance_is_what_the_trial_gave() {
         val s = creditsStep(fs(100))
         assertTrue(s.done); assertEquals("Credits In Hand", s.title)
-        assertEquals("Your 100 trial credits are in your account. Credits pay for the morning eCourts check.", s.body)
+        assertEquals("Your 100 trial credits are in your account. Credits pay for the Court Check.", s.body)
     }
 
     @Test fun any_other_balance_says_how_many_credits() {
-        assertEquals("You have 84 credits in your account. Credits pay for the morning eCourts check.", creditsStep(fs(84)).body)
+        assertEquals("You have 84 credits in your account. Credits pay for the Court Check.", creditsStep(fs(84)).body)
         // A trial that was not given here (a second add, or held for the reviewer) never claims it.
-        assertEquals("You have 100 credits in your account. Credits pay for the morning eCourts check.", creditsStep(fs(100, given = false)).body)
+        assertEquals("You have 100 credits in your account. Credits pay for the Court Check.", creditsStep(fs(100, given = false)).body)
         assertTrue(creditsStep(fs(84)).done)
     }
 
     @Test fun no_credits_makes_it_the_second_step_to_do() {
         val s = creditsStep(fs(0))
-        assertFalse(s.done); assertEquals("Add Credits", s.title); assertEquals("Credits pay for the morning eCourts check.", s.body)
+        assertFalse(s.done); assertEquals("Add Credits", s.title); assertEquals("Credits pay for the Court Check.", s.body)
     }
 
     @Test fun the_ring_is_half_when_credits_are_in_hand() {

@@ -338,7 +338,7 @@ internal const val CREDITS_NOTE = "Board and cause list free. Court reads cost c
 internal fun lapseIsNear(n: NextLapse?, today: java.time.LocalDate): Boolean =
     BoardDates.parse(n?.expiresAt)?.let { !it.isAfter(today.plusDays(30)) } ?: false
 
-/** "Morning Check: 2 credits from Fri, 1 Jan 2027", the web's line for a pending cost change. */
+/** "Court Check: 2 credits from Fri, 1 Jan 2027", the web's line for a pending cost change. */
 internal fun priceChangeLine(c: PriceChange): String =
     "${c.label}: ${creditsLabel(c.next)} from ${BoardDates.parse(c.from)?.let { BoardDates.long(it) } ?: c.from}"
 

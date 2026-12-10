@@ -335,7 +335,7 @@ fun HandCaseWizard(onClose: () -> Unit, onAdded: (BoardCase) -> Unit) {
                 WizardTextField("Court Room", room, { room = it }, placeholder = "Court No. 12")
                 DateField("Next Date", date, { next = it.api() }, clearable = false)
                 Text(
-                    "Adding a case by hand is free. Its daily check is on, but eCourts can only match it once the case has a CNR.",
+                    "Adding a case by hand is free. Its Court Check is on, but eCourts can only match it once the case has a CNR.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -418,7 +418,7 @@ fun AddCnrWizard(caseId: Int, caseName: String, onClose: () -> Unit, onDone: (Bo
                 WizardHeading("The Case's CNR", "The CNR is the case's 16-character number from the eCourts site or app. Adding it is free.")
                 WizardTextField("CNR", cnr, { cnr = it.uppercase().filter { ch -> !ch.isWhitespace() }.take(16) }, placeholder = "PBLD010012342026", trailing = { CnrScanButton { cnr = it } })
             } else {
-                WizardHeading("Check And Add", "The CNR lets the platform check this case on eCourts each morning.")
+                WizardHeading("Check And Add", "The CNR lets the platform run a Court Check on this case.")
                 WizardRows(listOf("Case" to caseName, "CNR" to cnr))
             }
         }
@@ -473,7 +473,7 @@ fun importDoneLine(d: ImportDone): String {
     var say = "${creditsText(d.added)} added, ${creditsText(d.updated)} updated. You now have ${creditsText(d.total)} ${if (d.total == 1) "case" else "cases"} in your diary."
     if (d.check.checked > 0) {
         say += " ${creditsText(d.check.checked)} given today's court check" + (if (d.check.unchecked > 0) ", ${creditsText(d.check.unchecked)} not checked (your credits did not cover them)" else "") + "."
-    } else if (d.check.stopped != null) say += " They are checked on eCourts from tomorrow morning."
+    } else if (d.check.stopped != null) say += " Their Court Check starts from tomorrow."
     if (d.mismatches.isNotEmpty()) say += " ${creditsText(d.mismatches.size)} ${if (d.mismatches.size == 1) "date" else "dates"} to settle."
     return say
 }
