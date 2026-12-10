@@ -1,7 +1,6 @@
 package com.legumlex.client.feature.board
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +19,7 @@ class CounselScoreTest {
             "disposed" to mapOf("this_year" to 0.0, "oldest_running_year" to 2021.0),
         ),
         "analytics" to mapOf("specialty" to mapOf(
-            "side" to mapOf("civil" to 6.2, "criminal" to 3.8),
+            "lean" to mapOf("side" to "civil", "degree" to "focused", "title" to "People Focused", "civil" to 7.0, "criminal" to 3.0),
             "mix" to listOf(mapOf("label" to "Suits", "side" to "civil", "share" to 60.0), mapOf("label" to "Bail", "side" to "criminal", "share" to 0.0)),
         )),
     )
@@ -34,7 +33,7 @@ class CounselScoreTest {
         assertEquals(14, h.tiles.hearings)
         assertEquals("2026-11-08", h.tiles.busiestDate)
         assertEquals(2021, h.tiles.oldestRunningYear)
-        assertEquals(HomeSide(6.2, 3.8), h.specialty.side)
+        assertEquals(HomeLean("civil", "People Focused", 7, 3), h.specialty.lean)
         assertEquals(listOf(MixShare("Suits", 60, "civil"), MixShare("Bail", 0, "criminal")), h.specialty.mix)
     }
 
@@ -43,11 +42,11 @@ class CounselScoreTest {
         assertNull(h.profile.yearsAtBar)
         assertEquals(0, h.tiles.ongoing)
         assertNull(h.tiles.oldestRunningYear)
-        assertNull(h.specialty.side)
+        assertNull(h.specialty.lean)
         assertTrue(h.specialty.mix.isEmpty())
         // A mix row without a side reads as unknown; a side with one score is none.
-        val m = parseHome(mapOf("analytics" to mapOf("specialty" to mapOf("side" to mapOf("civil" to 5.0), "mix" to listOf(mapOf("label" to "X", "share" to 10.0)))))).specialty
-        assertNull(m.side)
+        val m = parseHome(mapOf("analytics" to mapOf("specialty" to mapOf("lean" to mapOf("side" to "civil", "civil" to 5.0), "mix" to listOf(mapOf("label" to "X", "share" to 10.0)))))).specialty
+        assertNull(m.lean)   // a lean without a title or a score is none
         assertEquals(TraitSide.Unknown, traitSide(m.mix[0].side))
         assertEquals(TraitSide.Unknown, traitSide("something new"))
         assertEquals(TraitSide.Both, traitSide("both"))
@@ -63,34 +62,40 @@ class CounselScoreTest {
         assertEquals("No running case yet", oldestLine(h.tiles.copy(oldestRunningYear = null)))
     }
 
-    @Test fun scoresShowHalvesAndWholeNumbers() {
-        assertEquals("8.5", scoreText(8.5))
-        assertEquals("7", scoreText(7.0))
-        assertEquals("0", scoreText(0.0))
+    private fun counts(shares: List<Int>) = tickOwners(shares).let { o -> shares.indices.map { i -> o.count { it == i } } to o.count { it == null } }
+
+    @Test fun ticksAreSharedByShare() {
+        assertEquals(listOf(20, 10, 3, 3, 3) to 1, counts(listOf(50, 25, 8, 8, 8)))
+        assertEquals(40, tickOwners(listOf(50, 25, 8, 8, 8)).size)
+        assertEquals(listOf(40) to 0, counts(listOf(100)))
+        assertEquals(listOf(0) to 40, counts(listOf(2)))
+        assertEquals(listOf(1) to 39, counts(listOf(3)))
+        assertEquals(40, tickOwners(emptyList()).count { it == null })
     }
 
-    private fun near(a: Float, b: Float) = assertEquals(a, b, 0.01f)
-
-    @Test fun arcsFromSharesThatSumTo100() {
-        val a = arcSpans(listOf(50, 25, 25))
-        near(1f, a[0].start); near(178f, a[0].sweep)
-        near(181f, a[1].start); near(88f, a[1].sweep)
-        near(271f, a[2].start); near(88f, a[2].sweep)
-        near(359f, a[2].start + a[2].sweep)
+    @Test fun sharesUnder100LeaveOffTicks() {
+        assertEquals(listOf(20, 16) to 4, counts(listOf(50, 40)))   // 90 percent: 36 ticks, 4 off
+        val o = tickOwners(listOf(60, 30))
+        assertEquals((0 until 24).map { 0 } + (0 until 12).map { 1 } + (0 until 4).map { null }, o)
     }
 
-    @Test fun arcsFromSharesUnder100LeaveTheRestEmpty() {
-        val a = arcSpans(listOf(40, 20))
-        near(1f, a[0].start); near(142f, a[0].sweep)
-        near(145f, a[1].start); near(70f, a[1].sweep)
+    @Test fun aSmallRowKeepsOneTickAndTheLargestRemainderGetsTheSpare() {
+        assertEquals(listOf(39, 1) to 0, counts(listOf(97, 3)))   // 3 percent is 1.2 ticks: one; the spare tick goes to the 97 (.8)
+        assertEquals(listOf(40, 0) to 0, counts(listOf(98, 2)))   // 2 percent gets none
     }
 
-    @Test fun aTinyShareStaysNonNegativeAndALoneArcHasNoGap() {
-        assertEquals(0f, arcSpans(listOf(90, 0, 10))[1].sweep, 0f)
-        near(1.6f, arcSpans(listOf(99, 1))[1].sweep)
-        val one = arcSpans(listOf(100))[0]
-        near(0f, one.start); near(360f, one.sweep)
-        assertTrue(arcSpans(emptyList()).isEmpty())
+    @Test fun coloursStepBySideAndRank() {
+        assertEquals(0xFF18181BL, tickColour(TraitSide.Civil, 0, 0, false))
+        assertEquals(0xFF52525BL, tickColour(TraitSide.Civil, 1, 5, false))
+        assertEquals(0xFFA1A1AAL, tickColour(TraitSide.Civil, 9, 0, false))
+        assertEquals(0xFFFAFAFAL, tickColour(TraitSide.Civil, 0, 0, true))
+        assertEquals(0xFFF5C518L, tickColour(TraitSide.Criminal, 0, 3, false))
+        assertEquals(0xFFFDE68AL, tickColour(TraitSide.Criminal, 1, 0, false))
+        assertEquals(0xFFFEF3C7L, tickColour(TraitSide.Criminal, 5, 0, false))
+        assertEquals(0xFF18181BL, tickColour(TraitSide.Both, 0, 0, false))
+        assertEquals(0xFFF5C518L, tickColour(TraitSide.Both, 0, 1, false))
+        assertEquals(0xFF18181BL, tickColour(TraitSide.Both, 0, 2, false))
+        assertNull(tickColour(TraitSide.Unknown, 0, 0, false))
     }
 
     @Test fun ringRowsAreLargestFirstWithoutEmptyOnes() {
@@ -98,56 +103,49 @@ class CounselScoreTest {
         assertEquals(listOf("C", "A", "D"), rows.map { it.label })
     }
 
-    @Test fun aWholeRingIsACircle() {
-        assertTrue(isFullRing(arcSpans(listOf(100))[0].sweep))
-        assertFalse(isFullRing(arcSpans(listOf(99, 1))[0].sweep))
-        assertFalse(isFullRing(arcSpans(listOf(50, 50))[0].sweep))
-    }
-
-    @Test fun labelsFromEightPercent() {
-        assertFalse(showsLabel(7)); assertTrue(showsLabel(8)); assertTrue(showsLabel(9))
-    }
-
-    @Test fun coloursStepBySideAndRank() {
-        assertEquals(0xFF18181BL, arcColour(TraitSide.Civil, 0, false))
-        assertEquals(0xFF52525BL, arcColour(TraitSide.Civil, 1, false))
-        assertEquals(0xFFA1A1AAL, arcColour(TraitSide.Civil, 9, false))
-        assertEquals(0xFFFAFAFAL, arcColour(TraitSide.Civil, 0, true))
-        assertEquals(0xFFF5C518L, arcColour(TraitSide.Criminal, 0, false))
-        assertEquals(0xFFFEF3C7L, arcColour(TraitSide.Criminal, 5, false))
-        assertNull(arcColour(TraitSide.Both, 0, false))
-        assertNull(arcColour(TraitSide.Unknown, 0, false))
-    }
-
-    @Test fun labelColourReadsAtFourPointFive() {
-        for (dark in listOf(false, true)) for (side in listOf(TraitSide.Civil, TraitSide.Criminal)) for (rank in 0..5) {
-            val arc = arcColour(side, rank, dark)!!
-            assertTrue("$side $rank $dark", contrast(labelColour(arc), arc) >= 4.5)
-        }
-        assertEquals(LabelLight, labelColour(0xFF18181BL))
-        assertEquals(LabelDark, labelColour(0xFFF5C518L))
-    }
-
     @Test fun hitTest() {
-        val spans = arcSpans(listOf(50, 50))   // right half (1..179) then left half (181..359), centre (100,100), ring 64..88
-        assertEquals(0, hitArc(176f, 100f, 100f, 100f, 62f, 90f, spans))      // east, on the ring
-        assertEquals(1, hitArc(24f, 100f, 100f, 100f, 62f, 90f, spans))       // west
-        assertNull(hitArc(100f, 176f, 100f, 100f, 62f, 90f, spans))           // due south: in the gap at 180 degrees
-        assertNull(hitArc(100f, 100f, 100f, 100f, 62f, 90f, spans))           // the hole
-        assertNull(hitArc(199f, 100f, 100f, 100f, 62f, 90f, spans))           // outside
+        val o = tickOwners(listOf(50, 25))   // row 0: ticks 0..19, row 1: 20..29, off: 30..39; centre (100,100), ring 62..98
+        assertEquals(0, hitTick(180f, 100f, 100f, 100f, 62f, 98f, o))         // east (90 degrees, tick 10), on the ring
+        assertEquals(1, hitTick(100f, 180f, 100f, 100f, 62f, 98f, o))         // south (180 degrees, tick 20)
+        assertNull(hitTick(20f, 100f, 100f, 100f, 62f, 98f, o))               // west (270 degrees, tick 30): an off tick
+        assertEquals(0, hitTick(100f, 20f, 100f, 100f, 62f, 98f, o))          // north (tick 0), and the wrap past 355 degrees
+        assertEquals(0, hitTick(97f, 20f, 100f, 100f, 62f, 98f, o))
+        assertNull(hitTick(100f, 100f, 100f, 100f, 62f, 98f, o))              // the hole
+        assertNull(hitTick(215f, 100f, 100f, 100f, 62f, 98f, o))              // outside
     }
 
-    @Test fun centreText() {
-        val side = HomeSide(6.2, 3.8)
-        assertEquals(listOf("Civil 6.2", "Criminal 3.8"), centreLines(side, null))
-        assertTrue(centreLines(null, null).isEmpty())
-        assertEquals(listOf("25%", "Bail"), centreLines(side, MixShare("Bail", 25, "criminal")))
-        assertEquals(listOf("25%", "Bail"), centreLines(null, MixShare("Bail", 25, "criminal")))
-        assertEquals("Specialty Trait, civil 6.2, criminal 3.8", ringDescription(side))
+    private val lean = HomeLean("civil", "People Focused", 7, 3)
+
+    @Test fun centreTitleAtRestSelectedAndEmpty() {
+        assertEquals("People Focused", centreTitle(lean, null))
+        assertEquals("Bail", centreTitle(lean, MixShare("Bail", 25, "criminal")))   // the kind's name alone
+        assertEquals("Bail", centreTitle(null, MixShare("Bail", 25, "criminal")))
+        assertNull(centreTitle(null, null))
+    }
+
+    @Test fun ringDescriptionNamesTheTitle() {
+        assertEquals("Specialty Trait, People Focused", ringDescription(lean))
         assertEquals("Specialty Trait", ringDescription(null))
     }
 
-    @Test fun scoreTextTrims() {
-        assertEquals("10", scoreText(10.0)); assertEquals("6.2", scoreText(6.2)); assertEquals("3.8", scoreText(3.8)); assertEquals("0.6", scoreText(0.6))
+    @Test fun serverLeansReadAsGiven() {
+        val cases = listOf(
+            Triple("civil", "People Leaning", 6), Triple("civil", "People Focused", 7), Triple("civil", "People Specialist", 9),
+            Triple("criminal", "Justice Leaning", 4), Triple("criminal", "Justice Focused", 3), Triple("criminal", "Penal Specialist", 1),
+            Triple("even", "Balanced", 5),
+        )
+        for ((side, title, civil) in cases) {
+            val l = parseHome(mapOf("analytics" to mapOf("specialty" to mapOf("lean" to mapOf("side" to side, "title" to title, "civil" to civil.toDouble(), "criminal" to (10 - civil).toDouble()))))).specialty.lean!!
+            assertEquals(HomeLean(side, title, civil, 10 - civil), l)
+            assertEquals(title, centreTitle(l, null))
+            assertTrue(title.split(" ").size <= 2)   // two words at most: a wrap can only fall at the one space
+        }
+    }
+
+    @Test fun twoWordTitlesStackAtTheSpace() {
+        assertEquals(listOf("People", "Focused"), titleLines("People Focused"))
+        assertEquals(listOf("Penal", "Specialist"), titleLines("Penal Specialist"))
+        assertEquals(listOf("Balanced"), titleLines("Balanced"))
+        assertEquals(listOf("A B C"), titleLines("A B C"))
     }
 }

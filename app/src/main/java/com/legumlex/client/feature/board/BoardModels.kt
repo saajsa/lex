@@ -444,11 +444,11 @@ data class HomeTiles(
 /** One slice of the practice mix: the specialty's label, its share of the counsel's cases in percent, and its side (civil, criminal, both; anything else is read as unknown). */
 data class MixShare(val label: String, val share: Int, val side: String = "")
 
-/** The two side scores out of 10, from `analytics.specialty.side`; the server sends none until enough cases are read. */
-data class HomeSide(val civil: Double, val criminal: Double)
+/** The lean, from `analytics.specialty.lean`: the winning [side] ("civil", "criminal", "even"), the server's [title] and the two whole scores adding to 10. Null until enough cases are read. */
+data class HomeLean(val side: String, val title: String, val civil: Int, val criminal: Int)
 
 /** The Specialty Trait's data, from `analytics.specialty`. Every key is optional. */
-data class HomeSpecialty(val side: HomeSide?, val mix: List<MixShare>)
+data class HomeSpecialty(val lean: HomeLean?, val mix: List<MixShare>)
 
 data class CounselHome(
     val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
@@ -458,7 +458,7 @@ data class CounselHome(
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val p = d["profile"].map()
     val sp = d["analytics"].map()["specialty"].map()
-    val sd = sp["side"].map()
+    val ln = sp["lean"].map()
     val t = d["tiles"].map()
     val dy = t["diary"].map()
     val tm = t["this_month"].map()
@@ -478,7 +478,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             datesCaught = t["dates_caught"].map()["count"].int(), disposedThisYear = ds["this_year"].int(), oldestRunningYear = ds["oldest_running_year"].intOrNull(),
         ),
         specialty = HomeSpecialty(
-            side = if (sd["civil"] is Number && sd["criminal"] is Number) HomeSide(sd["civil"].dbl(), sd["criminal"].dbl()) else null,
+            lean = if (ln["title"].str().isNotBlank() && ln["civil"] is Number && ln["criminal"] is Number) HomeLean(ln["side"].str(), ln["title"].str(), ln["civil"].int(), ln["criminal"].int()) else null,
             mix = sp["mix"].list().map { MixShare(it["label"].str(), it["share"].int(), it["side"].str()) },
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
