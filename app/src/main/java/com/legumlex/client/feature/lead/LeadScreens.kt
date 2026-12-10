@@ -337,6 +337,7 @@ fun LeadMoreScreen(onSignOut: () -> Unit) {
                 Text("Kept on this phone.", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
             }
         }
+        com.legumlex.client.tour.TakeATourRow()
         OutlinedButton(
             onClick = { confirm = true }, enabled = !signingOut,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium,

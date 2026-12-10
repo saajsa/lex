@@ -100,6 +100,7 @@ private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: Profi
         PageHeader(eyebrow = "Your Account", title = "Your Profile")
         com.legumlex.client.push.NotificationsOffRow()
         com.legumlex.client.push.PushNotSetUpNote()
+        com.legumlex.client.tour.TakeATourRow()
 
         // The long description sits behind an (i) on the heading row (owner's rule: a long description becomes an information icon).
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {

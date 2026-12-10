@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -268,8 +269,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
     }
     // Waiting only while the server is still being asked: once it could not be reached the portal chrome (and its bottom bar) shows.
     val waiting = !lead && !boardUnreachable && com.legumlex.client.feature.board.workspaceUnknownFor(boardAccess, wsMode)
-    // REQ-087 A1: once, after sign-in, on a settled signed-in screen (Add Counsel returns to one too).
-    com.legumlex.client.push.AskNotificationsOnce(active = !lead && !waiting && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && showAppFooter(currentRoute))
     var confirmSignOut by remember { mutableStateOf(false) }
     val signOutScope = androidx.compose.runtime.rememberCoroutineScope()
     if (confirmSignOut) com.legumlex.client.feature.board.SignOutDialog(
@@ -290,6 +289,53 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val serverPaused by com.legumlex.client.feature.board.BoardHub.paused.collectAsState()
     val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
 
+    // REQ-089: the first-run tour (once per person and mode) and the hint cards. The notification rationale of REQ-087 waits for the tour.
+    val tourPrefs = remember { com.legumlex.client.tour.SharedTourPrefs(context) }
+    val tourRegistry = remember { com.legumlex.client.tour.TourRegistry() }
+    var tourAccount by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentRoute, profile, lead) {
+        tourAccount = com.legumlex.client.data.auth.TokenStore(appContext).accountKey().takeIf { it != "guest" }
+    }
+    val tourMode = com.legumlex.client.tour.tourModeOf(lead, counsel)
+    var tourSteps by remember { mutableStateOf<List<com.legumlex.client.tour.TourStep>>(emptyList()) }
+    var tourIndex by remember { mutableStateOf(0) }
+    var tourReplay by remember { mutableStateOf(false) }
+    var tourSaved by remember { mutableStateOf(0) }
+    val tourOpen = tourSteps.isNotEmpty()
+    val tourSettled = !waiting && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && showAppFooter(currentRoute) && !paused
+    val tourIsDue = tourSaved >= 0 && tourAccount?.let { com.legumlex.client.tour.tourDue(tourPrefs, tourMode, it) } == true && tourSettled
+    // A change of person, mode or screen state closes an open tour; sign-out never waits on it.
+    LaunchedEffect(tourMode, tourAccount, tourSettled) { tourSteps = emptyList() }
+    val tourStart = com.legumlex.client.tour.tourShouldStart(tourIsDue, tourSettled, currentRoute, tourMode, tourOpen)
+    LaunchedEffect(tourStart, tourMode) {
+        if (!tourStart) return@LaunchedEffect
+        kotlinx.coroutines.delay(700) // the bar and header have placed themselves
+        var steps = com.legumlex.client.tour.presentSteps(tourMode, tourRegistry.bounds.keys.toSet())
+        if (steps.isEmpty()) { // one more try; then the tour counts as seen, so the permission prompt is never held back for good
+            kotlinx.coroutines.delay(1_500)
+            steps = com.legumlex.client.tour.presentSteps(tourMode, tourRegistry.bounds.keys.toSet())
+        }
+        if (steps.isNotEmpty()) { tourIndex = 0; tourReplay = false; tourSteps = steps }
+        else { tourAccount?.let { com.legumlex.client.tour.tourEnded(tourPrefs, tourMode, it, replay = false) }; tourSaved++ }
+    }
+    val replayAsk by com.legumlex.client.tour.TourReplay.ask.collectAsState()
+    var lastReplay by remember { mutableStateOf(replayAsk) }
+    LaunchedEffect(replayAsk) {
+        if (replayAsk == lastReplay) return@LaunchedEffect
+        lastReplay = replayAsk
+        val steps = com.legumlex.client.tour.presentSteps(tourMode, tourRegistry.bounds.keys.toSet())
+        if (tourSettled && steps.isNotEmpty()) { tourIndex = 0; tourReplay = true; tourSteps = steps }
+    }
+    fun endTour() {
+        tourAccount?.let { com.legumlex.client.tour.tourEnded(tourPrefs, tourMode, it, tourReplay) }
+        tourSteps = emptyList(); tourSaved++
+    }
+    // REQ-087 A1: once, after sign-in, on a settled signed-in screen (Add Counsel returns to one too); after the tour, never with it.
+    com.legumlex.client.push.AskNotificationsOnce(
+        active = !lead && !waiting && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && showAppFooter(currentRoute) &&
+            tourAccount != null && com.legumlex.client.tour.permissionMayAsk(tourIsDue, tourOpen),
+    )
+
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // Keyed to the signed-in contact: a sign-out and in as someone else (same Activity) reads their accounts afresh.
     val accountsVm = profile?.takeIf { !lead }?.let { p ->
@@ -304,6 +350,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
     val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
     val darkRoute = currentRoute?.substringBefore("?") == Route.BoardSheet.path.substringBefore("?") || orderViewer
+    androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.tour.LocalTourRegistry provides tourRegistry) {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = if (darkRoute) com.legumlex.client.ui.theme.Zinc950 else com.legumlex.client.ui.theme.Lex.colors.background,
         // REQ-065: this Column is always a top bar to the Scaffold, which then adds no status-bar inset of its own; where the
@@ -409,6 +457,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController) }
                 }
             }
+            // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.
+            if (!paused && !edge) com.legumlex.client.tour.hintKeyFor(currentRoute, counsel)?.let { h ->
+                com.legumlex.client.tour.HintCard(h, tourAccount, tourOpen || tourIsDue, tourPrefs,
+                    Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = (if (behind) clearance else innerPadding.calculateBottomPadding() + lift) + 8.dp))
+            }
             // REQ-055: the demo's floating Feedback button, above the tab bar (or the counsel bar's zone) and the screen's own bar.
             if (!paused && !edge) com.legumlex.client.feature.demo.FeedbackFab(
                 currentRoute, barRoom = if (behind) clearance else innerPadding.calculateBottomPadding() + lift,
@@ -418,5 +471,13 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 com.legumlex.client.feature.workspace.WorkspacePausedScreen(onSignOut = { confirmSignOut = true })
             }
         }
+    }
+    if (tourOpen) com.legumlex.client.tour.TourHost(
+        tourSteps, tourIndex, tourRegistry,
+        onBack = { tourIndex = (tourIndex - 1).coerceAtLeast(0) },
+        onNext = { if (tourIndex >= tourSteps.lastIndex) endTour() else tourIndex++ },
+        onSkip = ::endTour,
+    )
+    }
     }
 }

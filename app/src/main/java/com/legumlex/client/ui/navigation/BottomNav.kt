@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Print
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.legumlex.client.tour.tourTarget
 import com.legumlex.client.ui.components.easedDipIn
 import com.legumlex.client.ui.components.easedDipOut
 import com.legumlex.client.ui.theme.Lex
@@ -105,7 +106,8 @@ fun LegumBottomBar(navController: NavHostController, lead: Boolean = false, coun
                 .align(Alignment.TopCenter)
                 .offset(y = -FabSize / 2)
                 .size(FabSize)
-                .semantics { contentDescription = "Consult" },
+                .semantics { contentDescription = "Consult" }
+                .tourTarget(com.legumlex.client.tour.TourKeys.Consult),
         ) {
             // A prompt with a blinking cursor: ">" steady, the bar on and off
             // every 530 ms, as a terminal's cursor blinks.
@@ -183,7 +185,7 @@ private fun NavGlyph(
                 imageVector = if (selected) tab.iconActive else tab.iconInactive,
                 contentDescription = stringResource(tab.labelRes),
                 tint = fg,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(24.dp).tourTarget(com.legumlex.client.tour.TourKeys.tab(tab.route)),
             )
             Spacer(Modifier.height(5.dp))
             Box(Modifier.size(4.dp).clip(CircleShape).background(if (selected) Color.White else Color.Transparent))
@@ -297,7 +299,7 @@ private fun CounselBar(isOn: (Route) -> Boolean, onTab: (Route) -> Unit, onPrint
         val fabShape = RoundedCornerShape(18.dp)
         Surface(
             onClick = onPrint, shape = fabShape, color = DeskYellow, shadowElevation = 6.dp,
-            modifier = Modifier.align(Alignment.TopCenter).size(CounselFabSize).semantics { contentDescription = "Cause List" },
+            modifier = Modifier.align(Alignment.TopCenter).size(CounselFabSize).semantics { contentDescription = "Cause List" }.tourTarget(com.legumlex.client.tour.TourKeys.Print),
         ) { PrintGlyph() }
     }
     // The system navigation inset below the bar carries the page's own colour and grain, so it does not read as a lighter band.
@@ -319,7 +321,7 @@ private fun CounselGlyph(tab: BottomTab, selected: Boolean, modifier: Modifier =
     Box(modifier.fillMaxHeight().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(
             imageVector = if (selected) tab.iconActive else tab.iconInactive,
-            contentDescription = stringResource(tab.labelRes), tint = fg, modifier = Modifier.size(if (tab.route == Route.Home) 27.dp else 24.dp),
+            contentDescription = stringResource(tab.labelRes), tint = fg, modifier = Modifier.size(if (tab.route == Route.Home) 27.dp else 24.dp).tourTarget(com.legumlex.client.tour.TourKeys.tab(tab.route)),
         )
     }
 }

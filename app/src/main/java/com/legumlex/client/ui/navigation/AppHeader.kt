@@ -1,5 +1,6 @@
 package com.legumlex.client.ui.navigation
 
+import com.legumlex.client.tour.tourTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,7 +124,7 @@ fun AppHeader(
                 trailingChip?.invoke()
                 if (showBell) Box {
                     IconButton(onClick = onNotifications, modifier = Modifier.size(btn)) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Lex.colors.secondaryForeground)
+                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Lex.colors.secondaryForeground, modifier = Modifier.tourTarget(com.legumlex.client.tour.TourKeys.Bell))
                     }
                     if (unreadCount > 0) {
                         Box(

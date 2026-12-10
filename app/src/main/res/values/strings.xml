@@ -36,4 +36,53 @@
             MIIEQzCCAyugAwIBAgIJAMLgh0ZkSjCNMA0GCSqGSIb3DQEBBAUAMHQxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRQwEgYDVQQKEwtHb29nbGUgSW5jLjEQMA4GA1UECxMHQW5kcm9pZDEQMA4GA1UEAxMHQW5kcm9pZDAeFw0wODA4MjEyMzEzMzRaFw0zNjAxMDcyMzEzMzRaMHQxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRQwEgYDVQQKEwtHb29nbGUgSW5jLjEQMA4GA1UECxMHQW5kcm9pZDEQMA4GA1UEAxMHQW5kcm9pZDCCASAwDQYJKoZIhvcNAQEBBQADggENADCCAQgCggEBAKtWLgDYO6IIrgqWbxJOKdoR8qtW0I9Y4sypEwPpt1TTcvZApxsdyxMJZ2JORland2qSGT2y5b+3JKkedxiLDmpHpDsz2WCbdxgxRczfey5YZnTJ4VZbH0xqWVW/8lGmPav5xVwnIiJS6HXk+BVKZF+JcWjAsZ24QPF74hj3OQhi+5/HMjcdT4Wmck/4HCp4ABRzVAa9j0eIhX2VsR21yJjUTSqHC58OK4hAlqcfXxF8VlSmEcoBQH4N4DJ4xCo3+RuiKsJ73Z4DA88GBnZQwYr6PUuvNyTBSeT8Q8eXJRQrYIVoMhgU2zhVcMVqVRJV0M5gB2t5GZWICn0X9MQjN0iaCpHCxIaVwIA8nxC8WUUKaaqOCa/o7CGAk5kvz4qFyKuQB1J6Q+EYY2WUTQc8KQ3UrK6jXjf80mfJC1aV5R9Z+E4o7XK4hI0vKpv2QyL+BPLn4eqUKQYwOJBP38C8/u4P8LSyZNbDPONqGZWiQ
         </item>
     </string-array>
+    <!-- REQ-089: the first-run tour and the hint cards. Information only, never advice. -->
+    <string name="tour_next">Next</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_step_of">Step %1$d of %2$d</string>
+    <string name="hint_got_it">Got It</string>
+    <string name="tour_take">Take A Tour</string>
+    <string name="tour_take_short">Start</string>
+    <string name="tour_take_note">A short walk through the main places in this app.</string>
+
+    <string name="tour_portal_home_t">Your Home</string>
+    <string name="tour_portal_home_b">Your matters, projects and registry are reached from here, along with what needs your attention.</string>
+    <string name="tour_portal_consult_t">Consultations</string>
+    <string name="tour_portal_consult_b">Your questions to the firm and its replies are kept here, one conversation to each.</string>
+    <string name="tour_portal_notices_t">Legal Notices</string>
+    <string name="tour_portal_notices_b">Notices on your matters are listed here with their latest status. The firm records them; you read them.</string>
+    <string name="tour_portal_desk_t">Consult</string>
+    <string name="tour_portal_desk_b">Start a new consultation with the firm from this button.</string>
+    <string name="tour_portal_more_t">More</string>
+    <string name="tour_portal_more_b">Everything else in the app is reached from here.</string>
+    <string name="tour_portal_bell_t">Notifications</string>
+    <string name="tour_portal_bell_b">Updates on your matters appear here. A number on the bell counts what you have not read.</string>
+
+    <string name="tour_counsel_home_t">Your Home</string>
+    <string name="tour_counsel_home_b">Your profile, your Specialty Score and your next steps are on this screen.</string>
+    <string name="tour_counsel_calendar_t">Calendar</string>
+    <string name="tour_counsel_calendar_b">Choose a day to see the hearings listed for it.</string>
+    <string name="tour_counsel_print_t">Cause List</string>
+    <string name="tour_counsel_print_b">This button opens the cause list for the day chosen on the Calendar.</string>
+    <string name="tour_counsel_credits_t">Credits</string>
+    <string name="tour_counsel_credits_b">Your credit balance, its history and the packs on offer are here.</string>
+    <string name="tour_counsel_bell_t">Notifications</string>
+    <string name="tour_counsel_bell_b">Alerts about your cases, orders and credits arrive here.</string>
+
+    <string name="tour_lead_home_t">Your Home</string>
+    <string name="tour_lead_home_b">The desk and the Agreement Check start from here.</string>
+    <string name="tour_lead_enquiries_t">Enquiries</string>
+    <string name="tour_lead_enquiries_b">What you have asked the firm is listed here, with its progress.</string>
+    <string name="tour_lead_desk_t">Consult</string>
+    <string name="tour_lead_desk_b">Start a new consultation with the firm from this button.</string>
+    <string name="tour_lead_more_t">More</string>
+    <string name="tour_lead_more_b">Appearance and Sign Out are here.</string>
+
+    <string name="hint_consultations">Each consultation keeps your questions and the firm\'s replies together. Open one to read it or to reply.</string>
+    <string name="hint_notices">Notices on your matters are listed here with their latest status. Open one to read it in full.</string>
+    <string name="hint_matters">Your matters are listed here. Open one to see its hearings, orders and documents.</string>
+    <string name="hint_calendar">Choose a day to see its hearings. The Cause List button opens the day you have chosen.</string>
+    <string name="hint_credits">Your credit balance and its history are shown here, with the packs you can buy.</string>
 </resources>
