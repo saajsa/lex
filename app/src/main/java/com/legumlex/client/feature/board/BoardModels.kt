@@ -444,11 +444,11 @@ data class HomeTiles(
 /** One slice of the practice mix: the specialty's label, its share of the counsel's cases in percent, and its side (civil, criminal, both; anything else is read as unknown). */
 data class MixShare(val label: String, val share: Int, val side: String = "")
 
-/** The lean, from `analytics.specialty.lean`: the winning [side] ("civil", "criminal", "even"), the server's [title] and the two whole scores adding to 10. Null until enough cases are read. */
-data class HomeLean(val side: String, val title: String, val civil: Int, val criminal: Int)
+/** The lean, from `analytics.specialty.lean`: the winning [side] ("civil", "criminal", "even"), the server's [title] and [sentence] (REQ-091 A5, absent on an older server), the two whole scores adding to 10 and the winner's [score] out of 10 (REQ-091 A6, absent on an older server). Null until enough cases are read. */
+data class HomeLean(val side: String, val title: String, val civil: Int, val criminal: Int, val sentence: String = "", val score: Int? = null)
 
 /** The Specialty Trait's data, from `analytics.specialty`. Every key is optional. */
-data class HomeSpecialty(val lean: HomeLean?, val mix: List<MixShare>)
+data class HomeSpecialty(val lean: HomeLean?, val mix: List<MixShare>, /** The trade line ("Civil Litigator (Suits)"), only once the server names it (from 10 classified cases). */ val trade: String = "")
 
 data class CounselHome(
     val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
@@ -478,8 +478,9 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             datesCaught = t["dates_caught"].map()["count"].int(), disposedThisYear = ds["this_year"].int(), oldestRunningYear = ds["oldest_running_year"].intOrNull(),
         ),
         specialty = HomeSpecialty(
-            lean = if (ln["title"].str().isNotBlank() && ln["civil"] is Number && ln["criminal"] is Number) HomeLean(ln["side"].str(), ln["title"].str(), ln["civil"].int(), ln["criminal"].int()) else null,
+            lean = if (ln["title"].str().isNotBlank() && ln["civil"] is Number && ln["criminal"] is Number) HomeLean(ln["side"].str(), ln["title"].str(), ln["civil"].int(), ln["criminal"].int(), ln["sentence"].str(), ln["score"].intOrNull()) else null,
             mix = sp["mix"].list().map { MixShare(it["label"].str(), it["share"].int(), it["side"].str()) },
+            trade = sp["trade"].map().let { tr -> if (tr["forming"] == true) "" else tr["name"].str() },
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
     )

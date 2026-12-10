@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -154,7 +155,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val steps = h.firstSteps
-        ProfileCard(h.profile, onReload)
+        ProfileCard(h.profile, h.specialty.trade, onReload)
         if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits) else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases)
@@ -182,60 +183,71 @@ private fun Modifier.pressable(onClick: () -> Unit): Modifier {
 // ---- the profile card (7f) -------------------------------------------------------------------
 
 @Composable
-private fun ProfileCard(p: HomeProfile, onChambersSaved: () -> Unit) {
+private fun ProfileCard(p: HomeProfile, trade: String, onChambersSaved: () -> Unit) {
     val context = LocalContext.current
     var editChambers by rememberSaveable { mutableStateOf(false) }
     if (editChambers) ChambersWizard(onClose = { editChambers = false }, onSaved = { editChambers = false; onChambersSaved() })
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
     val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(14.dp),
-    ) {
+    // The web's ink card (REQ-091 A7): white on black, a gold tick as the one accent; the same pairing in both themes.
+    val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
+    val onInk = Color(0xFFFAFAFA)
+    val soft = onInk.copy(alpha = 0.7f)
+    Column(Modifier.fillMaxWidth().clip(shape).background(ink).border(1.dp, if (Lex.colors.isDark) Color(0xFF2E2E32) else ink, shape).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF1D1D1B)), contentAlignment = Alignment.Center) {
-                Text(p.initials.ifBlank { "AD" }, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = CounselGold)
+            Box(Modifier.size(54.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
+                Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(p.displayName.ifBlank { p.name }, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 22.sp, color = Lex.colors.foreground)
-                barLine(p).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground) }
-            }
-            p.yearsAtBar?.let { y ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics { contentDescription = "$y years at the Bar" }) {
-                    Text(y.toString(), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 24.sp, color = Lex.colors.foreground)
-                    Text("YRS", fontSize = 9.5.sp, letterSpacing = 1.sp, color = Lex.colors.mutedForeground)
-                }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(p.displayName.ifBlank { p.name }, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
+                profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 16.sp, color = soft) }
             }
             // A small chevron, no box: the touch area is the usual 48 dp around it (Compose widens a small target).
             Icon(
                 if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                contentDescription = if (open) "Hide Details" else "Show Details", tint = Lex.colors.secondaryForeground,
+                contentDescription = if (open) "Hide Details" else "Show Details", tint = soft,
                 modifier = Modifier.size(20.dp).clickable { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() },
             )
         }
-        enrolmentLine(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, modifier = Modifier.padding(top = 10.dp)) }
+        val council = councilLine(p); val years = yearsLine(p)
+        if (p.enrolmentNo.isNotBlank() || council.isNotEmpty() || years.isNotEmpty()) {
+            // One row of ticks with one gold tick, the divider.
+            Row(Modifier.padding(top = 16.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(12) { i -> Box(Modifier.width(2.dp).height(12.dp).clip(RoundedCornerShape(1.dp)).background(if (i == 11) CounselGold else onInk.copy(alpha = 0.3f))) }
+            }
+            Column(Modifier.padding(top = 16.dp)) {
+                if (p.enrolmentNo.isNotBlank()) {
+                    Text("Enrolment", fontSize = 13.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.5f))
+                    Text(p.enrolmentNo, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = onInk, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                if (council.isNotEmpty()) Text(council, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
+                if (years.isNotEmpty()) Text(years, fontSize = 15.sp, lineHeight = 20.sp, color = onInk)
+            }
+        }
+        enrolmentLine(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
         if (open) Column(
             Modifier.padding(top = 12.dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            androidx.compose.material3.HorizontalDivider(color = Lex.colors.border)
-            DetailRow(Icons.Outlined.Home, p.chambers, "Chambers") {
+            androidx.compose.material3.HorizontalDivider(color = onInk.copy(alpha = 0.2f))
+            DetailRow(Icons.Outlined.Home, p.chambers, "Chambers", onInk) {
                 Icon(
-                    Icons.Outlined.Edit, contentDescription = "Edit Chambers", tint = Lex.colors.secondaryForeground,
+                    Icons.Outlined.Edit, contentDescription = "Edit Chambers", tint = soft,
                     modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable { editChambers = true },
                 )
             }
-            DetailRow(Icons.Outlined.Email, p.email, "Email")
-            DetailRow(Icons.Outlined.Phone, p.mobile, "Mobile")
-            DetailRow(Icons.Outlined.LocationOn, courtsLine(p), "Courts And Districts")
+            DetailRow(Icons.Outlined.Email, p.email, "Email", onInk)
+            DetailRow(Icons.Outlined.Phone, p.mobile, "Mobile", onInk)
+            DetailRow(Icons.Outlined.LocationOn, courtsLine(p), "Courts And Districts", onInk)
         }
     }
 }
 
 @Composable
-private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, name: String, trailing: (@Composable () -> Unit)? = null) {
+private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, name: String, ink: Color, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().semantics { contentDescription = "$name: ${text.ifBlank { "Not given" }}" }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, contentDescription = null, tint = Lex.colors.secondaryForeground, modifier = Modifier.size(20.dp))
-        Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground, modifier = Modifier.weight(1f, fill = trailing == null))
+        Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+        Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.weight(1f, fill = trailing == null))
         trailing?.invoke()
     }
 }
@@ -251,7 +263,7 @@ private fun TraitCard(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, on
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Specialty Trait", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
+            Text(ringHeading(s.lean), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).border(1.dp, Lex.colors.border, CircleShape).pressable(onOpenCases),
                 contentAlignment = Alignment.Center,
@@ -274,13 +286,21 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
         val seen = IntArray(rows.size)
         owners.map { o -> o?.let { tickColour(traitSide(rows[it].side), rowRank[it], seen[it]++, c.isDark) } }
     }
-    // Ticks appear 18 ms apart, each fading in over 400 ms; one clock in milliseconds drives them all.
+    // Ticks appear 18 ms apart, each fading in over 400 ms; one clock in milliseconds drives them all, and the score counts up on it.
     val total = (TickCount - 1) * 18f + 400f
     val clock = remember { Animatable(if (still) total else 0f) }
     LaunchedEffect(still) { if (!still) clock.animateTo(total, tween(total.toInt(), easing = LinearEasing)) }
+    // A pick lifts its segment 3 dp and dims the rest to 30 percent, one easing over 200 ms (none under reduced motion).
+    val spec = if (still) snap<Float>() else tween(200, easing = WizardEase)
+    val focus by animateFloatAsState(if (picked != null) 1f else 0f, spec, label = "focus")
+    var last by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(picked) { if (picked != null) last = picked }
+    val shown = picked ?: last
+    val winning = remember(rows, s.lean) { rows.map { isWinningRow(s.lean, it) } }
     val off = c.input
     val muted = c.mutedForeground
     val description = ringDescription(s.lean)
+    val score = scoreOf(s.lean)
     Box(
         Modifier.fillMaxWidth().clearAndSetSemantics {
             contentDescription = description
@@ -291,11 +311,12 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
         Box(Modifier.size(RingBox), contentAlignment = Alignment.Center) {
             Canvas(
                 Modifier.fillMaxSize().pointerInput(owners) {
-                    detectTapGestures { o -> onPick(hitTick(o.x, o.y, size.width / 2f, size.height / 2f, 62.dp.toPx(), 98.dp.toPx(), owners)) }
+                    fun hit(o: Offset) = onPick(hitTick(o.x, o.y, size.width / 2f, size.height / 2f, 62.dp.toPx(), 98.dp.toPx(), owners))
+                    detectTapGestures(onLongPress = { hit(it) }, onTap = { hit(it) })
                 },
             ) {
                 val mid = Offset(size.width / 2f, size.height / 2f)
-                val inner = 70.dp.toPx(); val outer = 90.dp.toPx()
+                val outer = 90.dp.toPx(); val lift = 3.dp.toPx() * focus
                 for (i in 0 until TickCount) {
                     val a = Math.toRadians(i * 360.0 / TickCount - 90.0)
                     val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
@@ -303,17 +324,27 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
                     if (alpha <= 0f) continue
                     val owner = owners[i]
                     val base = owner?.let { colours[i]?.let { argb -> Color(argb) } ?: muted } ?: off
-                    val dim = if (picked != null && owner != picked) 0.3f else 1f
+                    val inner = tickInner(owner != null && winning[owner]).dp.toPx()
+                    val here = owner != null && owner == shown
+                    val dim = if (here) 1f else 1f - 0.7f * focus
+                    val k = if (here) lift else 0f
                     drawLine(
-                        base.copy(alpha = alpha * dim), Offset(mid.x + inner * dx, mid.y + inner * dy), Offset(mid.x + outer * dx, mid.y + outer * dy),
+                        base.copy(alpha = alpha * dim), Offset(mid.x + (inner + k) * dx, mid.y + (inner + k) * dy), Offset(mid.x + (outer + k) * dx, mid.y + (outer + k) * dy),
                         strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round,
                     )
                 }
             }
-            val title = centreTitle(s.lean, picked?.let { rows.getOrNull(it) })
-            if (title != null) Box(Modifier.widthIn(max = HoleWidth)) {
-                // Two words stack at the space; each word is far shorter than the hole.
-                Text(titleLines(title).joinToString("\n"), fontWeight = FontWeight.Medium, fontSize = 16.sp, color = c.foreground, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            // At rest the score alone; on a pick the kind's name over its percentage, one fading into the other.
+            if (score != null) Row(Modifier.graphicsLayer { alpha = 1f - focus }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(countUp(score, clock.value, total).toString(), fontSize = 40.sp, lineHeight = 40.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = c.foreground, modifier = Modifier.alignByBaseline())
+                Text("/10", fontSize = 14.sp, color = c.mutedForeground, modifier = Modifier.alignByBaseline())
+            }
+            shown?.let { rows.getOrNull(it) }?.let { row ->
+                val (name, pct) = pickedLines(row)
+                Column(Modifier.widthIn(max = HoleWidth).graphicsLayer { alpha = focus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, fontSize = 14.sp, lineHeight = 17.sp, color = c.foreground, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(pct, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Light, color = c.foreground)
+                }
             }
         }
     }

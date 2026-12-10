@@ -19,7 +19,7 @@ class CounselScoreTest {
             "disposed" to mapOf("this_year" to 0.0, "oldest_running_year" to 2021.0),
         ),
         "analytics" to mapOf("specialty" to mapOf(
-            "lean" to mapOf("side" to "civil", "degree" to "focused", "title" to "People Focused", "civil" to 7.0, "criminal" to 3.0),
+            "lean" to mapOf("side" to "civil", "degree" to "focused", "title" to "People Focused", "sentence" to "Your practice puts people first", "civil" to 7.0, "criminal" to 3.0, "score" to 7.0),
             "mix" to listOf(mapOf("label" to "Suits", "side" to "civil", "share" to 60.0), mapOf("label" to "Bail", "side" to "criminal", "share" to 0.0)),
         )),
     )
@@ -33,7 +33,7 @@ class CounselScoreTest {
         assertEquals(14, h.tiles.hearings)
         assertEquals("2026-11-08", h.tiles.busiestDate)
         assertEquals(2021, h.tiles.oldestRunningYear)
-        assertEquals(HomeLean("civil", "People Focused", 7, 3), h.specialty.lean)
+        assertEquals(HomeLean("civil", "People Focused", 7, 3, "Your practice puts people first", 7), h.specialty.lean)
         assertEquals(listOf(MixShare("Suits", 60, "civil"), MixShare("Bail", 0, "criminal")), h.specialty.mix)
     }
 
@@ -114,18 +114,62 @@ class CounselScoreTest {
         assertNull(hitTick(215f, 100f, 100f, 100f, 62f, 98f, o))              // outside
     }
 
-    private val lean = HomeLean("civil", "People Focused", 7, 3)
+    private val lean = HomeLean("civil", "People Focused", 7, 3, "Your practice puts people first", 7)
 
-    @Test fun centreTitleAtRestSelectedAndEmpty() {
-        assertEquals("People Focused", centreTitle(lean, null))
-        assertEquals("Bail", centreTitle(lean, MixShare("Bail", 25, "criminal")))   // the kind's name alone
-        assertEquals("Bail", centreTitle(null, MixShare("Bail", 25, "criminal")))
-        assertNull(centreTitle(null, null))
+    @Test fun headingIsTheSentenceThenTheTitleThenYourPractice() {
+        assertEquals("Your practice puts people first", ringHeading(lean))
+        assertEquals("People Focused", ringHeading(lean.copy(sentence = "", score = null)))   // an older server: no sentence
+        assertEquals("Your practice", ringHeading(null))
     }
 
-    @Test fun ringDescriptionNamesTheTitle() {
-        assertEquals("Specialty Trait, People Focused", ringDescription(lean))
-        assertEquals("Specialty Trait", ringDescription(null))
+    @Test fun scoreAndDescription() {
+        assertEquals(7, scoreOf(lean))
+        assertNull(scoreOf(null))
+        assertNull(scoreOf(lean.copy(score = null)))
+        assertEquals("Your practice puts people first, score 7 out of 10", ringDescription(lean))
+        assertEquals("Your practice", ringDescription(null))
+    }
+
+    @Test fun winningSideReachesFurtherIn() {
+        assertTrue(isWinningRow(lean, MixShare("Suits", 60, "civil")))
+        assertTrue(!isWinningRow(lean, MixShare("Bail", 20, "criminal")))
+        assertTrue(!isWinningRow(null, MixShare("Suits", 60, "civil")))
+        assertEquals(65f, tickInner(true)); assertEquals(70f, tickInner(false))
+    }
+
+    @Test fun aPickShowsNameOverPercentage() {
+        assertEquals("Bail" to "25%", pickedLines(MixShare("Bail", 25, "criminal")))
+    }
+
+    @Test fun countUpRunsToTheTargetAndNeverPast() {
+        assertEquals(0, countUp(7, 0f, 1000f))
+        assertEquals(4, countUp(7, 500f, 1000f))
+        assertEquals(7, countUp(7, 1000f, 1000f))
+        assertEquals(7, countUp(7, 5000f, 1000f))
+        assertEquals(0, countUp(7, -5f, 1000f))
+        assertEquals(7, countUp(7, 0f, 0f))   // reduced motion: no run, the target at once
+    }
+
+    @Test fun profileRollLines() {
+        val p = parseHome(home).profile
+        assertEquals("Bar Council of Punjab", councilLine(p))
+        assertEquals("11 years at the Bar", yearsLine(p))
+        assertEquals("1 year at the Bar", yearsLine(p.copy(yearsAtBar = 1)))
+        assertEquals("", yearsLine(p.copy(yearsAtBar = null)))
+        assertEquals("", councilLine(p.copy(barCouncil = "")))
+        assertEquals(listOf("Civil Litigator (Suits)", "Ludhiana"), profileSubs("Civil Litigator (Suits)", p))
+        assertEquals(listOf("Ludhiana"), profileSubs("", p))
+    }
+
+    @Test fun tradeAndLeanReadTolerantly() {
+        fun sp(vararg e: Pair<String, Any?>) = parseHome(mapOf("analytics" to mapOf("specialty" to mapOf(*e)))).specialty
+        assertEquals("Civil Litigator (Suits)", sp("trade" to mapOf("forming" to false, "name" to "Civil Litigator (Suits)")).trade)
+        assertEquals("", sp("trade" to mapOf("forming" to true, "name" to null)).trade)
+        assertEquals("", sp().trade)
+        // A null lean, and a lean without a sentence or score (an older server).
+        assertNull(sp("lean" to null).lean)
+        val old = sp("lean" to mapOf("side" to "civil", "title" to "People Focused", "civil" to 7.0, "criminal" to 3.0)).lean!!
+        assertEquals("", old.sentence); assertNull(old.score)
     }
 
     @Test fun serverLeansReadAsGiven() {
@@ -137,15 +181,8 @@ class CounselScoreTest {
         for ((side, title, civil) in cases) {
             val l = parseHome(mapOf("analytics" to mapOf("specialty" to mapOf("lean" to mapOf("side" to side, "title" to title, "civil" to civil.toDouble(), "criminal" to (10 - civil).toDouble()))))).specialty.lean!!
             assertEquals(HomeLean(side, title, civil, 10 - civil), l)
-            assertEquals(title, centreTitle(l, null))
+            assertEquals(title, ringHeading(l))
             assertTrue(title.split(" ").size <= 2)   // two words at most: a wrap can only fall at the one space
         }
-    }
-
-    @Test fun twoWordTitlesStackAtTheSpace() {
-        assertEquals(listOf("People", "Focused"), titleLines("People Focused"))
-        assertEquals(listOf("Penal", "Specialist"), titleLines("Penal Specialist"))
-        assertEquals(listOf("Balanced"), titleLines("Balanced"))
-        assertEquals(listOf("A B C"), titleLines("A B C"))
     }
 }

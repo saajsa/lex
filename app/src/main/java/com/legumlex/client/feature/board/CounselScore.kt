@@ -6,11 +6,15 @@ import java.util.Locale
 
 // -----------------------------------------------------------------------------
 // The Home's words and numbers (REQ-090, the web's Home v3), as plain functions so they can be tested:
-// the four tiles' lines and the Specialty Trait tick ring (REQ-091): tick owners, colours, hit test and centre text.
+// the four tiles' lines and the Specialty Trait tick ring (REQ-091): tick owners, colours, hit test, heading, score and count-up.
 // -----------------------------------------------------------------------------
 
-/** "ZZ/9001/2015 · Punjab": the enrolment number and the Bar Council, whichever are given. */
-internal fun barLine(p: HomeProfile): String = listOf(p.enrolmentNo, p.barCouncil).filter { it.isNotBlank() }.joinToString(" · ")
+/** The profile card's roll (REQ-091 A7): the Bar Council line ("Bar Council of Punjab") and the years line ("14 years at the Bar"); a line is empty when the server gives nothing. */
+internal fun councilLine(p: HomeProfile): String = if (p.barCouncil.isBlank()) "" else "Bar Council of ${p.barCouncil}"
+internal fun yearsLine(p: HomeProfile): String = p.yearsAtBar?.let { "$it ${if (it == 1) "year" else "years"} at the Bar" }.orEmpty()
+
+/** The profile card's second line: the trade and the first district, whichever are given, one per line. */
+internal fun profileSubs(trade: String, p: HomeProfile): List<String> = listOfNotNull(trade.takeIf { it.isNotBlank() }, p.districts.firstOrNull()?.takeIf { it.isNotBlank() })
 
 /** "4 courts · Ludhiana · Jalandhar". */
 internal fun courtsLine(p: HomeProfile): String =
@@ -90,11 +94,24 @@ internal fun hitTick(x: Float, y: Float, cx: Float, cy: Float, inner: Float, out
     return owners[Math.round(deg / (360.0 / TickCount)).toInt() % TickCount]
 }
 
-/** The centre's first line: the picked segment's kind name alone, else the lean's title; null when there is neither. */
-internal fun centreTitle(lean: HomeLean?, picked: MixShare?): String? = picked?.label ?: lean?.title
+/** The card's heading (REQ-091 A5): the server's sentence, else its title (an older server), else "Your practice" while there is no lean. */
+internal fun ringHeading(lean: HomeLean?): String = lean?.let { it.sentence.ifBlank { it.title } } ?: "Your practice"
 
-/** A title of exactly two words stacks, one word to a line, split at the space and not by width; anything else is one line (which may wrap at its spaces). */
-internal fun titleLines(title: String): List<String> = title.split(" ").let { if (it.size == 2 && it.none { w -> w.isEmpty() }) it else listOf(title) }
+/** The centre at rest: the winning score out of 10 ("7" and "/10", drawn in two sizes); null when the server gives no score. */
+internal fun scoreOf(lean: HomeLean?): Int? = lean?.score
 
-/** The ring is one element for a screen reader: the title. */
-internal fun ringDescription(lean: HomeLean?): String = "Specialty Trait" + (lean?.let { ", ${it.title}" } ?: "")
+/** The rows whose ticks reach further in: the winning side's (REQ-091 A6). */
+internal fun isWinningRow(lean: HomeLean?, row: MixShare): Boolean = lean != null && row.side == lean.side
+
+/** A tick's inner radius in the ring's 200-unit drawing: 65 for the winning side, 70 for the rest; the outer end is always 90. */
+internal fun tickInner(winning: Boolean): Float = if (winning) 65f else 70f
+
+/** The centre on a pick: the kind's name over its percentage. */
+internal fun pickedLines(row: MixShare): Pair<String, String> = row.label to "${row.share}%"
+
+/** The score's count-up (REQ-091 A6): the whole number shown [elapsedMs] into a [totalMs] run; the target at once when there is nothing to count (reduced motion passes 0). */
+internal fun countUp(target: Int, elapsedMs: Float, totalMs: Float): Int =
+    if (totalMs <= 0f) target else Math.round(target * (elapsedMs / totalMs).coerceIn(0f, 1f))
+
+/** The ring is one element for a screen reader: the heading and the score. */
+internal fun ringDescription(lean: HomeLean?): String = ringHeading(lean) + (scoreOf(lean)?.let { ", score $it out of 10" } ?: "")
