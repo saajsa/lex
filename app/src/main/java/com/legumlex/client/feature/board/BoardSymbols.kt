@@ -76,7 +76,7 @@ enum class Sym(val label: String, val line: String, val tone: SymTone) {
     Undated("No Date", "The case has no next date yet.", SymTone.Grey),
     EdgeRed("Red Edge", "Needs your eye, or the date was moved.", SymTone.Red),
     EdgeInk("Black Edge", "Disposed.", SymTone.Ink),
-    EdgeGreen("Green Edge", "Watched daily: checked with eCourts every morning.", SymTone.Green),
+    EdgeGreen("Green Edge", "Watched daily.", SymTone.Green),
     EdgeGrey("Grey Edge", "Not watched.", SymTone.Pale),
     // REQ-051 D4: the legend says how to reach Fetch Again From Court (a long press).
     OrderKept("Order Kept", "Kept on the platform: tap to open, free. Press and hold a kept order to fetch it again from the court.", SymTone.Green),

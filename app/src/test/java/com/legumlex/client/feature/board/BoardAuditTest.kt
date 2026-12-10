@@ -167,8 +167,8 @@ class BoardAuditTest {
     }
 
     @Test fun addLineStatesTheCreditsUsedAndTheDailyCost() {
-        assertEquals("Finding this case used 4 credits; this is the court's record of it. Adding it to your diary is free; from tomorrow it is checked every morning for 1 credit.", cnrAddLine(4, 1))
-        assertEquals("Finding this case used 1 credit; this is the court's record of it. Adding it to your diary is free; from tomorrow it is checked every morning for 2 credits.", cnrAddLine(1, 2))
+        assertEquals("Finding this case used 4 credits; this is the court's record of it. Adding it to your diary is free.", cnrAddLine(4))
+        assertEquals("Finding this case used 1 credit; this is the court's record of it. Adding it to your diary is free.", cnrAddLine(1))
     }
 
     // ---- hand cases

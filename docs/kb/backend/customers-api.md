@@ -378,3 +378,5 @@ Mismatches visible in code: (1) notice `fee`, "Awaiting Payment", `view_only`, `
 - Nested `data` shapes are documented only where ApiService KDoc states them; full shapes are not in this table.
 - Does anything (web or staff) rely on the dead `documents/upload` route?
 - Has e3027f0 been deployed to production?
+
+- **REQ-096 (2026-12-10, additive):** each board case carries `check_text` (string or null: the server's words for its check) and `check_paused` (bool). The app shows `check_text` and nothing when null or absent.

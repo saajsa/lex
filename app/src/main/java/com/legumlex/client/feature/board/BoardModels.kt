@@ -53,6 +53,9 @@ data class BoardCase(
     val caseJuniorId: Int?,
     val morningCheck: Boolean,
     val check: MorningCheck?,
+    /** REQ-096: the server's own words for the check ("Next Check After 14 Dec"); null from an older server or when it has none. */
+    val checkText: String? = null,
+    val checkPaused: Boolean = false,
     val itemNo: String,
     /** The server's bench text (judge and court room), shown instead of the room when present. */
     val bench: String = "",
@@ -237,6 +240,8 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         caseJuniorId = m["case_junior_id"].intOrNull(),
         morningCheck = m["morning_check"] == true,
         check = if (chk.isEmpty()) null else MorningCheck(chk["result"].str(), chk["for"].strOrNull(), chk["at"].strOrNull()),
+        checkText = m["check_text"].strOrNull()?.takeIf { it.isNotBlank() },
+        checkPaused = m["check_paused"] == true,
         itemNo = m["item_no"].str(),
         bench = m["bench"].str(),
         judge = m["judge"].str(),

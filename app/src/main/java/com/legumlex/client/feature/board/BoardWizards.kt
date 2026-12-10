@@ -201,9 +201,8 @@ internal fun cnrFacts(c: CnrPreview, today: LocalDate): List<Pair<String, String
 ).filter { it.second.isNotBlank() }
 
 /** The sentence under the found case, in the web's words. */
-internal fun cnrAddLine(charged: Int, checkCost: Int?) =
-    "Finding this case used ${creditsLabel(charged)}; this is the court's record of it. Adding it to your diary is free" +
-        (checkCost?.let { "; from tomorrow it is checked every morning for ${creditsLabel(it)}." } ?: ".")
+internal fun cnrAddLine(charged: Int) =
+    "Finding this case used ${creditsLabel(charged)}; this is the court's record of it. Adding it to your diary is free."
 
 @Composable
 fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
@@ -275,7 +274,7 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
                 WizardHeading(l.case.title.ifBlank { l.case.cnr }, "CNR ${l.case.cnr}" + if (l.case.caseType.isNotBlank()) " · ${l.case.caseType}" else "")
                 WizardRows(cnrFacts(l.case, BoardDates.today()))
                 Spacer(Modifier.height(14.dp))
-                Text(cnrAddLine(l.charged, checkCost), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text(cnrAddLine(l.charged), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(14.dp))
                 // Not This Case: no call; the credits used to find it are kept (said plainly).
                 LegumSecondaryButton("Not This Case", { lookup = null; cnr = ""; error = null; note = notThisCaseNote(l.charged); step = 0 }, enabled = !saving)

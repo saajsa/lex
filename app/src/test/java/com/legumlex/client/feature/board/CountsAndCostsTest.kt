@@ -10,8 +10,6 @@ import org.junit.Test
 class CountsAndCostsTest {
     @Test fun unsetCostShowsNoFigure() {
         assertNull(shownCost(0)); assertNull(shownCost(null)); assertEquals(4, shownCost(4))
-        assertEquals("Checked every morning.", dailyCheckLine(on = true, hasCnr = true, cost = 0))
-        assertEquals("Checked every morning for 1 credit.", dailyCheckLine(on = true, hasCnr = true, cost = 1))
         assertEquals("Your cause list is ready by 7 AM. Each case checked costs credits.", stepThreeText(0))
         assertEquals("Your cause list is ready by 7 AM. Each case checked costs 2 credits.", stepThreeText(2))
     }

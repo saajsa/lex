@@ -152,7 +152,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
             }
             c?.let { x ->
                 Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WatchRow(x.morningCheck, enabled = !busy && live) {
+                    WatchRow(x.morningCheck, x.checkText, enabled = !busy && live) {
                         busy = true; refusal = null; refusalCode = null
                         scope.launch {
                             // The action's reply has no Date History: the case page is read again so the history stays.
@@ -232,7 +232,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
                     BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", BoardDates.long(d)) }
                     BoardDates.parse(x.lastDate)?.let { KeyValueRow("Last Date", BoardDates.long(it)) }
-                    KeyValueRow("Daily eCourts Check", dailyCheckLine(x.morningCheck, x.hasCnr, checkCost))
+                    x.checkText?.let { KeyValueRow("Daily eCourts Check", it) }
                     x.check?.let { KeyValueRow("Last Check", it.label + (BoardDates.parse(it.forDate)?.let { d -> " for ${BoardDates.short(d, today)}" } ?: "")) }
                     if (x.note.isNotBlank()) KeyValueRow("Note", x.note)
                     KeyValueRow("Source", sourceLabel(x.source))
@@ -297,18 +297,17 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
 
 /** Watch Daily (owner, 23 Nov 2026: "I was in favour of the toggle"): a real switch, green when on, its line muted; no cost shown. */
 @Composable
-internal fun WatchRow(on: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+internal fun WatchRow(on: Boolean, line: String?, enabled: Boolean, onToggle: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(WATCH_TITLE, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground)
-            Text(WATCH_LINE, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+            if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
         }
         LexToggle(on, enabled, WATCH_TITLE, onToggle)
     }
 }
 
 internal const val WATCH_TITLE = "Watch Daily"
-internal const val WATCH_LINE = "Checked with eCourts every morning"
 
 /** A plain, borderless icon button with its name on long-press and for screen readers. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -652,16 +651,6 @@ internal fun cnrLine(c: BoardCase): String = if (c.hasCnr) c.cnr else "Not yet. 
 
 /** A cost to show: 0 means the server has none set (it refuses with cost_unset), so no figure is shown. */
 internal fun shownCost(cost: Int?): Int? = cost?.takeIf { it > 0 }
-
-/** The daily check line under the switch, as the web case page words it. */
-internal fun dailyCheckLine(on: Boolean, hasCnr: Boolean, cost: Int?): String {
-    val price = shownCost(cost)?.let { " for ${creditsLabel(it)}" }.orEmpty()
-    return when {
-        !hasCnr -> "Checked every morning$price, once the case has a CNR. eCourts has no record of it yet."
-        on -> "Checked every morning$price."
-        else -> "Not checked. Its date stays as it was."
-    }
-}
 
 /** A board case's source as a label: the server's keys (cnr, import, hand, sheet). */
 internal fun sourceLabel(s: String): String =

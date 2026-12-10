@@ -35,6 +35,14 @@ class BoardModelsTest {
         assertEquals("14", c.itemNo)
     }
 
+    @Test fun checkTextPresentNullAbsent() {
+        val p = parseCase(read(case2.replace("\"morning_check\"", "\"check_text\":\"Check Paused\",\"check_paused\":true,\"morning_check\"")))
+        assertEquals("Check Paused", p.checkText); assertTrue(p.checkPaused)
+        val n = parseCase(read(case2.replace("\"morning_check\"", "\"check_text\":null,\"check_paused\":false,\"morning_check\"")))
+        assertNull(n.checkText); assertFalse(n.checkPaused)
+        val a = parseCase(read(case2)); assertNull(a.checkText); assertFalse(a.checkPaused)
+    }
+
     @Test fun caseWithNothing() {
         val c = parseCase(read(case2))
         assertEquals("PBLD010045672025", c.heading)

@@ -122,7 +122,7 @@ class BoardSymbolsTest {
         val c = case(mapOf("court_line" to "Civil Judge at Ludhiana", "folder" to mapOf("id" to 2.0, "name" to "Bank"), "tags" to listOf(mapOf("id" to 1.0, "name" to "Urgent")), "morning_check" to true))
         assertEquals("Civil Judge at Ludhiana · Bank · #Urgent", courtLine(c))
         assertTrue(rowSpeech(c, today).endsWith("Watched daily"))
-        assertEquals("Watch Daily", WATCH_TITLE); assertEquals("Checked with eCourts every morning", WATCH_LINE)   // the switch row, no cost
+        assertEquals("Watch Daily", WATCH_TITLE)   // the switch row, no cost
         assertFalse(LEGEND.any { it.line.contains("credit", true) || it.line.contains("cost", true) })
     }
 
@@ -135,7 +135,7 @@ class BoardSymbolsTest {
         assertEquals(setOf(Sym.EdgeInk), LEGEND.filter { it.tone == SymTone.Ink }.toSet())
         // No "e" badge and no eye: the tint says watched (owner, 23 Nov 2026).
         assertFalse(LEGEND.any { it.label.equals("eCourts", true) || it.label.startsWith("Daily Check") })
-        assertEquals("Watched daily: checked with eCourts every morning.", Sym.EdgeGreen.line)
+        assertEquals("Watched daily.", Sym.EdgeGreen.line)
         assertEquals("Needs your eye, or the date was moved.", Sym.EdgeRed.line)
         assertEquals("Disposed.", Sym.EdgeInk.line); assertEquals("Not watched.", Sym.EdgeGrey.line)
         assertFalse(LEGEND.any { it.label.contains("Tint") })   // no tint any more: the edge alone
