@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class EnrolmentReviewTest {
-    private fun home(profile: Map<String, Any?>) = parseHome(mapOf("profile" to profile, "score" to mapOf("next" to null), "tiles" to emptyMap<String, Any?>()))
+    private fun home(profile: Map<String, Any?>) = parseHome(mapOf("profile" to profile, "tiles" to emptyMap<String, Any?>()))
 
     @Test fun pending_shows_the_line() {
         val h = home(mapOf("name" to "Arjun Mehta", "display_name" to "Arjun Mehta", "review" to "pending"))

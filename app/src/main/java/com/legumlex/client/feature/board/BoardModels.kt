@@ -435,25 +435,31 @@ data class HomeProfile(
     val review: String = "",
 )
 
-data class Specialty(val key: String, val label: String, val side: String, val count: Int)
-
-data class HomeScore(
-    val criminal: Double, val civil: Double, val ni: Int, val lead: String,
-    val specialties: List<Specialty>, val nextCriminal: Int?, val nextCivil: Int?,
-)
-
 data class HomeTiles(
     val ongoing: Int, val criminal: Int, val civil: Int, val ni: Int, val unknown: Int,
     val hearings: Int, val busiestDate: String?, val busiestCount: Int,
     val datesCaught: Int, val disposedThisYear: Int, val oldestRunningYear: Int?,
 )
 
-data class CounselHome(val profile: HomeProfile, val score: HomeScore, val tiles: HomeTiles, val firstSteps: FirstSteps? = null)
+/** One slice of the practice mix: the specialty's label and its share of the counsel's cases, in percent. */
+data class MixShare(val label: String, val share: Int)
+
+/** The specialty index (-100 civil to +100 criminal) and what goes with it, from `analytics.specialty`. Every key is optional. */
+data class HomeSpecialty(
+    val index: Int, val bandLabel: String, val confidence: String, val civil: Double, val criminal: Double,
+    val read: Int, val total: Int, val mix: List<MixShare>,
+    val forming: Boolean, val tradeName: String, val tradeMessage: String,
+)
+
+data class CounselHome(
+    val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
+    val firstSteps: FirstSteps? = null,
+)
 
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val p = d["profile"].map()
-    val sc = d["score"].map()
-    val nx = sc["next"].map()
+    val sp = d["analytics"].map()["specialty"].map()
+    val tr = sp["trade"].map()
     val t = d["tiles"].map()
     val dy = t["diary"].map()
     val tm = t["this_month"].map()
@@ -467,15 +473,17 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             daysOnPlatform = p["days_on_platform"].int(),
             review = p["review"].str().takeIf { it in setOf("pending", "verified", "rejected") }.orEmpty(),
         ),
-        score = HomeScore(
-            criminal = sc["criminal"].dbl(), civil = sc["civil"].dbl(), ni = sc["ni"].int(), lead = sc["lead"].str(),
-            specialties = sc["specialties"].list().map { Specialty(it["key"].str(), it["label"].str(), it["side"].str(), it["count"].int()) },
-            nextCriminal = nx["criminal"].intOrNull(), nextCivil = nx["civil"].intOrNull(),
-        ),
         tiles = HomeTiles(
             ongoing = dy["ongoing"].int(), criminal = dy["criminal"].int(), civil = dy["civil"].int(), ni = dy["ni"].int(), unknown = dy["unknown"].int(),
             hearings = tm["hearings"].int(), busiestDate = bz["date"].strOrNull(), busiestCount = bz["count"].int(),
             datesCaught = t["dates_caught"].map()["count"].int(), disposedThisYear = ds["this_year"].int(), oldestRunningYear = ds["oldest_running_year"].intOrNull(),
+        ),
+        specialty = HomeSpecialty(
+            index = sp["index"].int(), bandLabel = sp["band_label"].str(), confidence = sp["confidence"].str(),
+            civil = sp["civil"].dbl(), criminal = sp["criminal"].dbl(), read = sp["read"].int(), total = sp["total"].int(),
+            mix = sp["mix"].list().map { MixShare(it["label"].str(), it["share"].int()) },
+            // A server that says nothing about the trade is read as still forming.
+            forming = tr["forming"] == true || tr.isEmpty(), tradeName = tr["name"].str(), tradeMessage = tr["message"].str(),
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
     )

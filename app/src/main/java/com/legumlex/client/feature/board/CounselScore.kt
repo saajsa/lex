@@ -5,47 +5,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // -----------------------------------------------------------------------------
-// The Home's specialty ring, as numbers: how the arcs are laid out, how a score is shown, what a tap
-// on an arc says. No drawing here, so it can be tested. The colours and the order are the web's.
+// The Home's words and numbers (REQ-090, the web's Home v3), as plain functions so they can be tested:
+// the four tiles' lines, the tick ring's count, the index sign and the lines under it.
 // -----------------------------------------------------------------------------
 
-/** The ring's colours by specialty (the web's, as given): criminal in warm shades, civil in cool ones, NI Act gold. */
-internal val SpecialtyColours: Map<String, Long> = mapOf(
-    "bail" to 0xFFB3261E, "crl_misc" to 0xFFE8735A, "crl_appeals" to 0xFFA84A1C, "trials" to 0xFF7B2D5E,
-    "suits" to 0xFF1F3A6E, "civil_appeals" to 0xFF16787F, "execution" to 0xFF5B6B82, "family" to 0xFF6F9A74, "other_civil" to 0xFF4F9FD0,
-    "ni" to 0xFFF5C518, "unknown" to 0xFFBDB9B0,
-)
-
-/** The order the arcs run round the ring, clockwise from the top. */
-internal val RingOrder = listOf("ni", "suits", "civil_appeals", "execution", "family", "other_civil", "bail", "crl_misc", "crl_appeals", "trials", "unknown")
-
-/** The steps a side's score climbs toward. */
-internal val ScoreSteps = listOf(10, 25, 50, 100)
-
-/** One arc: the specialty, its start and sweep in degrees clockwise from the top. */
-data class RingArc(val key: String, val label: String, val side: String, val count: Int, val start: Float, val sweep: Float)
-
-private const val Gap = 2.4f
-
-/** The arcs for the specialties that have cases, each as long as its share of all the cases, with a small gap between them. */
-internal fun ringArcs(specialties: List<Specialty>): List<RingArc> {
-    val by = specialties.associateBy { it.key }
-    val total = RingOrder.sumOf { by[it]?.count ?: 0 }
-    if (total <= 0) return emptyList()
-    var at = 0f
-    val out = mutableListOf<RingArc>()
-    for (k in RingOrder) {
-        val sp = by[k] ?: continue
-        if (sp.count < 1) continue
-        val span = sp.count.toFloat() / total * 360f
-        val whole = total == sp.count
-        val a0 = at + if (whole) 0f else Gap / 2
-        val a1 = at + span - if (whole) 0f else Gap / 2
-        out += RingArc(k, sp.label, sp.side, sp.count, a0, if (whole) 359.9f else a1 - a0)
-        at += span
-    }
-    return out
-}
+/** The ring's ticks, from the top clockwise. */
+internal const val TickCount = 40
 
 /** A score as the web shows it: "8.5", "7", "0". */
 internal fun scoreText(v: Double): String {
@@ -53,45 +18,12 @@ internal fun scoreText(v: Double): String {
     return if (r == Math.floor(r)) r.toLong().toString() else String.format(Locale.ENGLISH, "%.1f", r)
 }
 
-/** How many of the steps (10, 25, 50, 100) a score has reached. */
-internal fun stepsReached(score: Double): Int = ScoreSteps.count { score >= it }
+/** "ZZ/9001/2015 · Punjab": the enrolment number and the Bar Council, whichever are given. */
+internal fun barLine(p: HomeProfile): String = listOf(p.enrolmentNo, p.barCouncil).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** The tooltip on an arc: the specialty's name only ("Suits"); the count and points show in the centre and the legend. */
-internal fun sliceWord(sp: Specialty): String = sp.label
-
-/** The small word above the centre number at rest: the leading side, or EVEN when the two sides score the same. */
-internal fun restCaption(sc: HomeScore): String =
-    if (Math.round(sc.civil * 10) == Math.round(sc.criminal * 10)) "EVEN" else if (sc.lead == "civil") "CIVIL" else "CRIMINAL"
-
-/** The centre number at rest: the leading side's score (an even score shows either, they are the same). */
-internal fun restScore(sc: HomeScore): Double = if (sc.lead == "civil") sc.civil else sc.criminal
-
-/** How full each step bar is, 0 to 1: segments 0-10, 10-25, 25-50, 50-100; full once reached, the current one by its fraction, later ones empty. */
-internal fun stepFill(score: Double): List<Float> {
-    val edges = listOf(0) + ScoreSteps
-    return ScoreSteps.indices.map { i ->
-        val lo = edges[i]; val hi = edges[i + 1]
-        ((score - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
-    }
-}
-
-/** The small word above the centre number when an arc is chosen. */
-internal fun sideCaption(side: String): String = when (side) {
-    "criminal" -> "CRIMINAL"
-    "civil" -> "CIVIL"
-    "both" -> "BOTH SIDES"
-    else -> "NEITHER SIDE"
-}
-
-/** The arc under a point (offset from the ring's centre, in the ring's own units), or null: its band is [radius - half, radius + half]. */
-internal fun arcAt(arcs: List<RingArc>, dx: Float, dy: Float, radius: Float, half: Float): RingArc? {
-    val r = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-    if (r < radius - half || r > radius + half) return null
-    // Degrees clockwise from the top.
-    var deg = Math.toDegrees(Math.atan2(dx.toDouble(), -dy.toDouble())).toFloat()
-    if (deg < 0f) deg += 360f
-    return arcs.firstOrNull { deg >= it.start - Gap / 2 && deg <= it.start + it.sweep + Gap / 2 }
-}
+/** "4 courts · Ludhiana · Jalandhar". */
+internal fun courtsLine(p: HomeProfile): String =
+    (listOf("${creditsText(p.courts)} ${if (p.courts == 1) "court" else "courts"}") + p.districts).joinToString(" · ")
 
 /** "Civil 8 · Criminal 1 · NI Act 1 · 1 not known", the Diary tile's line. */
 internal fun diaryLine(t: HomeTiles): String =
@@ -105,9 +37,67 @@ internal fun busiestLine(t: HomeTiles): String {
 
 internal fun oldestLine(t: HomeTiles): String = t.oldestRunningYear?.let { "Oldest running: filed $it" } ?: "No running case yet"
 
-/** "ZZ/9001/2015 · Punjab": the enrolment number and the Bar Council, whichever are given. */
-internal fun barLine(p: HomeProfile): String = listOf(p.enrolmentNo, p.barCouncil).filter { it.isNotBlank() }.joinToString(" · ")
+/** How many ticks are filled: (index + 100) / 200 of them, none while no case is read. */
+internal fun tickFilled(index: Int, read: Int): Int =
+    if (read > 0) Math.round((index + 100) / 200f * TickCount).coerceIn(0, TickCount) else 0
 
-/** "4 courts · Ludhiana · Jalandhar". */
-internal fun courtsLine(p: HomeProfile): String =
-    (listOf("${creditsText(p.courts)} ${if (p.courts == 1) "court" else "courts"}") + p.districts).joinToString(" · ")
+/** "+12", "-8", "0". */
+internal fun indexSign(index: Int): String = if (index > 0) "+$index" else index.toString()
+
+/** The practice-mix pill's width weight: its share, at least 1 so a tiny share still shows. */
+internal fun pillWeight(share: Int): Float = maxOf(1, share).toFloat()
+
+/** Inline: each column carries its label above its pill. Legend: the pills stand alone at their share widths and a legend below names them. */
+internal enum class MixLayout { Inline, Legend }
+
+/** [widths] are the columns' widths in the same unit as the inputs, one for each mix entry. */
+internal data class MixPlan(val layout: MixLayout, val widths: List<Float>)
+
+/**
+ * The web gives each mix column `min-width: max-content` and a width that follows its share above that. So a column is never
+ * narrower than its label: shares are dealt out over [available] (less the [gap]s), a column whose share falls short of its label
+ * is held at the label's width and the rest share what is left. When the labels alone do not fit, the legend takes over and the
+ * columns follow their shares only.
+ */
+internal fun mixPlan(labelWidths: List<Float>, shares: List<Int>, available: Float, gap: Float): MixPlan {
+    val n = shares.size
+    val free = available - gap * (n - 1).coerceAtLeast(0)
+    val weights = shares.map { pillWeight(it) }
+    if (n == 0) return MixPlan(MixLayout.Inline, emptyList())
+    if (labelWidths.sum() > free) {
+        val total = weights.sum()
+        return MixPlan(MixLayout.Legend, weights.map { it / total * free })
+    }
+    val widths = FloatArray(n)
+    val frozen = BooleanArray(n)
+    while (true) {
+        val left = free - (0 until n).filter { frozen[it] }.sumOf { widths[it].toDouble() }.toFloat()
+        val total = (0 until n).filter { !frozen[it] }.sumOf { weights[it].toDouble() }.toFloat()
+        var changed = false
+        for (i in 0 until n) if (!frozen[i]) {
+            val w = weights[i] / total * left
+            if (w < labelWidths[i]) { frozen[i] = true; widths[i] = labelWidths[i]; changed = true }
+        }
+        if (!changed) {
+            for (i in 0 until n) if (!frozen[i]) widths[i] = weights[i] / total * left
+            break
+        }
+    }
+    return MixPlan(MixLayout.Inline, widths.toList())
+}
+
+/** Under the ring: "Civil 12.5 · Criminal 8 · 20 of 25 read". */
+internal fun tradeSummary(s: HomeSpecialty): String = "Civil ${scoreText(s.civil)} · Criminal ${scoreText(s.criminal)} · ${s.read} of ${s.total} read"
+
+/** The muted line below the summary: the forming note, or the confidence when it is not high; null when there is nothing to say. */
+internal fun tradeNote(s: HomeSpecialty): String? = when {
+    s.forming -> "${s.tradeMessage.ifBlank { "Your practice mix is forming" }}: a trade shows from 10 cases read."
+    s.confidence.isNotBlank() && s.confidence != "high" -> s.confidence.replaceFirstChar { it.uppercase() } + " confidence"
+    else -> null
+}
+
+/** The centre's second line: the band, or a word that nothing is read yet. */
+internal fun bandText(s: HomeSpecialty): String = if (s.read > 0) s.bandLabel else "No case read yet"
+
+/** The ring is one element for a screen reader. */
+internal fun ringDescription(s: HomeSpecialty): String = "Specialty index ${indexSign(s.index)}, ${s.bandLabel}, ${s.confidence} confidence"

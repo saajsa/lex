@@ -56,7 +56,7 @@ import com.legumlex.client.ui.theme.Lex
 
 /*
  * Counsel Home, first steps (REQ-008 7g): while board/home says first_steps.show, the ring and the two steps stand in place of the
- * Specialty Score and the tiles. The server decides what counts as "no cases yet" (show); the app only draws it.
+ * Specialty Trade and the tiles. The server decides what counts as "no cases yet" (show); the app only draws it.
  */
 
 /** board/home `first_steps`: show, how many cases, the balance, and what the trial gave (all optional; absent means today's Home). */
@@ -93,7 +93,7 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             StepsRing(firstStepsProgress(fs))
             Column(Modifier.weight(1f)) {
-                Text("First Steps To Your Specialty Score", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Lex.colors.foreground)
+                Text("First Steps To Your Specialty Trade", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Lex.colors.foreground)
                 Text("It appears once your cases are in.", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, modifier = Modifier.padding(top = 2.dp))
             }
         }

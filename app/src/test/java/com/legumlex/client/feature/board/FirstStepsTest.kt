@@ -41,7 +41,7 @@ class FirstStepsTest {
     }
 
     @Test fun home_carries_the_block_only_when_the_server_shows_it() {
-        fun home(extra: Map<String, Any?>) = parseHome(mapOf("profile" to mapOf("name" to "X"), "score" to mapOf("next" to null), "tiles" to emptyMap<String, Any?>()) + extra)
+        fun home(extra: Map<String, Any?>) = parseHome(mapOf("profile" to mapOf("name" to "X"), "tiles" to emptyMap<String, Any?>()) + extra)
         assertNull(home(emptyMap()).firstSteps)
         assertNull(home(mapOf("first_steps" to mapOf("show" to false))).firstSteps)
         assertEquals(0, home(mapOf("first_steps" to mapOf("show" to true, "balance" to 0))).firstSteps!!.balance)
