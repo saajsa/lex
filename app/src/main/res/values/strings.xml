@@ -61,7 +61,7 @@
     <string name="tour_portal_bell_b">Updates on your matters appear here. A number on the bell counts what you have not read.</string>
 
     <string name="tour_counsel_home_t">Your Home</string>
-    <string name="tour_counsel_home_b">Your profile, your Specialty Trade and your next steps are on this screen.</string>
+    <string name="tour_counsel_home_b">Your profile, your Specialty Trait and your next steps are on this screen.</string>
     <string name="tour_counsel_calendar_t">Calendar</string>
     <string name="tour_counsel_calendar_b">Choose a day to see the hearings listed for it.</string>
     <string name="tour_counsel_print_t">Cause List</string>

@@ -441,15 +441,14 @@ data class HomeTiles(
     val datesCaught: Int, val disposedThisYear: Int, val oldestRunningYear: Int?,
 )
 
-/** One slice of the practice mix: the specialty's label and its share of the counsel's cases, in percent. */
-data class MixShare(val label: String, val share: Int)
+/** One slice of the practice mix: the specialty's label, its share of the counsel's cases in percent, and its side (civil, criminal, both; anything else is read as unknown). */
+data class MixShare(val label: String, val share: Int, val side: String = "")
 
-/** The specialty index (-100 civil to +100 criminal) and what goes with it, from `analytics.specialty`. Every key is optional. */
-data class HomeSpecialty(
-    val index: Int, val bandLabel: String, val confidence: String, val civil: Double, val criminal: Double,
-    val read: Int, val total: Int, val mix: List<MixShare>,
-    val forming: Boolean, val tradeName: String, val tradeMessage: String,
-)
+/** The two side scores out of 10, from `analytics.specialty.side`; the server sends none until enough cases are read. */
+data class HomeSide(val civil: Double, val criminal: Double)
+
+/** The Specialty Trait's data, from `analytics.specialty`. Every key is optional. */
+data class HomeSpecialty(val side: HomeSide?, val mix: List<MixShare>)
 
 data class CounselHome(
     val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
@@ -459,7 +458,7 @@ data class CounselHome(
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val p = d["profile"].map()
     val sp = d["analytics"].map()["specialty"].map()
-    val tr = sp["trade"].map()
+    val sd = sp["side"].map()
     val t = d["tiles"].map()
     val dy = t["diary"].map()
     val tm = t["this_month"].map()
@@ -479,11 +478,8 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             datesCaught = t["dates_caught"].map()["count"].int(), disposedThisYear = ds["this_year"].int(), oldestRunningYear = ds["oldest_running_year"].intOrNull(),
         ),
         specialty = HomeSpecialty(
-            index = sp["index"].int(), bandLabel = sp["band_label"].str(), confidence = sp["confidence"].str(),
-            civil = sp["civil"].dbl(), criminal = sp["criminal"].dbl(), read = sp["read"].int(), total = sp["total"].int(),
-            mix = sp["mix"].list().map { MixShare(it["label"].str(), it["share"].int()) },
-            // A server that says nothing about the trade is read as still forming.
-            forming = tr["forming"] == true || tr.isEmpty(), tradeName = tr["name"].str(), tradeMessage = tr["message"].str(),
+            side = if (sd["civil"] is Number && sd["criminal"] is Number) HomeSide(sd["civil"].dbl(), sd["criminal"].dbl()) else null,
+            mix = sp["mix"].list().map { MixShare(it["label"].str(), it["share"].int(), it["side"].str()) },
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
     )

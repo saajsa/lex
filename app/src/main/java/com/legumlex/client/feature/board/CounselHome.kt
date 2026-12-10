@@ -3,7 +3,6 @@ package com.legumlex.client.feature.board
 import android.app.Application
 import android.content.Context
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -14,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -48,23 +46,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,20 +78,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.legumlex.client.ahc.theme.Inter
 import com.legumlex.client.ui.components.LegumSecondaryButton
 import com.legumlex.client.ui.components.LexCard
 import com.legumlex.client.ui.components.LexEmpty
 import com.legumlex.client.ui.components.WizardEase
 import com.legumlex.client.ui.theme.Display
 import com.legumlex.client.ui.theme.Lex
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,7 +96,7 @@ import kotlinx.coroutines.launch
 
 // -----------------------------------------------------------------------------
 // The Counsel Home (REQ-090, the web's Home v3): who the counsel is (a card that folds), the four tiles, the practice
-// mix, and the Specialty Trade tick ring. Everything is read from board/home.
+// Specialty Trait ring. Everything is read from board/home.
 // -----------------------------------------------------------------------------
 
 sealed interface HomeState {
@@ -152,8 +155,9 @@ fun CounselHomeScreen(onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpe
 
 @Composable
 private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit, onReload: () -> Unit) {
+    var picked by remember { mutableStateOf<Int?>(null) }
     Column(
-        Modifier.fillMaxSize().background(Lex.colors.background).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(Lex.colors.background).pointerInput(Unit) { detectTapGestures { picked = null } }.verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -168,8 +172,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "eCourts moved them; you knew first", Modifier.weight(1f).fillMaxHeight(), null)
                 HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null)
             }
-            PracticeMix(h.specialty.mix)
-            TradeCard(h.specialty, onOpenCases)
+            TraitCard(h.specialty, picked, { picked = it }, onOpenCases)
         }
     }
 }
@@ -182,77 +185,6 @@ private fun Modifier.pressable(onClick: () -> Unit): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && !still) 0.97f else 1f, tween(100), label = "press")
     return this.graphicsLayer { scaleX = scale; scaleY = scale }.clickable(source, null, onClick = onClick)
-}
-
-// ---- the practice mix: up to four pills, each as wide as its share ---------------------------------
-
-private val Ink = Color(0xFF18181B)
-private val OffWhite = Color(0xFFFAFAFA)
-
-@Composable
-private fun PracticeMix(mix: List<MixShare>) {
-    val items = mix.take(4)
-    if (items.isEmpty()) return
-    val still = rememberReducedMotion()
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
-    BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = "Your practice mix" }) {
-        val gap = 8.dp
-        val plan = remember(items, maxWidth) {
-            val labelPx = items.map { measurer.measure(it.label, labelStyle, softWrap = false, maxLines = 1).size.width.toFloat() }
-            mixPlan(labelPx, items.map { it.share }, with(density) { maxWidth.toPx() }, with(density) { gap.toPx() })
-        }
-        val grow = items.indices.map { i ->
-            remember { Animatable(if (still) 1f else 0f) }.also { a -> LaunchedEffect(still) { if (!still) { delay(i * 80L); a.animateTo(1f, tween(900, easing = WizardEase)) } } }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                items.forEachIndexed { i, m ->
-                    Column(Modifier.width(with(density) { plan.widths[i].toDp() }), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (plan.layout == MixLayout.Inline) Text(m.label, style = labelStyle, color = Lex.colors.secondaryForeground, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
-                        Pill(i, "${m.share}%", Modifier.graphicsLayer { scaleX = 0.2f + 0.8f * grow[i].value; alpha = grow[i].value; transformOrigin = TransformOrigin(0f, 0.5f) })
-                    }
-                }
-            }
-            if (plan.layout == MixLayout.Legend) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.forEachIndexed { i, m ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillSwatch(i)
-                        Text(m.label, style = labelStyle, color = Lex.colors.secondaryForeground, modifier = Modifier.weight(1f))
-                        Text("${m.share}%", style = labelStyle, color = Lex.colors.mutedForeground)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The pill's own colour as a small round swatch, for the legend. */
-@Composable
-private fun PillSwatch(index: Int) {
-    val c = Lex.colors
-    val bg = when (index) { 0 -> if (c.isDark) OffWhite else Ink; 1 -> CounselGold; else -> c.card }
-    Box(Modifier.size(12.dp).clip(CircleShape).background(bg).then(if (index >= 2) Modifier.border(1.dp, c.border, CircleShape) else Modifier))
-}
-
-@Composable
-private fun Pill(index: Int, text: String, modifier: Modifier) {
-    val c = Lex.colors
-    val shape = RoundedCornerShape(18.dp)
-    val bg = when (index) { 0 -> if (c.isDark) OffWhite else Ink; 1 -> CounselGold; else -> c.card }
-    val fg = when (index) { 0 -> if (c.isDark) Ink else OffWhite; 1 -> Ink; else -> c.foreground }
-    val line = c.border
-    Box(
-        modifier.fillMaxWidth().height(36.dp).clip(shape).background(bg)
-            .then(if (index >= 2) Modifier.border(1.dp, line, shape) else Modifier)
-            .then(if (index == 3) Modifier.drawBehind {
-                // The hatch: diagonal hairlines in the border colour on the card colour.
-                var x = -size.height
-                while (x < size.width) { drawLine(line, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 1.dp.toPx()); x += 6.dp.toPx() }
-            } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 13.sp, color = fg, maxLines = 1, softWrap = false, style = TextStyle(fontFeatureSettings = "tnum")) }
 }
 
 // ---- the profile card (7f) -------------------------------------------------------------------
@@ -317,68 +249,113 @@ private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tex
 }
 
 
-// ---- Specialty Trade: the tick ring ------------------------------------------------------------------
+// ---- Specialty Trait: the ring of the practice mix (REQ-091) ----------------------------------------
 
 @Composable
-private fun TradeCard(s: HomeSpecialty, onOpenCases: () -> Unit) {
+private fun TraitCard(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onOpenCases: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Specialty Trade", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-                if (!s.forming && s.tradeName.isNotBlank()) Text(s.tradeName, fontSize = 13.sp, lineHeight = 18.sp, color = Lex.colors.mutedForeground)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Specialty Trait", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).border(1.dp, Lex.colors.border, CircleShape).pressable(onOpenCases),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open Your Cases", tint = Lex.colors.foreground, modifier = Modifier.size(16.dp)) }
         }
-        TickRing(s)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(tradeSummary(s), fontSize = 13.sp, lineHeight = 18.sp, color = Lex.colors.mutedForeground, textAlign = TextAlign.Center)
-            tradeNote(s)?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Lex.colors.mutedForeground, textAlign = TextAlign.Center) }
-        }
+        TraitRing(s, picked, onPick)
     }
 }
 
 @Composable
-private fun TickRing(s: HomeSpecialty) {
+private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit) {
+    val c = Lex.colors
     val still = rememberReducedMotion()
-    val on = tickFilled(s.index, s.read)
-    // Ticks appear 18 ms apart, each fading in over 400 ms; one clock in milliseconds drives them all.
-    val total = (TickCount - 1) * 18f + 400f
-    val clock = remember { Animatable(if (still) total else 0f) }
-    LaunchedEffect(still) { if (!still) clock.animateTo(total, tween(total.toInt(), easing = LinearEasing)) }
-    val fill = Lex.colors.foreground
-    val rest = Lex.colors.input
+    val rows = remember(s.mix) { ringRows(s.mix) }
+    val spans = remember(rows) { arcSpans(rows.map { it.share }) }
+    val colours = remember(rows, c.isDark) {
+        val rank = HashMap<TraitSide, Int>()
+        rows.map { r ->
+            val side = traitSide(r.side)
+            val n = rank.getOrDefault(side, 0); rank[side] = n + 1
+            arcColour(side, n, c.isDark)
+        }
+    }
+    val draw = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(still) { if (!still) draw.animateTo(1f, tween(600, easing = WizardEase)) }
+    val measurer = rememberTextMeasurer()
+    val labelStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val hatchTone = c.mutedForeground
+    val card = c.card
+    val lines = centreLines(s.side, picked?.let { rows.getOrNull(it) })
+    val description = ringDescription(s.side)
     Box(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = ringDescription(s) },
+        Modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = description
+            customActions = rows.mapIndexed { i, r -> CustomAccessibilityAction("Show ${r.label}") { onPick(i); true } }
+        },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val inner = 70.dp.toPx(); val outer = 90.dp.toPx()
-                for (i in 0 until TickCount) {
-                    val a = Math.toRadians(i * 360.0 / TickCount - 90.0)
-                    val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
-                    val alpha = ((clock.value - i * 18f) / 400f).coerceIn(0f, 1f)
-                    if (alpha <= 0f) continue
-                    drawLine(
-                        (if (i < on) fill else rest).copy(alpha = alpha), Offset(c.x + inner * dx, c.y + inner * dy), Offset(c.x + outer * dx, c.y + outer * dy),
-                        strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round,
-                    )
+        Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(spans) {
+                    detectTapGestures { o ->
+                        val u = size.width / 180f   // pixels per unit of the grid (the ring and its enlarged arc fill 180)
+                        onPick(hitArc(o.x, o.y, size.width / 2f, size.height / 2f, 62f * u, 90f * u, spans))
+                    }
+                },
+            ) {
+                val u = size.width / 180f
+                val mid = Offset(size.width / 2f, size.height / 2f)
+                rows.forEachIndexed { i, r ->
+                    val sp = spans[i]
+                    val half = if (picked == i) 13.5f else 12f
+                    val sweep = (sp.sweep * draw.value).coerceAtMost(359.9f)
+                    if (sweep <= 0f) return@forEachIndexed
+                    val outer = (76f + half) * u; val inner = (76f - half) * u
+                    val path = Path().apply {
+                        if (isFullRing(sp.sweep) && draw.value >= 1f) {
+                            fillType = PathFillType.EvenOdd
+                            addOval(Rect(mid - Offset(outer, outer), Size(outer * 2, outer * 2)))
+                            addOval(Rect(mid - Offset(inner, inner), Size(inner * 2, inner * 2)))
+                        } else {
+                            arcTo(Rect(mid - Offset(outer, outer), Size(outer * 2, outer * 2)), -90f + sp.start, sweep, true)
+                            arcTo(Rect(mid - Offset(inner, inner), Size(inner * 2, inner * 2)), -90f + sp.start + sweep, -sweep, false)
+                            close()
+                        }
+                    }
+                    val colour = colours[i]
+                    if (colour != null) drawPath(path, Color(colour))
+                    else if (traitSide(r.side) == TraitSide.Both) clipPath(path) {
+                        drawRect(card)
+                        var x = -size.height
+                        while (x < size.width) { drawLine(hatchTone, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3f * u); x += 8.5f * u }
+                    } else drawPath(path, c.input)
+                }
+                if (draw.value >= 1f) rows.forEachIndexed { i, r ->
+                    if (!showsLabel(r.share)) return@forEachIndexed
+                    val a = Math.toRadians(spans[i].mid - 90.0)
+                    val at = Offset(mid.x + 76f * u * Math.cos(a).toFloat(), mid.y + 76f * u * Math.sin(a).toFloat())
+                    val colour = colours[i]
+                    val hatched = colour == null && traitSide(r.side) == TraitSide.Both
+                    val ink = when { hatched -> c.foreground; colour != null -> Color(labelColour(colour)); else -> c.foreground }
+                    val text = measurer.measure("${r.share}%", labelStyle.copy(color = ink))
+                    val tl = at - Offset(text.size.width / 2f, text.size.height / 2f)
+                    if (hatched) {
+                        val chipTl = tl - Offset(4.dp.toPx(), 1.dp.toPx()); val chip = Size(text.size.width + 8.dp.toPx(), text.size.height + 2.dp.toPx())
+                        drawRoundRect(card, chipTl, chip, CornerRadius(4.dp.toPx()))
+                        drawRoundRect(c.border, chipTl, chip, CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
+                    }
+                    drawText(text, topLeft = tl)
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    indexSign(s.index), fontFamily = Inter, fontWeight = FontWeight.Light, fontSize = 40.sp, lineHeight = 44.sp,
-                    color = Lex.colors.foreground, style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-                Text(bandText(s), fontSize = 13.sp, lineHeight = 18.sp, color = Lex.colors.mutedForeground, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 110.dp))
+            Column(Modifier.widthIn(max = 110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                lines.forEachIndexed { i, t ->
+                    if (picked != null && i == 0) Text(t, fontWeight = FontWeight.Light, fontSize = 30.sp, lineHeight = 34.sp, color = c.foreground, style = TextStyle(fontFeatureSettings = "tnum"))
+                    else Text(t, fontSize = if (picked != null) 13.sp else 15.sp, color = c.secondaryForeground, textAlign = TextAlign.Center, style = TextStyle(fontFeatureSettings = "tnum"))
+                }
             }
         }
     }

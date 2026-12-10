@@ -6,11 +6,8 @@ import java.util.Locale
 
 // -----------------------------------------------------------------------------
 // The Home's words and numbers (REQ-090, the web's Home v3), as plain functions so they can be tested:
-// the four tiles' lines, the tick ring's count, the index sign and the lines under it.
+// the four tiles' lines and the Specialty Trait ring (REQ-091): arcs, colours, labels, hit test and centre text.
 // -----------------------------------------------------------------------------
-
-/** The ring's ticks, from the top clockwise. */
-internal const val TickCount = 40
 
 /** A score as the web shows it: "8.5", "7", "0". */
 internal fun scoreText(v: Double): String {
@@ -37,67 +34,83 @@ internal fun busiestLine(t: HomeTiles): String {
 
 internal fun oldestLine(t: HomeTiles): String = t.oldestRunningYear?.let { "Oldest running: filed $it" } ?: "No running case yet"
 
-/** How many ticks are filled: (index + 100) / 200 of them, none while no case is read. */
-internal fun tickFilled(index: Int, read: Int): Int =
-    if (read > 0) Math.round((index + 100) / 200f * TickCount).coerceIn(0, TickCount) else 0
+// ---- Specialty Trait (REQ-091) ------------------------------------------------------------------
 
-/** "+12", "-8", "0". */
-internal fun indexSign(index: Int): String = if (index > 0) "+$index" else index.toString()
+internal const val ArcGapDegrees = 2f
+internal const val LabelMinShare = 8
 
-/** The practice-mix pill's width weight: its share, at least 1 so a tiny share still shows. */
-internal fun pillWeight(share: Int): Float = maxOf(1, share).toFloat()
+internal enum class TraitSide { Civil, Criminal, Both, Unknown }
 
-/** Inline: each column carries its label above its pill. Legend: the pills stand alone at their share widths and a legend below names them. */
-internal enum class MixLayout { Inline, Legend }
+/** A tolerant read: anything the server adds later is [TraitSide.Unknown] and drawn muted. */
+internal fun traitSide(s: String): TraitSide = when (s) { "civil" -> TraitSide.Civil; "criminal" -> TraitSide.Criminal; "both" -> TraitSide.Both; else -> TraitSide.Unknown }
 
-/** [widths] are the columns' widths in the same unit as the inputs, one for each mix entry. */
-internal data class MixPlan(val layout: MixLayout, val widths: List<Float>)
+/** An arc in degrees clockwise from the top: where it starts, how far it sweeps. */
+internal data class ArcSpan(val start: Float, val sweep: Float) { val mid: Float get() = start + sweep / 2f }
 
-/**
- * The web gives each mix column `min-width: max-content` and a width that follows its share above that. So a column is never
- * narrower than its label: shares are dealt out over [available] (less the [gap]s), a column whose share falls short of its label
- * is held at the label's width and the rest share what is left. When the labels alone do not fit, the legend takes over and the
- * columns follow their shares only.
- */
-internal fun mixPlan(labelWidths: List<Float>, shares: List<Int>, available: Float, gap: Float): MixPlan {
-    val n = shares.size
-    val free = available - gap * (n - 1).coerceAtLeast(0)
-    val weights = shares.map { pillWeight(it) }
-    if (n == 0) return MixPlan(MixLayout.Inline, emptyList())
-    if (labelWidths.sum() > free) {
-        val total = weights.sum()
-        return MixPlan(MixLayout.Legend, weights.map { it / total * free })
+/** The rows that get an arc: a share above zero, largest first (ties keep the server's order). */
+internal fun ringRows(mix: List<MixShare>): List<MixShare> = mix.filter { it.share > 0 }.sortedByDescending { it.share }
+
+/** One arc for each share from the top, its length the share of 360 degrees less [gap] (none for a lone arc). Shares under 100 leave the rest empty. */
+internal fun arcSpans(shares: List<Int>, gap: Float = ArcGapDegrees): List<ArcSpan> {
+    val g = if (shares.size > 1) gap else 0f
+    var at = 0f
+    return shares.map { sh ->
+        val full = sh / 100f * 360f
+        val span = ArcSpan(at + g / 2f, (full - g).coerceAtLeast(0f))
+        at += full
+        span
     }
-    val widths = FloatArray(n)
-    val frozen = BooleanArray(n)
-    while (true) {
-        val left = free - (0 until n).filter { frozen[it] }.sumOf { widths[it].toDouble() }.toFloat()
-        val total = (0 until n).filter { !frozen[it] }.sumOf { weights[it].toDouble() }.toFloat()
-        var changed = false
-        for (i in 0 until n) if (!frozen[i]) {
-            val w = weights[i] / total * left
-            if (w < labelWidths[i]) { frozen[i] = true; widths[i] = labelWidths[i]; changed = true }
-        }
-        if (!changed) {
-            for (i in 0 until n) if (!frozen[i]) widths[i] = weights[i] / total * left
-            break
-        }
-    }
-    return MixPlan(MixLayout.Inline, widths.toList())
 }
 
-/** Under the ring: "Civil 12.5 · Criminal 8 · 20 of 25 read". */
-internal fun tradeSummary(s: HomeSpecialty): String = "Civil ${scoreText(s.civil)} · Criminal ${scoreText(s.criminal)} · ${s.read} of ${s.total} read"
+/** One arc that covers the whole ring is drawn as a full circle: an arc path would leave a seam at the top. */
+internal fun isFullRing(sweep: Float): Boolean = sweep > 359f
 
-/** The muted line below the summary: the forming note, or the confidence when it is not high; null when there is nothing to say. */
-internal fun tradeNote(s: HomeSpecialty): String? = when {
-    s.forming -> "${s.tradeMessage.ifBlank { "Your practice mix is forming" }}: a trade shows from 10 cases read."
-    s.confidence.isNotBlank() && s.confidence != "high" -> s.confidence.replaceFirstChar { it.uppercase() } + " confidence"
-    else -> null
+/** Labels sit on arcs of this share or more. */
+internal fun showsLabel(share: Int): Boolean = share >= LabelMinShare
+
+private val CivilInk = listOf(0xFF18181BL, 0xFF52525BL, 0xFF71717AL, 0xFFA1A1AAL)
+private val CivilInkDark = listOf(0xFFFAFAFAL, 0xFFD4D4D8L, 0xFFA1A1AAL, 0xFF71717AL)
+private val CriminalGold = listOf(0xFFF5C518L, 0xFFFDE68AL, 0xFFFEF3C7L)
+
+/** The arc colour (ARGB) of a civil or criminal row by its rank among rows of that side, 0 for the largest; later ranks keep the last step. Null for the other sides. */
+internal fun arcColour(side: TraitSide, rank: Int, dark: Boolean): Long? {
+    val steps = when (side) { TraitSide.Civil -> if (dark) CivilInkDark else CivilInk; TraitSide.Criminal -> CriminalGold; else -> return null }
+    return steps[rank.coerceIn(0, steps.lastIndex)]
 }
 
-/** The centre's second line: the band, or a word that nothing is read yet. */
-internal fun bandText(s: HomeSpecialty): String = if (s.read > 0) s.bandLabel else "No case read yet"
+private fun channel(c: Int): Double = (c / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+
+private fun luminance(argb: Long): Double =
+    0.2126 * channel(((argb shr 16) and 0xFF).toInt()) + 0.7152 * channel(((argb shr 8) and 0xFF).toInt()) + 0.0722 * channel((argb and 0xFF).toInt())
+
+/** WCAG contrast ratio of two ARGB colours. */
+internal fun contrast(a: Long, b: Long): Double {
+    val x = luminance(a); val y = luminance(b)
+    return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+}
+
+internal const val LabelLight = 0xFFFFFFFFL
+internal const val LabelDark = 0xFF18181BL
+
+/** White or ink, whichever reads better on the arc. */
+internal fun labelColour(arc: Long): Long = if (contrast(LabelLight, arc) >= contrast(LabelDark, arc)) LabelLight else LabelDark
+
+/** The arc under a point (angles from the top, clockwise), or null in a gap, in the hole or outside. Radii are in the same unit as the point. */
+internal fun hitArc(x: Float, y: Float, cx: Float, cy: Float, inner: Float, outer: Float, spans: List<ArcSpan>): Int? {
+    val dx = x - cx; val dy = y - cy
+    val r = Math.hypot(dx.toDouble(), dy.toDouble())
+    if (r < inner || r > outer) return null
+    val deg = ((Math.toDegrees(Math.atan2(dx.toDouble(), -dy.toDouble())) % 360.0) + 360.0) % 360.0
+    return spans.indexOfFirst { deg >= it.start && deg <= it.start + it.sweep }.takeIf { it >= 0 }
+}
+
+/** The centre of the ring: the two side scores at rest, the picked row's percentage and name once an arc is picked, nothing without a score. */
+internal fun centreLines(side: HomeSide?, picked: MixShare?): List<String> = when {
+    picked != null -> listOf("${picked.share}%", picked.label)
+    side != null -> listOf("Civil ${scoreText(side.civil)}", "Criminal ${scoreText(side.criminal)}")
+    else -> emptyList()
+}
 
 /** The ring is one element for a screen reader. */
-internal fun ringDescription(s: HomeSpecialty): String = "Specialty index ${indexSign(s.index)}, ${s.bandLabel}, ${s.confidence} confidence"
+internal fun ringDescription(side: HomeSide?): String =
+    "Specialty Trait" + (side?.let { ", civil ${scoreText(it.civil)}, criminal ${scoreText(it.criminal)}" } ?: "")
