@@ -123,4 +123,5 @@ History: the repo arrived without a Gradle wrapper; one was generated and copied
 ## Closed-test (demo) release (REQ-055, built 2026-11-26, uncommitted)
 - `app/build.gradle.kts` release block reads the Gradle property `lexTarget`: absent or `live` = www (the production release, unchanged); `demo` = https://demo.legumlex.com/customers_api/v1/; anything else stops the build. `BuildConfig.TARGET` is `live`, `demo` or `debug`. No flavour or build type was added: debug and its outputs are as before.
 - Version 0.5.0 (9) for both targets: only one upload can be 9, so the next www release takes 10 or more.
+- Next closed-test upload: 0.6.0 (11) (versionCode 10 was already taken). Build with `-PlexTarget=demo`; the owner builds and signs.
 - From Android Studio: Generate Signed Bundle passes no `-P`. Either run the Gradle task with the property (Run Anything, `gradle bundleRelease -PlexTarget=demo`, or a Gradle run configuration with that argument), or add `-PlexTarget=demo` under Settings > Build, Execution, Deployment > Compiler > Command-line Options for the demo build and remove it afterwards. Check the build output for "Release target: demo" before uploading.
