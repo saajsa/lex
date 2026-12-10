@@ -98,6 +98,8 @@ fun CasesScreen(onOpenCase: (String) -> Unit, onOpenNotices: () -> Unit = {}) {
             when (val s = state) {
                 is CasesUiState.Loading -> CasesSkeleton()
                 is CasesUiState.Error   -> CasesError(s.message, vm::retry)
+                is CasesUiState.NoAccess -> com.legumlex.client.ui.components.LexEmpty("Matters Unavailable",
+                    "Matters are not included in this account's access.", modifier = Modifier.fillMaxSize().padding(24.dp))
                 is CasesUiState.Ready   -> PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh    = vm::refresh,
@@ -319,7 +321,7 @@ private fun CasesEmpty() {
             fontSize = 21.sp, letterSpacing = (-0.02).em, color = LlColor.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
         Text(
-            "When your advocate opens a case for you, it will appear here — with its court, judge and every hearing date kept up to date.",
+            "When your advocate opens a case for you, it will appear here, with its court, judge and every hearing date kept up to date.",
             fontFamily = Inter, fontSize = 13.sp, lineHeight = 21.sp, color = LlColor.InkMuted,
             textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 288.dp),
         )

@@ -88,9 +88,9 @@ data class NoticeDetail(
 
 /** Sort modes offered in the sort sheet. */
 enum class NoticeSort(val label: String, val sub: String?) {
-    DEADLINE("Deadline — Soonest First", "Reply dates nearest first"),
+    DEADLINE("Deadline: Soonest First", "Reply dates nearest first"),
     RECENT("Recent Activity", "Most recently updated"),
-    AMOUNT("Claim Amount — Highest", null),
+    AMOUNT("Claim Amount: Highest", null),
     STATUS("Status", null),
 }
 

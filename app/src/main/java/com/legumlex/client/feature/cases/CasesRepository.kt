@@ -178,6 +178,7 @@ private fun parseHearing(m: Map<String, Any?>) = HearingRow(
     clientAttendance = (m["client_attendance"] as? String)?.takeIf { it.isNotBlank() },
     clientInstructions = (m["client_instructions"] as? String)?.takeIf { it.isNotBlank() },
     outcome = (m["outcome"] as? String)?.takeIf { it.isNotBlank() },
+    clientSummary = clientSummaryOf(m["client_summary"]),
 )
 
 private fun parseTimelineEvent(m: Map<String, Any?>) = TimelineEvent(

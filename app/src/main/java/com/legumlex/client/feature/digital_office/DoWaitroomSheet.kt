@@ -84,14 +84,19 @@ fun DoWaitroomSheet(
             }
             Spacer(Modifier.height(20.dp))
 
+            // Same 1-Hz tick as the banner: the countdown keeps moving while the sheet is open.
+            var tick by remember(row.waitroomId) { mutableStateOf(0) }
+            LaunchedEffect(row.waitroomId) { while (true) { delay(1000); tick++ } }
+            val copy = promptCopy(((row.promptSecondsLeft ?: 0) - tick).coerceAtLeast(0))
+
             when (row.status) {
-                DoWaitroomStatus.PROMPTED -> PromptedBody(row)
+                DoWaitroomStatus.PROMPTED -> PromptedBody(copy)
                 else                       -> WaitingBody(row)
             }
 
             Spacer(Modifier.height(20.dp))
 
-            if (row.status == DoWaitroomStatus.PROMPTED) {
+            if (row.status == DoWaitroomStatus.PROMPTED && copy.canSend) {
                 Button(
                     onClick = { onStartSession(row.advocateStaffId) },
                     modifier = Modifier.fillMaxWidth(),
@@ -128,18 +133,7 @@ fun DoWaitroomSheet(
 }
 
 @Composable
-private fun PromptedBody(row: DoWaitroomRow) {
-    // Same 1-Hz tick as the banner — the sheet may be open longer than 5 s
-    // and the countdown must keep ticking visibly so the user feels the
-    // urgency.
-    var tick by remember(row.waitroomId) { mutableStateOf(0) }
-    LaunchedEffect(row.waitroomId) {
-        while (true) {
-            delay(1000)
-            tick++
-        }
-    }
-    val secondsLeft = ((row.promptSecondsLeft ?: 0) - tick).coerceAtLeast(0)
+private fun PromptedBody(copy: PromptCopy) {
 
     Box(
         Modifier
@@ -150,7 +144,7 @@ private fun PromptedBody(row: DoWaitroomRow) {
     ) {
         Column {
             Text(
-                "IT'S YOUR TURN",
+                copy.eyebrow,
                 color = Color(0xFF065F46),
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
@@ -158,7 +152,7 @@ private fun PromptedBody(row: DoWaitroomRow) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                mmss(secondsLeft) + " left to send your request",
+                copy.headline,
                 color = Color(0xFF047857),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 22.sp,
@@ -166,7 +160,7 @@ private fun PromptedBody(row: DoWaitroomRow) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "If the window expires the next person in line moves up. You can rejoin the queue, but you will lose your place.",
+                copy.note,
                 color = Color(0xFF065F46),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -227,9 +221,3 @@ private fun WaitingBody(row: DoWaitroomRow) {
     }
 }
 
-private fun mmss(seconds: Int): String {
-    val s = seconds.coerceAtLeast(0)
-    val m = s / 60
-    val r = s % 60
-    return "$m:${if (r < 10) "0$r" else "$r"}"
-}

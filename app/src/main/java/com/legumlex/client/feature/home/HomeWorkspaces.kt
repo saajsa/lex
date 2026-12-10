@@ -103,7 +103,7 @@ internal fun WorkspaceEntrances(
 ) {
     val tiles = listOf(
         Entrance(Workspace.Litigation, "Litigation", "Your matter, your cases with us",
-            "Your matters before a court — hearings, orders and notices.", if ("litigation" in ws.offered) onLitigation else null),
+            "Your matters before a court: hearings, orders and notices.", if ("litigation" in ws.offered) onLitigation else null),
         Entrance(Workspace.Projects, "Projects", "Your work with us",
             "Work we run for you, and its tasks.", if ("projects" in ws.offered) onProjects else null),
         Entrance(Workspace.Registry, "Registry", "Your agreements with us",

@@ -97,6 +97,28 @@ sealed interface NextEvent {
     ) : NextEvent
 }
 
+/**
+ * The chip for an event today (REQ-072 D3): "In N Min" in its last hour, "Now" only inside
+ * its window, "Earlier Today" once the window has passed, "Today" otherwise. The window is
+ * the appointment's own end (or duration, else an hour); a hearing has none from the court,
+ * so two hours from its listed time. An event with no time never says "Now".
+ */
+fun todayChipLabel(event: NextEvent, now: LocalDateTime): String {
+    val start = event.time ?: return "Today"
+    val startDt = event.date.atTime(start)
+    val endDt = when (event) {
+        is NextEvent.Appointment -> event.endTime?.let { event.date.atTime(it) }?.takeIf { it.isAfter(startDt) }
+            ?: startDt.plusMinutes((event.durationMinutes?.takeIf { it > 0 } ?: 60).toLong())
+        is NextEvent.Hearing -> startDt.plusHours(2)
+    }
+    val mins = java.time.Duration.between(now, startDt).toMinutes()
+    return when {
+        now.isBefore(startDt) -> if (mins in 0..59) "In ${maxOf(mins, 1)} Min" else "Today"
+        now.isBefore(endDt)   -> "Now"
+        else                  -> "Earlier Today"
+    }
+}
+
 data class ChamberAdvocate(
     val staffId: Int,
     val name: String,
@@ -171,6 +193,8 @@ data class Workspaces(
     val awaiting: Int = 0,
     val resolved: Int = 0,
     val reports: Int = 0,
+    /** The contact may open consultations (`consultations_offered`); an older server that does not say keeps the figures shown. */
+    val consultationsOffered: Boolean = true,
 )
 
 data class HomeData(
@@ -180,6 +204,8 @@ data class HomeData(
     val actionItems: ActionItemsBundle,
     val nextEvent: NextEvent?,
     val chamber: ChamberState?,
+    /** The server refused the Digital Office (403, no consultations permission): its button hides (REQ-072 D1b). */
+    val officeDenied: Boolean = false,
 )
 
 sealed interface HomeUiState {

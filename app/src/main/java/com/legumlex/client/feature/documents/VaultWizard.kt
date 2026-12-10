@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.feature.cases.CasesRepository
 import com.legumlex.client.feature.consultations.ConsultationsRepository
+import com.legumlex.client.feature.consultations.displayTitle
 import com.legumlex.client.feature.hearings.HearingsRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -190,9 +191,7 @@ class VaultWizardViewModel(app: Application) : AndroidViewModel(app) {
                 VaultIntent.SESSION_DOC -> consultationsRepo.list().map { cs ->
                     cs.map {
                         PickerItem(it.id,
-                            title = it.tag?.takeIf { t -> t.isNotBlank() }
-                                ?: it.note?.lineSequence()?.firstOrNull()?.take(60)
-                                ?: "Untitled session",
+                            title = it.displayTitle(),  // as the Consultations list names it (REQ-072 W2-5)
                             sub   = it.createdAt?.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
                         )
                     }

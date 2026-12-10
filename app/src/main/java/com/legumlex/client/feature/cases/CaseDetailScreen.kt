@@ -138,7 +138,7 @@ private fun Page(
                     "hearings" -> HearingsTab(d, onOpenOrderDocument, focusHearingId)
                     "documents" -> DocumentsTab(d, onOpenDocument)
                     "notices" -> NoticesTab(notices, onOpenNotice)
-                    else -> CounselTab(d.counsel)
+                    else -> CounselTab(d.counsel, d.originConsultationId, onOpenConsultation)
                 }
             }
         }
@@ -472,17 +472,22 @@ private fun ConcludedRow(
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f).padding(bottom = 16.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(top = 6.dp)) {
+            // The title with its status mark beside it, small; the far right holds the hearing's orders (owner, REQ-067 Amendment 2).
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(h.purpose?.takeIf { it.isNotBlank() } ?: "Hearing", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.Medium,
-                    fontSize = 14.5.sp, maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Outcome(h.status, h.outcome)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(h.purpose?.takeIf { it.isNotBlank() } ?: "Hearing", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.Medium,
+                        fontSize = 14.5.sp, maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(6.dp))
+                    Outcome(h.status, h.outcome, size = 14.dp)
+                }
+                OrderIcons(orders, onOpenOrderDocument)
             }
             val meta = listOfNotNull(com.legumlex.client.feature.hearings.outcomeLine(h.outcome), h.time?.format(Time), h.nextDate?.let { "Next ${it.format(DayYear)}" })
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = TertiaryText, fontFamily = Inter, fontSize = 12.sp)
-            if (orders.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = o.date != h.date) }
+            // Counsel's note for the client, under the status (REQ-069): three lines here, in full when the row is opened. No caption.
+            if (!expanded) h.clientSummary?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = SecondaryText, fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             AnimatedVisibility(expanded) { HearingExpansion(h, orders, d, onOpenOrderDocument, today, ordersShown = true) }
         }
@@ -516,7 +521,7 @@ private fun HearingExpansion(
     var attempt by androidx.compose.runtime.saveable.rememberSaveable(h.id) { mutableStateOf(0) }
     val read = androidx.compose.runtime.produceState<Result<com.legumlex.client.feature.hearings.Hearing>?>(null, h.id, attempt) {
         value = null
-        if (h.id.isNotBlank()) value = com.legumlex.client.feature.hearings.HearingsRepository(com.legumlex.client.data.api.ApiClient.get(ctx)).detail(h.id)
+        if (SHOW_HEARING_DETAILS && h.id.isNotBlank()) value = com.legumlex.client.feature.hearings.HearingsRepository(com.legumlex.client.data.api.ApiClient.get(ctx)).detail(h.id)
     }.value
     val detail = read?.getOrNull()
     val past = h.date != null && !h.date.isAfter(today)
@@ -524,6 +529,7 @@ private fun HearingExpansion(
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface1)
             .border(1.dp, BorderColor, RoundedCornerShape(12.dp)).padding(14.dp),
     ) {
+        if (SHOW_HEARING_DETAILS) {
         val court = detail?.courtName ?: d.court ?: d.summary.courtName
         val room = (detail?.courtNumber ?: d.courtNumber ?: d.summary.courtNo)?.takeIf { it.isNotBlank() }?.let { "Court $it" }
         val judge = formatJudge(detail?.judgeName ?: d.judge ?: d.summary.judgeName, court)
@@ -536,10 +542,6 @@ private fun HearingExpansion(
             listOfNotNull(nd.format(DayYear), detail?.nextTime?.format(Time), detail?.nextPurpose?.let { "for $it" }).joinToString(" · ")
         }
         DetailLine("Next Date", next)
-        // A past date still marked Scheduled has no outcome on file: Listed, as the hearings list says.
-        val status = if (past && h.status.equals("Scheduled", true) && h.outcome.isNullOrBlank()) "Listed"
-            else com.legumlex.client.feature.hearings.hearingStatusLabel(h.status, h.outcome)
-        DetailLine("Status", status)
         when {
             read == null && h.id.isNotBlank() -> Text("Loading the hearing's details…", color = TertiaryText, fontFamily = Inter,
                 fontStyle = FontStyle.Italic, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
@@ -550,17 +552,18 @@ private fun HearingExpansion(
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { attempt++ }.padding(horizontal = 8.dp, vertical = 6.dp))
             }
         }
-        if (past) {
-            if (!ordersShown && orders.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                orders.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = o.date != h.date) }
-            } else if (orders.isEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text("No Orders For This Hearing", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text("An order passed at this hearing appears here once the firm shares it with you.", color = SecondaryText,
-                    fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 18.sp)
-            }
-        } else if (h.date != null) {
+        }
+        // The status, last (owner, REQ-067 Amendment 2); a past hearing with no order says nothing more.
+        DetailLine("Status", hearingStatusText(h.status, h.outcome, past))
+        h.clientSummary?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, color = SecondaryText, fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+        if (!ordersShown && orderButtons(orders).isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { OrderIcons(orders, onOpenOrderDocument) }
+        }
+        if (!past && h.date != null) {
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).background(AccentInk).clickable {
@@ -576,6 +579,36 @@ private fun HearingExpansion(
                 Spacer(Modifier.width(6.dp))
                 Text("Add To Calendar", color = InverseText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
             }
+        }
+    }
+}
+
+/**
+ * Court, room, judge, attendance, instructions and the next date in an opened
+ * hearing: off since the owner's device review (REQ-067 Amendment 2, "anything
+ * above the status is not needed"). Set true to bring them back as they were.
+ */
+private const val SHOW_HEARING_DETAILS = false
+
+/**
+ * A hearing's orders at the far right of its row (owner, REQ-067 Amendment 2): the document icon alone, no border, no
+ * background; a 40 dp touch target with a bounded ripple; several sit side by side and wrap, right-aligned, only when short of room.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun OrderIcons(orders: List<CaseOrder>, onOpen: (CaseOrder) -> Unit) {
+    val shown = orderButtons(orders)
+    if (shown.isEmpty()) return
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.widthIn(max = 160.dp), horizontalArrangement = Arrangement.End,
+    ) {
+        shown.forEach { o ->
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .clickable(onClickLabel = "Open Order") { onOpen(o) }
+                    .semantics { contentDescription = "Open Order" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Description, contentDescription = null, tint = SecondaryText, modifier = Modifier.size(22.dp)) }
         }
     }
 }
@@ -596,7 +629,7 @@ private fun DetailLine(label: String, value: String?) {
  * still marked Scheduled after its date has none. Spoken by screen readers.
  */
 @Composable
-private fun Outcome(status: String, outcome: String? = null) {
+private fun Outcome(status: String, outcome: String? = null, size: androidx.compose.ui.unit.Dp = 20.dp) {
     val muted = SecondaryText
     // Recorded: Completed, with the outcome beside it. The mark is the outcome's, the words are both ("Completed · Adjourned").
     val label = com.legumlex.client.feature.hearings.hearingStatusLabel(status, outcome)
@@ -609,7 +642,7 @@ private fun Outcome(status: String, outcome: String? = null) {
         "cancelled" -> Icons.Outlined.Cancel to muted
         else -> return
     }
-    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size))
 }
 
 /**
@@ -834,62 +867,120 @@ private fun NoticesTab(notices: List<CaseNotice>, onOpen: (String) -> Unit) {
 // =============================================================================
 
 /**
- * Counsel on record, as a fund names its managers (owner, 2026-10-24): one
- * card each — the salutation, the name, the designation, the introduction,
- * and Lead Counsel or Assisting Counsel — the portrait down one side,
- * alternating right, left, right.
+ * Counsel on record (REQ-068, owner 5 Dec 2026, redrawn from the owner's
+ * reference in the client kit): one or two counsel, a card each; three or
+ * more, the lead's card and the rest as a list, each opening its card in a
+ * sheet (a list, never a carousel: the web shows everyone). Flat, no
+ * gradient. The only action is Message, on the lead's card, where the case
+ * came from a consultation; Call and Mail wait for a server field (REQ-069).
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun CounselTab(counsel: List<CounselOnRecord>) {
+private fun CounselTab(counsel: List<CounselOnRecord>, originConsultationId: String?, onOpenConsultation: (String) -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         if (counsel.isEmpty()) {
             Empty(Icons.Outlined.Groups, "No Counsel On Record", "The advocates handling this matter will appear here.")
             return@Column
         }
-        counsel.forEachIndexed { i, c ->
-            CounselCard(c, photoRight = i % 2 == 0)
+        val layout = counselLayout(counsel)
+        var sheet by remember { mutableStateOf<CounselOnRecord?>(null) }
+        layout.cards.forEach { c ->
+            CounselCard(c, counselMessage(c, originConsultationId)?.let { id -> { onOpenConsultation(id) } })
             Spacer(Modifier.height(12.dp))
         }
-    }
-}
-
-@Composable
-private fun CounselCard(c: CounselOnRecord, photoRight: Boolean) {
-    val salute = when (c.honorific.trim().trimEnd('.').lowercase()) {
-        "adv" -> "Advocate"
-        "sr. adv", "sr adv" -> "Senior Advocate"
-        else -> c.honorific.trim()
-    }
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 150.dp).clip(RoundedCornerShape(12.dp)).background(Surface1)
-            .border(1.dp, BorderColor, RoundedCornerShape(12.dp)),
-    ) {
-        if (!photoRight) Portrait(c)
-        Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.Center) {
-            if (salute.isNotBlank()) Text(salute.uppercase(), color = TertiaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp, letterSpacing = 1.sp)
-            Text(c.name, color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp)
-            if (c.designation.isNotBlank()) Text(c.designation, color = SecondaryText, fontFamily = Inter, fontSize = 12.5.sp)
-            if (c.intro.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(c.intro, color = SecondaryText, fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 18.sp,
-                    maxLines = 4, overflow = TextOverflow.Ellipsis)
+        if (layout.rows.isNotEmpty()) {
+            Section("Also On Record", layout.rows.size)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface1).border(1.dp, BorderColor, RoundedCornerShape(12.dp))) {
+                layout.rows.forEachIndexed { i, c ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(color = BorderColor)
+                    CounselRow(c) { sheet = c }
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(if (c.lead) "Lead Counsel" else "Assisting Counsel",
-                color = if (c.lead) InverseText else PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .then(if (c.lead) Modifier.background(AccentInk) else Modifier.border(1.dp, BorderStrong, RoundedCornerShape(6.dp)))
-                    .padding(horizontal = 8.dp, vertical = 4.dp))
         }
-        if (photoRight) Portrait(c)
+        sheet?.let { c ->
+            androidx.compose.material3.ModalBottomSheet(
+                onDismissRequest = { sheet = null },
+                sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Surface1,
+            ) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                    CounselCard(c, counselMessage(c, originConsultationId)?.let { id -> { sheet = null; onOpenConsultation(id) } }, inSheet = true)
+                }
+            }
+        }
     }
 }
 
-/** The counsel's portrait filling its side of the card, or their initials on grey. */
+/** One counsel in full: the round portrait, the salutation, the name, the designation, Lead or Assisting, the introduction, and Message where it applies. */
 @Composable
-private fun Portrait(c: CounselOnRecord) {
-    Box(Modifier.width(118.dp).fillMaxHeight().background(Surface2), contentAlignment = Alignment.Center) {
+private fun CounselCard(c: CounselOnRecord, onMessage: (() -> Unit)?, inSheet: Boolean = false) {
+    val salute = counselSalutation(c.honorific)
+    var more by rememberSaveable(c.name) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface1)
+            .then(if (inSheet) Modifier else Modifier.border(1.dp, BorderColor, RoundedCornerShape(12.dp)))
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Avatar(c, 88.dp)
+        Spacer(Modifier.height(12.dp))
+        if (salute.isNotBlank()) Text(salute.uppercase(), color = TertiaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+            fontSize = 10.sp, letterSpacing = 1.sp)
+        Text(c.name, color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp,
+            textAlign = TextAlign.Center)
+        if (c.designation.isNotBlank()) Text(c.designation, color = SecondaryText, fontFamily = Inter, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        Text(if (c.lead) "Lead Counsel" else "Assisting Counsel",
+            color = if (c.lead) InverseText else PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                .then(if (c.lead) Modifier.background(AccentInk) else Modifier.border(1.dp, BorderStrong, RoundedCornerShape(6.dp)))
+                .padding(horizontal = 8.dp, vertical = 4.dp))
+        if (c.intro.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            var long by remember(c.intro) { mutableStateOf(false) }
+            Text(c.intro, color = SecondaryText, fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center,
+                maxLines = if (more) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!more) long = it.hasVisualOverflow })
+            if (long || more) Text(if (more) "Less" else "More", color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { more = !more }.padding(horizontal = 8.dp, vertical = 6.dp))
+        }
+        if (onMessage != null) {
+            Spacer(Modifier.height(16.dp))
+            RoundAction(Icons.Outlined.Forum, "Message", onMessage)
+        }
+    }
+}
+
+/** A round outline button with its Title Case label under it. */
+@Composable
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label, onClick = onClick).padding(4.dp)) {
+        Box(Modifier.size(44.dp).clip(CircleShape).border(1.dp, BorderStrong, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = PrimaryText, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = PrimaryText, fontFamily = Inter, fontSize = 11.sp)
+    }
+}
+
+/** One counsel in the list under the lead's card: portrait, name, designation; a tap opens the card. */
+@Composable
+private fun CounselRow(c: CounselOnRecord, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(c, 48.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.name, color = PrimaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (c.designation.isNotBlank()) Text(c.designation, color = SecondaryText, fontFamily = Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = TertiaryText, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** The counsel's portrait in a circle, or their initials on grey. */
+@Composable
+private fun Avatar(c: CounselOnRecord, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
         if (c.photoUrl != null) {
             coil.compose.AsyncImage(
                 model = c.photoUrl, contentDescription = c.name,
@@ -897,7 +988,8 @@ private fun Portrait(c: CounselOnRecord) {
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Text(initials(c.name), color = TertiaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp)
+            Text(initials(c.name), color = TertiaryText, fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+                fontSize = if (size > 60.dp) 28.sp else 16.sp)
         }
     }
 }

@@ -251,7 +251,7 @@ private fun sheetCopyFor(consultation: Consultation, linkage: ConsultationLinkag
             title           = "Close the linked consultation first",
             body            = "This Agreement Check is open because the consultation it was escalated to is still in progress.",
             confirmLabel    = "CLOSE",
-            blockingMessage = "Open the linked consultation and close that one first — this one will close along with it.",
+            blockingMessage = "Open the linked consultation and close that one first: this one will close along with it.",
         )
     }
 

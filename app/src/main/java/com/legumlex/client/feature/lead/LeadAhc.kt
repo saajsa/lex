@@ -177,7 +177,7 @@ fun LeadAhcScreen(onClose: () -> Unit, onEnquiries: () -> Unit) {
                 WizardHeading("Your Agreement", "One file: the agreement as you have it. A scan is read as well as a typed document.")
                 val f = file
                 if (f == null) DropTile(onClick = { picker.launch(arrayOf("*/*")) },
-                    hint = types.joinToString(", ") { it.uppercase() } + " — up to " + humanSize(maxSize))
+                    hint = types.joinToString(", ") { it.uppercase() } + ", up to " + humanSize(maxSize))
                 else LexCard {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

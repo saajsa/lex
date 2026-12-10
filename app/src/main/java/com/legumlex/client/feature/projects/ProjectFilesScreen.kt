@@ -15,14 +15,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.UploadFile
@@ -268,7 +268,7 @@ private fun FileCard(files: List<ProjectFile>, today: LocalDate, onOpen: (Projec
                 Box(Modifier.clip(RoundedCornerShape(4.dp)).background(kind.bg).padding(horizontal = 6.dp, vertical = 2.dp)) {
                     Text(kind.badge, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 8.sp, letterSpacing = 0.08.em, color = kind.fg)
                 }
-                Icon(Icons.Outlined.OpenInNew, null, tint = LlColor.InkFaint, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = LlColor.InkFaint, modifier = Modifier.size(18.dp))
             }
             if (i < files.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(LlColor.Paper2))
         }
@@ -283,7 +283,7 @@ private data class Kind(val bg: Color, val fg: Color, val border: Color, val ico
         s.contains("pdf") -> Kind(ClaretSoftFix, ClaretMidFix, ClaretBorderFix, Icons.Outlined.Description, "PDF")
         Regex("image|jpg|jpeg|png|gif|webp|svg|heic").containsMatchIn(s) -> Kind(LlColor.SlateSoft, LlColor.SlateMid, LlColor.SlateBorder, Icons.Outlined.Image, "IMG")
         Regex("zip|rar|7z|tar|gz").containsMatchIn(s) -> Kind(LlColor.Paper2, LlColor.InkMuted, LlColor.BorderStrong, Icons.Outlined.FolderZip, "ZIP")
-        Regex("doc|word|rtf|txt|odt|pages").containsMatchIn(s) -> Kind(LlColor.AmberSoft, LlColor.Amber, LlColor.AmberBorder, Icons.Outlined.Article, "DOC")
+        Regex("doc|word|rtf|txt|odt|pages").containsMatchIn(s) -> Kind(LlColor.AmberSoft, LlColor.Amber, LlColor.AmberBorder, Icons.AutoMirrored.Outlined.Article, "DOC")
         else -> Kind(LlColor.Paper2, LlColor.InkMuted, LlColor.BorderStrong, Icons.Outlined.Description, "FILE")
     }
 }
@@ -333,7 +333,7 @@ private fun FilesEmpty() {
         Spacer(Modifier.height(18.dp))
         Text("No Files Yet", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = (-0.02).em, color = LlColor.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(9.dp))
-        Text("Documents the firm shares — drafts, certificates, opinions — will appear here, alongside anything you upload.", fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 20.sp, color = LlColor.InkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 282.dp))
+        Text("Documents the firm shares (drafts, certificates, opinions) will appear here, alongside anything you upload.", fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 20.sp, color = LlColor.InkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 282.dp))
     }
 }
 

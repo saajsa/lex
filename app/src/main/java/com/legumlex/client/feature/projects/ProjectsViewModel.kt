@@ -14,6 +14,8 @@ sealed interface ProjectsUiState {
     data object Loading : ProjectsUiState
     data class Ready(val projects: List<ProjectSummary>) : ProjectsUiState
     data class Error(val message: String) : ProjectsUiState
+    /** The contact lacks the projects permission (HTTP 403): the screen says so, never an error (REQ-072 D1). */
+    data object NoAccess : ProjectsUiState
 }
 
 class ProjectsViewModel(app: Application) : AndroidViewModel(app) {
@@ -54,13 +56,13 @@ class ProjectsViewModel(app: Application) : AndroidViewModel(app) {
                 val msg = when (e) {
                     is HttpException -> when (e.code()) {
                         401         -> "Your session has expired. Please sign in again."
-                        403         -> forbiddenMessage(e, "Your account does not include projects. Ask the firm to give you access.")
                         in 500..599 -> "A server error occurred. Please try again shortly."
                         else        -> "Your projects could not be loaded (error ${e.code()})."
                     }
                     else -> "The server could not be reached. Please check your connection and try again."
                 }
-                if (!(preserveCurrent && _state.value is ProjectsUiState.Ready)) {
+                if ((e as? HttpException)?.code() == 403) _state.value = ProjectsUiState.NoAccess
+                else if (!(preserveCurrent && _state.value is ProjectsUiState.Ready)) {
                     _state.value = ProjectsUiState.Error(msg)
                 }
             }

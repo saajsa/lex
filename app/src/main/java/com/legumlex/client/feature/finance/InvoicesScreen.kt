@@ -211,7 +211,7 @@ private fun BalanceCard(outstanding: Double, paid: Double, billed: Double, sym: 
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Lex.colors.muted).padding(12.dp),
                         contentAlignment = Alignment.Center) {
-                        Text("All Settled — Nothing Due", style = MaterialTheme.typography.labelLarge, color = Lex.colors.secondaryForeground)
+                        Text("All Settled: Nothing Due", style = MaterialTheme.typography.labelLarge, color = Lex.colors.secondaryForeground)
                     }
                 }
             }

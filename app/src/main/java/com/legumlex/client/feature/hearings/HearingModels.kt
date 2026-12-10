@@ -61,6 +61,8 @@ data class Hearing(
     val outcome: String? = null,
     /** The orders passed at this hearing that the client may see (REQ-067); empty from a server before it. */
     val orders: List<com.legumlex.client.feature.cases.CaseOrder> = emptyList(),
+    /** Counsel's note shown to the client (REQ-069), or null. */
+    val clientSummary: String? = null,
 ) {
     /** What to show: "Completed · Adjourned" when an outcome is recorded, else the status. */
     val statusLabel: String get() = hearingStatusLabel(status.label, outcome)

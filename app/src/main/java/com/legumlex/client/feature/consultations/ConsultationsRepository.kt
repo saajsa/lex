@@ -368,7 +368,10 @@ private fun parseConsultationDoc(m: Map<String, Any?>) = ConsultationDoc(
     uploadedAt    = parseDateTime(m["dateadded"] as? String),
 )
 
-private fun deriveStatus(
+private fun doMinutesTo(date: java.time.LocalDate, time: java.time.LocalTime?, now: java.time.LocalDateTime): Long =
+    java.time.temporal.ChronoUnit.MINUTES.between(now, java.time.LocalDateTime.of(date, time ?: java.time.LocalTime.NOON))
+
+internal fun deriveStatus(
     phase: String,
     rawStatus: String,
     requestStatus: String,
@@ -385,7 +388,7 @@ private fun deriveStatus(
     // screen. They close as Completed/Resolved instead (handled below).
     (linkedToCase || phase == "litigation") && kind != ConsultationKind.DIGITAL_OFFICE
                                                    -> ConsultationStatus.CONVERTED
-    requestStatus == "rejected"                    -> ConsultationStatus.DECLINED
+    requestStatus == "rejected" || rawStatus.equals("Rejected", ignoreCase = true) -> ConsultationStatus.DECLINED
     rawStatus.equals("Cancelled", ignoreCase = true) -> ConsultationStatus.CANCELLED
     // A closed/resolved video session reads as Completed, never Closed/Converted.
     kind == ConsultationKind.DIGITAL_OFFICE &&
@@ -396,16 +399,14 @@ private fun deriveStatus(
     // A released report is the answer given: the portal counts it resolved
     // (Mylex_model::consult_pill), and Home's figures do too.
     rawStatus.equals("Released",  ignoreCase = true) -> ConsultationStatus.COMPLETED
-    // Digital Office "live now" — within meeting hour-window
-    kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null -> {
-        val sched = java.time.LocalDateTime.of(scheduledDate, scheduledTime ?: java.time.LocalTime.NOON)
-        val mins = java.time.temporal.ChronoUnit.MINUTES.between(now, sched)
-        when {
-            mins in -60..15 -> ConsultationStatus.LIVE_NOW
-            mins > 0        -> ConsultationStatus.SCHEDULED
-            else            -> ConsultationStatus.COMPLETED
-        }
-    }
+    // The rest of the portal's resolved set (Mylex_model::consult_resolved, REQ-072 D5).
+    rawStatus.lowercase() in setOf("responded", "answered", "completed") -> ConsultationStatus.COMPLETED
+    // Digital Office: Live Now within its hour, Scheduled before it. After it the status
+    // alone decides, never the clock: an open session past its hour is not Completed
+    // (REQ-072 D5; the portal and Home count it open).
+    kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null &&
+        doMinutesTo(scheduledDate, scheduledTime, now) >= -60 ->
+        if (doMinutesTo(scheduledDate, scheduledTime, now) <= 15) ConsultationStatus.LIVE_NOW else ConsultationStatus.SCHEDULED
     requestStatus == "scheduled"                   -> ConsultationStatus.SCHEDULED
     kind == ConsultationKind.DOC_REQUEST && pendingDocs > 0 -> ConsultationStatus.AWAITING_DOCS
     // "Acknowledged" must mean an advocate actually acknowledged it — i.e.

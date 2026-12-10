@@ -24,12 +24,22 @@ data class SmartSections(
         needsAction.size + active.size + scheduled.size + converted.size + closed.size
 
     val isEmpty: Boolean get() = total == 0
+
+    // Home's figures use the same sets (REQ-072 D5): open = everything not yet resolved;
+    // resolved = Closed, Resolved, Released, Cancelled, Rejected or converted.
+    val open: Int get() = needsAction.size + active.size + scheduled.size
+    val resolved: Int get() = converted.size + closed.size
 }
+
+/** The contact lacks the consultations permission (HTTP 403): the screen says so, never an error (REQ-072 D1). */
+const val CONSULTATIONS_NO_ACCESS = "Consultations are not included in this account's access."
 
 sealed interface SessionsUiState {
     data object Loading : SessionsUiState
     data class Ready(val sections: SmartSections) : SessionsUiState
     data class Error(val message: String) : SessionsUiState
+    /** The contact's access does not include consultations (HTTP 403). */
+    data object NoAccess : SessionsUiState
 }
 
 class ConsultationsViewModel(app: Application) : AndroidViewModel(app) {
@@ -68,7 +78,8 @@ class ConsultationsViewModel(app: Application) : AndroidViewModel(app) {
             }
             .onFailure { e ->
                 val msg = e.friendlyMessage("Your consultations could not be loaded. Please try again.")
-                if (!(preserveCurrent && _state.value is SessionsUiState.Ready)) {
+                if (e.isNoAccess()) _state.value = SessionsUiState.NoAccess
+                else if (!(preserveCurrent && _state.value is SessionsUiState.Ready)) {
                     _state.value = SessionsUiState.Error(msg)
                 }
             }

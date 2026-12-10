@@ -318,7 +318,7 @@ private fun MsEmpty() {
         Spacer(Modifier.height(20.dp))
         Text("No Milestones Yet", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, letterSpacing = (-0.02).em, color = LlColor.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text("The firm breaks this project into milestones — filing dates, approvals, deliverables — and they appear here with progress and due dates as the work begins.", fontFamily = Inter, fontSize = 13.sp, lineHeight = 21.sp, color = LlColor.InkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 288.dp))
+        Text("The firm breaks this project into milestones (filing dates, approvals, deliverables), and they appear here with progress and due dates as the work begins.", fontFamily = Inter, fontSize = 13.sp, lineHeight = 21.sp, color = LlColor.InkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 288.dp))
     }
 }
 

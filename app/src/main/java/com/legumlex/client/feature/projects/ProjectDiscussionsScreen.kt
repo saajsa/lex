@@ -418,7 +418,7 @@ private fun DiscEmpty(canStart: Boolean = false) {
         Spacer(Modifier.height(20.dp))
         Text("No Discussions Yet", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, letterSpacing = (-0.02).em, color = LlColor.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text("When the firm needs your input — a clause to confirm, a document to send — it opens a thread here. You are notified, and can reply right away." +
+        Text("When the firm needs your input (a clause to confirm, a document to send), it opens a thread here. You are notified, and can reply right away." +
             (if (canStart) " You can start one too, with New Discussion." else ""), fontFamily = Inter, fontSize = 13.sp, lineHeight = 21.sp, color = LlColor.InkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 288.dp))
     }
 }

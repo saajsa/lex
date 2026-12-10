@@ -348,7 +348,7 @@ private fun ClosedBar() {
         Row(Modifier.fillMaxWidth().background(LlColor.Paper1).padding(vertical = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Lock, null, tint = LlColor.InkFaint, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(7.dp))
-            Text("This Task Is Complete — Comments Are Closed", fontFamily = Inter, fontSize = 10.5.sp, color = LlColor.InkFaint)
+            Text("This Task Is Complete: Comments Are Closed", fontFamily = Inter, fontSize = 10.5.sp, color = LlColor.InkFaint)
         }
     }
 }

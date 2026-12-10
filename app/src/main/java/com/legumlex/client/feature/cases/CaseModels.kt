@@ -97,6 +97,39 @@ data class CounselOnRecord(
     val lead: Boolean,
 )
 
+/** A hearing's client_summary as shown (REQ-069): the server's text with its line breaks, or null when absent, not text or blank. */
+fun clientSummaryOf(raw: Any?): String? =
+    (raw as? String)?.replace("\r\n", "\n")?.replace('\r', '\n')?.trim()?.takeIf { it.isNotBlank() }
+
+/** The orders a hearing shows as buttons (REQ-067 Amendment 2): only those whose document is on file, since a button opens it. */
+fun orderButtons(orders: List<CaseOrder>): List<CaseOrder> = orders.filter { it.hasDocument }
+
+/** A hearing's status in words; a past date still marked Scheduled with no outcome is Listed, as the hearings list says. */
+fun hearingStatusText(status: String, outcome: String?, past: Boolean): String =
+    if (past && status.equals("Scheduled", true) && outcome.isNullOrBlank()) "Listed"
+    else com.legumlex.client.feature.hearings.hearingStatusLabel(status, outcome)
+
+/** How the counsel on record are laid out (REQ-068): full cards, then a list whose rows open a card. */
+data class CounselLayout(val cards: List<CounselOnRecord>, val rows: List<CounselOnRecord>)
+
+/** One or two counsel: a card each. Three or more: the lead's card (else the first's), and the rest, in order, as rows. */
+fun counselLayout(counsel: List<CounselOnRecord>): CounselLayout {
+    if (counsel.size <= 2) return CounselLayout(counsel, emptyList())
+    val lead = counsel.firstOrNull { it.lead } ?: counsel.first()
+    return CounselLayout(listOf(lead), counsel.filter { it !== lead })
+}
+
+/** The consultation Message opens, on the lead's card only and only when the case came from one; else none. */
+fun counselMessage(c: CounselOnRecord, originConsultationId: String?): String? =
+    originConsultationId?.takeIf { c.lead && it.isNotBlank() }
+
+/** The salutation as words: "Adv" is Advocate, "Sr. Adv" Senior Advocate, anything else as written. */
+fun counselSalutation(honorific: String): String = when (honorific.trim().trimEnd('.').lowercase()) {
+    "adv" -> "Advocate"
+    "sr. adv", "sr adv" -> "Senior Advocate"
+    else -> honorific.trim()
+}
+
 /** A notice of this case, as the client's notices list words it. */
 data class CaseNotice(
     val id: String,
@@ -173,6 +206,8 @@ data class HearingRow(
     val clientInstructions: String? = null,
     /** What was recorded (Heard, Adjourned, Postponed, No Appearance), or null; the status is then Completed. */
     val outcome: String? = null,
+    /** Counsel's note shown to the client (REQ-069): only for a concluded hearing whose note is marked Show To Client; else null. */
+    val clientSummary: String? = null,
 )
 
 /** Hearings that are still to happen: not cancelled, not already heard. */

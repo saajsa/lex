@@ -17,6 +17,8 @@ sealed interface CasesUiState {
     // the smart sections derive from one dataset).
     data class Ready(val cases: List<CaseSummary>) : CasesUiState
     data class Error(val message: String) : CasesUiState
+    /** The contact lacks the cases permission (HTTP 403): the screen says so, never an error (REQ-072 D1). */
+    data object NoAccess : CasesUiState
 }
 
 class CasesViewModel(app: Application) : AndroidViewModel(app) {
@@ -54,13 +56,14 @@ class CasesViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { e ->
                 val msg = when (e) {
                     is HttpException -> when (e.code()) {
-                        401, 403   -> "Your session has expired. Please sign in again."
+                        401        -> "Your session has expired. Please sign in again."
                         in 500..599 -> "A server error occurred. Please try again shortly."
                         else        -> "Your matters could not be loaded (error ${e.code()})."
                     }
                     else -> "The server could not be reached. Please check your connection and try again."
                 }
-                if (!(preserveCurrent && _state.value is CasesUiState.Ready)) {
+                if ((e as? HttpException)?.code() == 403) _state.value = CasesUiState.NoAccess
+                else if (!(preserveCurrent && _state.value is CasesUiState.Ready)) {
                     _state.value = CasesUiState.Error(msg)
                 }
             }

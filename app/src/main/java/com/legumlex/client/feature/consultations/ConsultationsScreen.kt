@@ -1,7 +1,6 @@
 package com.legumlex.client.feature.consultations
 
 import androidx.compose.material.icons.outlined.Schedule
-import com.legumlex.client.ui.components.gapLabel
 import com.legumlex.client.ui.components.TimelineEntry
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
@@ -120,6 +119,9 @@ fun ConsultationsScreen(
             when (val s = state) {
                 is SessionsUiState.Loading -> ConsultationsSkeleton()
                 is SessionsUiState.Error   -> ConsultationsError(s.message, vm::retry)
+                is SessionsUiState.NoAccess -> com.legumlex.client.ui.components.LexEmpty(
+                    "Consultations Unavailable", CONSULTATIONS_NO_ACCESS, modifier = Modifier.fillMaxSize().padding(24.dp),
+                )
                 is SessionsUiState.Ready   -> PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh    = vm::refresh,
@@ -227,8 +229,6 @@ private fun ConsultationsReady(
 /** Mylex's consultations header: the title with Ask, then the four figures. */
 @Composable
 private fun PageIntro(sections: SmartSections, onStartNew: () -> Unit) {
-    val active = sections.needsAction.size + sections.active.size + sections.scheduled.size
-    val done = sections.converted.size + sections.closed.size
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader(eyebrow = "Your Work With Us", title = "Consultations", actions = {
             Surface(onClick = onStartNew, shape = MaterialTheme.shapes.medium, color = Lex.colors.primary) {
@@ -248,8 +248,8 @@ private fun PageIntro(sections: SmartSections, onStartNew: () -> Unit) {
                     chip = { if (sections.needsAction.isEmpty()) StatusChip("Nothing Owed", Lex.colors.success) })
             }
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("Active", "$active", "Sessions still with the firm", Modifier.weight(1f).fillMaxHeight())
-                StatCard("Done", "$done", "Sessions closed after an answer", Modifier.weight(1f).fillMaxHeight())
+                StatCard("Active", "${sections.open}", "Sessions still open with the firm", Modifier.weight(1f).fillMaxHeight())
+                StatCard("Resolved", "${sections.resolved}", "Sessions closed after an answer", Modifier.weight(1f).fillMaxHeight())
             }
         }
     }
@@ -415,7 +415,6 @@ private fun ConsultationTimelineRow(c: Consultation, mode: RowMode, next: Consul
     TimelineEntry(
         rail = at?.format(railDay) ?: "—",
         railSub = at?.format(railTime)?.lowercase(),
-        gapToNext = gapLabel(at?.toLocalDate(), next?.when_()?.toLocalDate()),
         isLast = next == null,
         title = heading,
         subtitle = kind.takeIf { it != heading },
@@ -735,7 +734,7 @@ private fun ConsultationsError(message: String, onRetry: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Outlined.Refresh, null, tint = LlColor.Paper, modifier = Modifier.size(18.dp))
-            Text("TRY AGAIN", fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+            Text("Try Again", fontFamily = Inter, fontWeight = FontWeight.SemiBold,
                 fontSize = 12.5.sp, letterSpacing = 0.05.em, color = LlColor.Paper)
         }
     }

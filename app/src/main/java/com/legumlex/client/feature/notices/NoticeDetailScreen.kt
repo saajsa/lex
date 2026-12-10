@@ -373,7 +373,7 @@ private fun CountdownChipDetail(due: LocalDate) {
     Row(Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_ms_schedule), null, tint = fg, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
-        Text(when { days < 0 -> "Response Date Passed — Your Advocate Will Advise"; days == 0L -> "Reply Date Is Today"; days == 1L -> "1 Day To Reply Date"; else -> "$days Days To Reply Date" }, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = fg)
+        Text(when { days < 0 -> "Response Date Passed: Your Advocate Will Advise"; days == 0L -> "Reply Date Is Today"; days == 1L -> "1 Day To Reply Date"; else -> "$days Days To Reply Date" }, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = fg)
     }
 }
 
@@ -393,7 +393,7 @@ private fun Kv(k: String, v: String, mono: Boolean = false, amt: Boolean = false
 }
 
 private enum class DocKind(val label: String, val icon: Int, private val tone: (LexColors) -> StatusPalette, val draft: Boolean = false) {
-    DRAFT("Draft — For Your Review", R.drawable.ic_ms_draw, { it.warning }, draft = true),
+    DRAFT("Draft For Your Review", R.drawable.ic_ms_draw, { it.warning }, draft = true),
     NOTICE("Legal Notice", R.drawable.ic_ms_description, { it.neutral }),
     PROOF("Proof Of Service", R.drawable.ic_ms_verified, { it.success }),
     RECEIVED("Received Notice", R.drawable.ic_ms_mark_email_unread, { it.warning }),

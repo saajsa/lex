@@ -106,6 +106,8 @@ fun ProjectsScreen(onOpenProject: (String) -> Unit) {
             when (val s = state) {
                 is ProjectsUiState.Loading -> ProjectsSkeleton()
                 is ProjectsUiState.Error   -> ProjectsError(s.message, vm::retry)
+                is ProjectsUiState.NoAccess -> com.legumlex.client.ui.components.LexEmpty("Projects Unavailable", "Projects are not included in this account's access.",
+                    modifier = Modifier.fillMaxSize().padding(24.dp))
                 is ProjectsUiState.Ready   -> PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh    = vm::refresh,
@@ -243,10 +245,13 @@ private fun CardCompact(p: ProjectSummary, passed: Boolean) {
             Spacer(Modifier.width(5.dp))
             Text(flag, style = MaterialTheme.typography.bodySmall, color = if (alarm) Lex.colors.danger.solid else Lex.colors.secondaryForeground,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(12.dp))
-            Icon(Icons.Outlined.HourglassEmpty, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(p.status.label, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, maxLines = 1, softWrap = false)
+            // A held, stopped or closed typed project's stage chip already is its status ("On Hold"): said once (REQ-072).
+            if (!flag.equals(p.status.label, ignoreCase = true)) {
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Outlined.HourglassEmpty, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(p.status.label, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, maxLines = 1, softWrap = false)
+            }
         }
         if (p.team.isNotEmpty()) { Spacer(Modifier.width(10.dp)); AvatarStack(p.team) }
     }
@@ -430,7 +435,7 @@ private fun ProjectsEmpty() {
             fontSize = 21.sp, letterSpacing = (-0.02).em, color = LlColor.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
         Text(
-            "When the firm opens a piece of transactional work — a filing, a contract, a compliance retainer — it appears here, with its tasks, stages and progress kept up to date.",
+            "When the firm opens a piece of transactional work (a filing, a contract, a compliance retainer), it appears here, with its tasks, stages and progress kept up to date.",
             fontFamily = Inter, fontSize = 13.sp, lineHeight = 21.sp, color = LlColor.InkMuted,
             textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 288.dp),
         )

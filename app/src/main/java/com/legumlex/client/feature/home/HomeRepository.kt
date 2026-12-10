@@ -53,14 +53,15 @@ class HomeRepository(private val api: ApiService) {
             val profileDeferred = async { api.profile() }
             val actionsDeferred = async { runCatching { api.dashboardActionItems()     }.getOrNull() }
             val nextDeferred    = async { runCatching { api.dashboardNextEvent()       }.getOrNull() }
-            val chamberDeferred = async { runCatching { api.dashboardChamber()         }.getOrNull() }
+            val chamberDeferred = async { runCatching { api.dashboardChamber()         } }
             val unreadDeferred  = async { runCatching { api.notificationsUnreadCount() }.getOrNull() }
             val spacesDeferred  = async { runCatching { api.workspaces()               }.getOrNull() }
 
             val profile = profileDeferred.await().data()  // throw → Error state
             val actions = actionsDeferred.await().data()
             val next    = nextDeferred.await().data()
-            val chamber = chamberDeferred.await().data()
+            val chamberResult = chamberDeferred.await()
+            val chamber = chamberResult.getOrNull().data()
             val unread  = unreadDeferred.await().data()
             val spaces  = spacesDeferred.await().data()
 
@@ -71,6 +72,7 @@ class HomeRepository(private val api: ApiService) {
                 actionItems  = parseActionItems(actions),
                 nextEvent    = parseNextEvent(next),
                 chamber      = parseChamber(chamber),
+                officeDenied = (chamberResult.exceptionOrNull() as? retrofit2.HttpException)?.code() == 403,
             )
         }
     }
@@ -78,7 +80,7 @@ class HomeRepository(private val api: ApiService) {
 
 // ── Response unwrappers ──────────────────────────────────────────────────────
 
-private fun parseWorkspaces(d: Map<String, Any?>?): Workspaces {
+internal fun parseWorkspaces(d: Map<String, Any?>?): Workspaces {
     if (d == null) return Workspaces()
     val t = d["tracks"] as? Map<*, *>
     val f = d["figures"] as? Map<*, *>
@@ -92,6 +94,7 @@ private fun parseWorkspaces(d: Map<String, Any?>?): Workspaces {
         awaiting      = n(f, "awaiting"),
         resolved      = n(f, "resolved"),
         reports       = n(f, "reports"),
+        consultationsOffered = d["consultations_offered"] as? Boolean ?: true,
     )
 }
 

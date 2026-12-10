@@ -640,7 +640,7 @@ private fun WalkInActionBar(
     val fee     = chamber.clientSessionFee
     val hint    = when {
         !chamber.hasAccess -> "Sessions are open to registered clients · register once on the website"
-        !open    -> "Walk-in closed — back at ${chamber.hours.ifBlank { "chamber hours" }}"
+        !open    -> "Walk-in closed: back at ${chamber.hours.ifBlank { "chamber hours" }}"
         busy     -> "${advocate?.name ?: "Your advocate"} is in another consultation · join the queue"
         fee <= 0 -> "Open now"
         else     -> "Open now · ${com.legumlex.client.feature.finance.formatMoney(fee, if (chamber.currency == "INR") "₹" else chamber.currency + " ").removeSuffix(".00")} after the advocate accepts"

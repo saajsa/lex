@@ -83,7 +83,7 @@ fun OnboardingAhcHandoffScreen(
                 .fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                EyebrowText("New — Legal Intelligence")
+                EyebrowText("New: Legal Intelligence")
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Have an agreement worrying you?",
@@ -108,7 +108,7 @@ fun OnboardingAhcHandoffScreen(
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "Maybe later — take me home",
+                    "Maybe Later: Take Me Home",
                     color = SecondaryText,
                     fontFamily = Inter,
                     fontWeight = FontWeight.SemiBold,

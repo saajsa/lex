@@ -222,7 +222,7 @@ fun StepConfirmScreen(
         val sub = when {
             extraction == null -> ""
             extraction.ok && extraction.isLowConfidence ->
-                "Our initial reading found these — double-check before continuing."
+                "Our initial reading found these. Please check them before continuing."
             extraction.ok -> "Pre-filled from an initial reading of your document. Please correct anything inaccurate."
             else -> "The document could not be processed automatically. Please enter the details."
         }
@@ -455,7 +455,7 @@ fun EdgeExpiredScreen(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Health check drafts expire after 30 days of inactivity. Start a fresh submission — it only takes a minute.",
+            "Health check drafts expire after 30 days of inactivity. Start a fresh submission: it only takes a minute.",
             color = SecondaryText, style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp),
         )

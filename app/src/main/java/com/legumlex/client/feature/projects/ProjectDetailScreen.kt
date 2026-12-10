@@ -229,7 +229,8 @@ private fun Head(detail: ProjectDetail, today: LocalDate, onInfo: () -> Unit) {
                 val passed = it.isBefore(today) && s.status != ProjectStatus.Finished && s.status != ProjectStatus.Cancelled
                 val what = if (milestoneDue != null) "Milestone" else "Deadline"
                 Text(
-                    if (passed) "$what Passed · ${it.format(dowFmt)}" else "Due ${it.format(dowFmt)}",
+                    // The date's subject is said (REQ-072 W2-6): the list card's "Due" is the deadline.
+                    if (passed) "$what Passed · ${it.format(dowFmt)}" else if (milestoneDue != null) "Milestone Due ${it.format(dowFmt)}" else "Due ${it.format(dowFmt)}",
                     fontFamily = Inter, fontWeight = if (passed) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.5.sp,
                     color = if (passed) Lex.colors.danger.softText else Lex.colors.mutedForeground,
                 )

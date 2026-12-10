@@ -19,8 +19,16 @@ fun Throwable.apiError(): ApiError = cache.getOrPut(this) {
     val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull().orEmpty()
     val json = runCatching { JSONObject(body) }.getOrNull()
     fun s(k: String) = json?.optString(k)?.takeIf { it.isNotBlank() && it != "null" }
-    ApiError(e.code(), s("message") ?: s("error"), s("code"), s("action"))
+    // An untranslated language key ("not_permission_to_perform_this_action") is not a sentence: never shown (REQ-072 D1).
+    fun said(k: String) = s(k)?.takeUnless(::looksLikeLanguageKey)
+    ApiError(e.code(), said("message") ?: said("error"), s("code"), s("action"))
 }
+
+/** A message that is a language key rather than words: lower case joined by underscores, no spaces. */
+fun looksLikeLanguageKey(s: String): Boolean = Regex("^[a-z0-9]+(_[a-z0-9]+)+$").matches(s.trim())
+
+/** The server refused for want of a permission (HTTP 403): a screen hides itself rather than error. */
+fun Throwable.isNoAccess(): Boolean = apiError().http == 403
 
 /**
  * The sentence to show for a failure: the server's own message when it gave

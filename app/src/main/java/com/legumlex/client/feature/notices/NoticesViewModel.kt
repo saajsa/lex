@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.notices
 
+import com.legumlex.client.feature.consultations.apiError
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -191,7 +192,8 @@ class NoticeDetailViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { _state.value = NoticeDetailUiState.Ready(it) }
             .onFailure { e ->
                 _approveError.value = when (e) {
-                    is HttpException -> if (e.code() in listOf(401, 403)) "Your session has expired. Please sign in again."
+                    is HttpException -> if (e.code() == 401) "Your session has expired. Please sign in again."
+                        else if (e.code() == 403) e.apiError().message ?: NO_ACCESS
                         else "Your response could not be sent to your advocate. Please try again shortly."
                     is java.io.IOException -> "Your response could not be sent. Please check your connection and try again."
                     else -> e.message?.takeIf { it.isNotBlank() } ?: "Your response could not be sent. Please try again."

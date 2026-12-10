@@ -169,11 +169,14 @@ private fun Map<*, *>.toDeadline() = Deadline(
     currency       = str("currency"),
 )
 
+/** The contact lacks the register permission (HTTP 403): the screen says so, never an error (REQ-072 D1). */
+const val REGISTRY_NO_ACCESS = "The register is not included in this account's access."
+
 private fun <T> Result<T>.friendly(): Result<T> = recoverCatching { e ->
     throw IllegalStateException(
         when {
             e is HttpException && e.code() == 401 -> "Your session has expired. Please sign in again."
-            e is HttpException && e.code() == 403 -> "Your account does not include the register. Please ask the firm."
+            e is HttpException && e.code() == 403 -> REGISTRY_NO_ACCESS
             e is HttpException && e.code() == 404 -> "This agreement is not on your register."
             e is HttpException && e.code() in 500..599 -> "A server error occurred. Please try again shortly."
             e is java.io.IOException -> "Network error. Please try again."
@@ -248,14 +251,14 @@ internal fun compactInr(amount: Double?, currency: String = "INR"): String {
     return when {
         amount >= 1_00_00_000 -> "$sym${trim(amount / 1_00_00_000)} Cr"
         amount >= 1_00_000    -> "$sym${trim(amount / 1_00_000)} L"
-        else -> sym + NumberFormat.getNumberInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }.format(amount)
+        else -> sym + NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 0 }.format(amount)
     }
 }
 
 /** ₹1,23,456.50 — a sum in full, with Indian grouping (an obligation's amount). */
 internal fun fullInr(amount: Double, currency: String? = "INR"): String {
     val sym = if (currency.isNullOrBlank() || currency.equals("INR", true)) "₹" else "$currency "
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+    val nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply {
         minimumFractionDigits = if (amount % 1.0 == 0.0) 0 else 2
         maximumFractionDigits = 2
     }

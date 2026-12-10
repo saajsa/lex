@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.notices
 
+import com.legumlex.client.feature.consultations.apiError
 import com.legumlex.client.ui.theme.Zinc300
 import com.legumlex.client.ui.theme.Zinc400
 import com.legumlex.client.ui.theme.Zinc950
@@ -228,7 +229,8 @@ class NoticeDocViewerViewModel(
 
     private fun friendly(e: Throwable): String = when (e) {
         is retrofit2.HttpException -> when (e.code()) {
-            401, 403 -> "Your session has expired. Please sign in again."
+            401 -> "Your session has expired. Please sign in again."
+            403 -> e.apiError().message ?: NO_ACCESS
             404 -> "This document is no longer available."
             in 500..599 -> "A server error occurred. Please try again shortly."
             else -> "The server returned an error (${e.code()}). Please try again."

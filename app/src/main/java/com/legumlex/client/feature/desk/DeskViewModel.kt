@@ -1762,7 +1762,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
         if (sending) return
         sending = true
         _ui.update { it.copy(locked = true) }
-        dock(Dock.Waiting(lbl("wait_sending", "Sending — please keep this open.")))
+        dock(Dock.Waiting(lbl("wait_sending", "Sending. Please keep this open.")))
         // Three steps (F-018: "Added to your file" is no longer said): the served stage_1, stage_2 and stage_4, and their completed forms.
         val running = STAGE_RUNNING_KEYS.map { tl(it) }
         val doneSteps = STAGE_DONE_KEYS.map { tl(it) }

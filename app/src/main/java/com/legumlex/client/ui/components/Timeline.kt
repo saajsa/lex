@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.legumlex.client.ui.theme.Lex
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
 /**
  * One stop on a timeline: a rail on the left (when it falls, and a dotted line
@@ -53,7 +52,6 @@ import java.time.temporal.ChronoUnit
 fun TimelineEntry(
     rail: String = "",
     railSub: String? = null,
-    gapToNext: String? = null,
     isLast: Boolean,
     leading: (@Composable () -> Unit)? = null,
     /** In place of the rail's text: a block (a hearing's date) outside the card. */
@@ -89,15 +87,6 @@ fun TimelineEntry(
                             color = line, start = Offset(size.width / 2, 0f), end = Offset(size.width / 2, size.height),
                             strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
                         )
-                    }
-                    if (gapToNext != null) {
-                        Box(
-                            Modifier.clip(RoundedCornerShape(50)).background(Lex.colors.card)
-                                .border(1.dp, Lex.colors.border, RoundedCornerShape(50))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(gapToNext, fontSize = 9.5.sp, color = Lex.colors.secondaryForeground, maxLines = 1)
-                        }
                     }
                 }
             }
@@ -160,16 +149,3 @@ fun DateBlock(date: LocalDate?, muted: Boolean = false) {
     }
 }
 
-/** "3 days", "2 wk", "5 mo": the gap between two stops, for the rail's pill. */
-fun gapLabel(a: LocalDate?, b: LocalDate?): String? {
-    if (a == null || b == null) return null
-    val d = kotlin.math.abs(ChronoUnit.DAYS.between(a, b))
-    return when {
-        d == 0L -> "Same day"
-        d == 1L -> "1 day"
-        d < 14 -> "$d days"
-        d < 60 -> "${d / 7} wk"
-        d < 730 -> "${d / 30} mo"
-        else -> "${d / 365} yr"
-    }
-}

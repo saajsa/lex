@@ -30,6 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,7 +167,12 @@ fun StatCard(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(value, style = MaterialTheme.typography.headlineMedium, color = valueColor)
+                // One line always: a long figure ("Rs 12,34,567.00") shrinks to fit rather than wrap (REQ-072 D2).
+                val base = MaterialTheme.typography.headlineMedium
+                var size by remember(value) { mutableStateOf(base.fontSize) }
+                Text(value, style = base.copy(fontSize = size), color = valueColor, maxLines = 1, softWrap = false,
+                    modifier = Modifier.weight(1f, fill = false),
+                    onTextLayout = { if (it.hasVisualOverflow && size.value > 12f) size = size * 0.9f })
                 if (chip != null) { Spacer(Modifier.width(8.dp)); chip() }
             }
             Spacer(Modifier.height(12.dp))

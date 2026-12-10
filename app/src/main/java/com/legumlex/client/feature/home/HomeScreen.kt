@@ -50,7 +50,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.HourglassTop
@@ -358,7 +358,7 @@ private fun HomeContent(
             HomeHeader(
                 dateLabel        = todayDateLabel(),
                 greeting         = "${greetingForNow()}, ${data.firstName.ifBlank { "there" }}",
-                trailing         = { OfficeButton(officePresence(data.chamber), onOpenDigitalOffice) },
+                trailing         = { if (!data.officeDenied) OfficeButton(officePresence(data.chamber), onOpenDigitalOffice) },
             )
 
             Column(
@@ -389,7 +389,8 @@ private fun HomeContent(
                     onRegistry   = onOpenRegistry,
                 )
                 }
-                ConsultationFigures(data.workspaces, onOpenConsultations)
+                // Figures only for a contact who may open consultations (REQ-072 W2-7): zeros would mislead.
+                if (data.workspaces.consultationsOffered) ConsultationFigures(data.workspaces, onOpenConsultations)
 
                 // The action queue lives behind the header's queue button now
                 // (now in Notifications, under Requires Your Attention).
@@ -775,7 +776,7 @@ private fun kindIcon(kind: ActionKind): androidx.compose.ui.graphics.vector.Imag
     ActionKind.AhcDraftInProgress                       -> Icons.Outlined.Description
     ActionKind.AhcReviewPending                         -> Icons.Outlined.HourglassTop
     ActionKind.AhcReportReady                           -> Icons.Outlined.VerifiedUser
-    ActionKind.RegisterObligationDue                    -> Icons.Outlined.EventNote
+    ActionKind.RegisterObligationDue                    -> Icons.AutoMirrored.Outlined.EventNote
     ActionKind.Unknown                                  -> Icons.Outlined.ChevronRight
 }
 
@@ -1017,17 +1018,9 @@ private fun NextEventBlock(
 @Composable
 private fun CountdownChip(daysOut: Int, event: NextEvent, color: Color) {
     val now = LocalDateTime.now()
-    val eventDt = event.date.atTime(event.time ?: LocalTime.of(9, 0))
     val label = when {
         daysOut < 0 -> "Past"
-        daysOut == 0 -> {
-            val mins = Duration.between(now, eventDt).toMinutes()
-            when {
-                mins in 1..59 -> "In $mins Min"
-                mins <= 0     -> "Now"
-                else          -> "Today"
-            }
-        }
+        daysOut == 0 -> todayChipLabel(event, now)
         daysOut == 1 -> "Tomorrow"
         else         -> "In $daysOut Days"
     }

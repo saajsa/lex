@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.cases
 
+import com.legumlex.client.feature.consultations.apiError
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,7 +63,8 @@ class CaseDetailViewModel(
         } catch (e: Throwable) {
             val msg = when (e) {
                 is HttpException -> when (e.code()) {
-                    401, 403   -> "Your session has expired. Please sign in again."
+                    401        -> "Your session has expired. Please sign in again."
+                    403        -> e.apiError().message ?: "Matters are not included in this account's access."
                     404        -> "This case is no longer available."
                     in 500..599 -> "A server error occurred. Please try again shortly."
                     else        -> "This matter could not be loaded (error ${e.code()})."

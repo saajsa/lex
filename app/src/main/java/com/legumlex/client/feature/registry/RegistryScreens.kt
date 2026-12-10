@@ -276,7 +276,8 @@ private fun AgreementBody(d: RegistryDetail, stale: String?, onRetry: () -> Unit
                     Spacer(Modifier.width(8.dp))
                     StatusBadge(title(a.status), statusPalette(a.status))
                 }
-                a.counterpartyType?.let {
+                // "Other" names no relation: no sentence for it (REQ-072 W2-4).
+                a.counterpartyType?.takeUnless { it.equals("other", ignoreCase = true) }?.let {
                     Spacer(Modifier.height(4.dp))
                     Text("They are your ${title(it).lowercase()}.", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                 }
@@ -364,6 +365,7 @@ private fun Failed(message: String, onRetry: () -> Unit) {
         Modifier.fillMaxSize().background(Lex.colors.background).padding(24.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (message == REGISTRY_NO_ACCESS) { LexEmpty("Register Unavailable", message); return@Column }
         LexEmpty("The Register Could Not Be Loaded", message.ifBlank { "Please try again." })
         TextButton(onClick = onRetry) { Text("Try Again", color = Lex.colors.foreground) }
     }

@@ -101,7 +101,8 @@ class DoWaitroomViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure {
                     // Signed out (or the session ended): stop asking until the
                     // app is opened again; a 401 every 15 s helps no one.
-                    if ((it as? retrofit2.HttpException)?.code() == 401) { _rows.value = emptyList(); pausePolling() }
+                    // A 403 (no consultations permission, REQ-072 D1b) likewise: no banner, no error.
+                    if ((it as? retrofit2.HttpException)?.code() in setOf(401, 403)) { _rows.value = emptyList(); pausePolling() }
                     Log.e(TAG, "waitroom load failed", it)
                 }
         }
@@ -132,7 +133,7 @@ class DoWaitroomViewModel(app: Application) : AndroidViewModel(app) {
                     when (code) {
                         "cabin_free" -> {
                             _bookDirectly.tryEmit(advocateStaffId)
-                            _event.value = "The advocate is free now — opening your request."
+                            _event.value = "The advocate is free now. Opening your request."
                         }
                         "advocate_offline" -> _event.value = "The advocate has just stepped out."
                         else -> _event.value = (e as? WaitroomRefused)?.serverMessage

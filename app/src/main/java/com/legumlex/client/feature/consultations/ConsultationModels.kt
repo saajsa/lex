@@ -260,6 +260,18 @@ fun Consultation.displayTitle(): String =
             else                            -> "Untitled consultation"
         }
 
+/** A video session's hint by the calendar, not a 24-hour count (REQ-072 W2-1); further off, the card's date says it. */
+fun sessionHint(at: LocalDateTime, now: LocalDateTime): String? {
+    val mins = ChronoUnit.MINUTES.between(now, at)
+    return when {
+        mins < 0 -> "Session is live now"
+        mins < 60 -> "Session starts in under an hour"
+        at.toLocalDate() == now.toLocalDate() -> "Session today"
+        at.toLocalDate() == now.toLocalDate().plusDays(1) -> "Session tomorrow"
+        else -> null
+    }
+}
+
 // Short "what to do next" hint for the Needs-action card subline.
 fun Consultation.nextActionLabel(): String? = when {
     heldBooking() -> directClient?.detail?.takeIf { it.isNotBlank() }
@@ -267,16 +279,8 @@ fun Consultation.nextActionLabel(): String? = when {
     hasUnreadReplies                                   -> "New message from your advocate"
     kind == ConsultationKind.DOC_REQUEST && pendingDocCount > 0 ->
         "$pendingDocCount document${if (pendingDocCount == 1) "" else "s"} left to upload"
-    kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null -> {
-        val d = scheduledAt() ?: return@nextActionLabel null
-        val hours = ChronoUnit.HOURS.between(LocalDateTime.now(), d)
-        when {
-            hours < 0 -> "Session is live now"
-            hours < 1 -> "Session starts in under an hour"
-            hours < 24 -> "Session today"
-            else -> null
-        }
-    }
+    kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null ->
+        scheduledAt()?.let { sessionHint(it, LocalDateTime.now()) }
     else -> null
 }
 

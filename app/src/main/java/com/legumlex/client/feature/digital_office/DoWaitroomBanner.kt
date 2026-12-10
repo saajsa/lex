@@ -98,7 +98,7 @@ private fun PromptedBanner(row: DoWaitroomRow, onTap: (DoWaitroomRow) -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                "YOUR TURN",
+                if (secondsLeft > 0) "YOUR TURN" else "TURN PASSED",
                 color = Color(0xFFA7F3D0),
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
@@ -116,7 +116,7 @@ private fun PromptedBanner(row: DoWaitroomRow, onTap: (DoWaitroomRow) -> Unit) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                "Send your request — ${mmss(secondsLeft)} left",
+                turnLine(secondsLeft),
                 color = Color(0xFFA7F3D0),
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -198,3 +198,17 @@ private fun mmss(seconds: Int): String {
     val r = s % 60
     return "$m:${if (r < 10) "0$r" else "$r"}"
 }
+
+/** The banner's line under the advocate: the countdown, and no countdown once it has run out (REQ-072 D4). */
+internal fun turnLine(secondsLeft: Int): String =
+    if (secondsLeft > 0) "Send your request: ${mmss(secondsLeft)} left" else "Your turn has passed. Open to see the queue."
+
+/** The sheet's words for a prompted turn, and whether it can still be taken (REQ-072 W2-3). */
+data class PromptCopy(val eyebrow: String, val headline: String, val note: String, val canSend: Boolean)
+
+/** Once the window has run out, nothing asks the client to send: the turn has gone to the next person. */
+internal fun promptCopy(secondsLeft: Int): PromptCopy =
+    if (secondsLeft > 0) PromptCopy("IT'S YOUR TURN", "${mmss(secondsLeft)} left to send your request",
+        "If the window expires the next person in line moves up. You can rejoin the queue, but you will lose your place.", true)
+    else PromptCopy("TURN PASSED", "Your turn has passed",
+        "The next person in line has moved up. You can join the queue again, but you will lose your place.", false)
