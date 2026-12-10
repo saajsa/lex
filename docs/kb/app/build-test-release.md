@@ -120,6 +120,13 @@ History: the repo arrived without a Gradle wrapper; one was generated and copied
 - Were the GoDaddy bot-challenge exemption and the Android OAuth SHA-1 registrations done?
 - Whether the saajsa/lex repo was made private.
 
+## Release 0.8.0 (14) (REQ-089, prepared 2026-12-10, uncommitted)
+- **What is new for users:** a first-run walkthrough in each of the three modes (Client Portal, Counsel, Lead) with Skip, Back and Next, a Take A Tour row on Profile and Lead More to replay it, and one-time hint cards (Got It) on Consultations, Notices, Matters, the Counsel Calendar and Credits; a Notifications row and Daily Board channel for Counsel pushes (REQ-087); the case page changes; the clearer notification-permission messages, which now wait until the walkthrough has finished.
+- **Version:** versionCode 14, versionName 0.8.0 (`app/build.gradle.kts`). One versionCode per Play upload across the live and demo targets, so 14 is used once.
+- **Before building:** `app/google-services.json` must be present (the release build refuses without it; REQ-087).
+- **Target:** absent `-PlexTarget` or `live` builds the www host; `-PlexTarget=demo` builds the closed-test host (check "Release target:" in the output). The owner builds, signs and uploads; the developer builds debug only.
+- **Checks before this version:** 690 unit tests, 0 failures; debug build walked on the AIN065 in Portal and Counsel (a lead's walkthrough is not verified on a device).
+
 ## Closed-test (demo) release (REQ-055, built 2026-11-26, uncommitted)
 - `app/build.gradle.kts` release block reads the Gradle property `lexTarget`: absent or `live` = www (the production release, unchanged); `demo` = https://demo.legumlex.com/customers_api/v1/; anything else stops the build. `BuildConfig.TARGET` is `live`, `demo` or `debug`. No flavour or build type was added: debug and its outputs are as before.
 - Version 0.5.0 (9) for both targets: only one upload can be 9, so the next www release takes 10 or more.

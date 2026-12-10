@@ -314,3 +314,11 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 - The login screen's Debug chip lists the personas first, by label, each signing in through `onEmailLogin`; then the existing entries unchanged (Counsel · With Cases, Counsel · Empty, Desk Message Samples, Reset Lex Hint). Test Contact (DEV_LOGIN_*) stays unless a persona has its address. Release builds show no chip.
 - With client and counsel personas both present (`devAccountGroups`: a label containing "(Counsel" is counsel), the menu shows two small headers, Clients then Counsel; with one kind, no header. Labels may hold commas and brackets. The "Counsel · Empty" item hides when DEV_ADV_EMPTY_EMAIL is blank (2026-12-05: blank; "Counsel · With Cases" is C5).
 - Test: `DevAccountsTest`.
+
+## Walkthrough and hints (REQ-089, built 2026-12-10, uncommitted)
+- Package `com.legumlex.client.tour`: `TourLogic.kt` (pure: step lists, flags, start and sequencing rules, `cardPlacement`, `spotlightRect`) and `TourUi.kt` (`Modifier.tourTarget(key)`, `TourHost`, `HintCard`, `TakeATourRow`). The host sits over the shell in `MainActivity` (`AppShell`); targets are the bottom-bar icons, the Consult and Cause List buttons and the header bell.
+- Tours: Client Portal 6 steps, Counsel 5, Lead 4 (a step whose target is not on screen is left out). Words are string resources `tour_*`. Information only, no advice.
+- Flags in SharedPreferences `tour`: `seen_{mode}_{account}_v{TOUR_VERSION}` (account = `TokenStore.accountKey()`, role and contact), `hint_{key}_{account}_v{TOUR_VERSION}`. Raise `TOUR_VERSION` to show every tour and hint again. Skip and Done both set the flag; Take A Tour (Profile, Lead More) replays without touching it.
+- The tour starts 0.7 s after the person lands on their mode's home; if no target registers after a second try it counts as seen, so the REQ-087 notification prompt is never held back (`permissionMayAsk`).
+- Hints (keys `consultations`, `notices`, `matters`, `calendar`, `credits`) are a shell overlay above the bar (`hintKeyFor`); never while a tour is open or due.
+- Tests: `TourLogicTest`. Not verified on a device: the Lead tour (the debug picker has no lead persona).
