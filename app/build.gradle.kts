@@ -39,6 +39,9 @@ val devLoginPassword: String = localProps.getProperty("DEV_LOGIN_PASSWORD") ?: "
 val devAdvEmail: String = localProps.getProperty("DEV_ADV_EMAIL") ?: ""
 val devAdvEmptyEmail: String = localProps.getProperty("DEV_ADV_EMPTY_EMAIL") ?: "loop.boardadvocate@example.org"
 val devAdvPassword: String = localProps.getProperty("DEV_ADV_PASSWORD") ?: ""
+// The Debug chip's client personas: "label|email|password" entries separated by ";" (REQ-072). Debug only; release is blank.
+// Escaped for the Java string BuildConfig writes, so a quote or backslash in a password cannot break the build.
+val devAccounts: String = (localProps.getProperty("DEV_ACCOUNTS") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 val debugApiBaseUrl: String = localProps.getProperty("API_BASE_URL")
     ?: "https://set-API_BASE_URL-in-local-properties.invalid/customers_api/v1/"
 
@@ -113,6 +116,7 @@ android {
             buildConfigField("String", "DEV_ADV_EMAIL", "\"$devAdvEmail\"")
             buildConfigField("String", "DEV_ADV_EMPTY_EMAIL", "\"$devAdvEmptyEmail\"")
             buildConfigField("String", "DEV_ADV_PASSWORD", "\"$devAdvPassword\"")
+            buildConfigField("String", "DEV_ACCOUNTS", "\"$devAccounts\"")
             isMinifyEnabled = false
         }
         release {
@@ -134,6 +138,7 @@ android {
             buildConfigField("String", "DEV_ADV_EMAIL", "\"\"")
             buildConfigField("String", "DEV_ADV_EMPTY_EMAIL", "\"\"")
             buildConfigField("String", "DEV_ADV_PASSWORD", "\"\"")
+            buildConfigField("String", "DEV_ACCOUNTS", "\"\"")
             isMinifyEnabled = true
             // The native libraries' symbols (ML Kit and the like) go into the
             // bundle, so Play can name the functions in native crashes and

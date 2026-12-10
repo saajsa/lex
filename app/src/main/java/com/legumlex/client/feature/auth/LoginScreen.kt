@@ -277,20 +277,27 @@ fun LoginScreen(
             val debug = debugSignIns(BuildConfig.DEBUG, BuildConfig.DEV_LOGIN_EMAIL, BuildConfig.DEV_ADV_PASSWORD, BuildConfig.DEV_ADV_EMAIL, BuildConfig.DEV_ADV_EMPTY_EMAIL)
             // In debug builds the chip also leads to the desk's sample conversation, even with no test sign-ins configured.
             val chipItems = if (BuildConfig.DEBUG) debug + DebugSignIn.DeskSample + DebugSignIn.ResetHint else debug
-            if (chipItems.isNotEmpty()) {
-                Spacer(Modifier.height(spacing.s3))
-                DebugChip(
-                    items = chipItems, enabled = !isLoading,
-                    onPick = { d ->
-                        when (d) {
-                            DebugSignIn.TestContact -> vm.onEmailLogin(BuildConfig.DEV_LOGIN_EMAIL, BuildConfig.DEV_LOGIN_PASSWORD)
-                            DebugSignIn.CounselWithCases -> vm.onEmailLogin(BuildConfig.DEV_ADV_EMAIL, BuildConfig.DEV_ADV_PASSWORD)
-                            DebugSignIn.CounselEmpty -> vm.onEmailLogin(BuildConfig.DEV_ADV_EMPTY_EMAIL, BuildConfig.DEV_ADV_PASSWORD)
-                            DebugSignIn.DeskSample -> onDeskSample()
-                            DebugSignIn.ResetHint -> { hint.reset(); hintOn = hint.visit() }
+            // The seeded client personas (DEV_ACCOUNTS, debug only) first, by label; the Test Contact stays when no persona has its address.
+            val personas = if (BuildConfig.DEBUG) parseDevAccounts(BuildConfig.DEV_ACCOUNTS) else emptyList()
+            // Grouped under small headers (a null action) once there are counsel personas too.
+            val entries: List<Pair<String, (() -> Unit)?>> = devAccountGroups(personas).flatMap { (head, list) ->
+                listOfNotNull(head?.let { it to null }) + list.map { a -> a.label to { vm.onEmailLogin(a.email, a.password) } }
+            } +
+                chipItems.filterNot { it == DebugSignIn.TestContact && personas.any { a -> a.email.equals(BuildConfig.DEV_LOGIN_EMAIL, ignoreCase = true) } }
+                    .map { d ->
+                        d.label to {
+                            when (d) {
+                                DebugSignIn.TestContact -> vm.onEmailLogin(BuildConfig.DEV_LOGIN_EMAIL, BuildConfig.DEV_LOGIN_PASSWORD)
+                                DebugSignIn.CounselWithCases -> vm.onEmailLogin(BuildConfig.DEV_ADV_EMAIL, BuildConfig.DEV_ADV_PASSWORD)
+                                DebugSignIn.CounselEmpty -> vm.onEmailLogin(BuildConfig.DEV_ADV_EMPTY_EMAIL, BuildConfig.DEV_ADV_PASSWORD)
+                                DebugSignIn.DeskSample -> onDeskSample()
+                                DebugSignIn.ResetHint -> { hint.reset(); hintOn = hint.visit() }
+                            }
                         }
-                    },
-                )
+                    }
+            if (entries.isNotEmpty()) {
+                Spacer(Modifier.height(spacing.s3))
+                DebugChip(items = entries, enabled = !isLoading)
             }
 
             // Today and a legal maxim at the foot: type only, no action. When the chat opens the date slides down and out; the room below the
@@ -415,6 +422,32 @@ internal fun debugSignIns(debug: Boolean, devEmail: String, advPassword: String,
         if (advPassword.isNotBlank() && advEmail.isNotBlank()) add(DebugSignIn.CounselWithCases)
         if (advPassword.isNotBlank() && advEmptyEmail.isNotBlank()) add(DebugSignIn.CounselEmpty)
     }
+}
+
+/** A seeded client persona for the Debug chip. Its password is never shown or logged: toString leaves it out. */
+class DevAccount(val label: String, val email: String, val password: String) {
+    override fun toString() = "DevAccount($label, $email)"
+    override fun equals(other: Any?) = other is DevAccount && other.label == label && other.email == email && other.password == password
+    override fun hashCode() = (label + email).hashCode()
+}
+
+/**
+ * DEV_ACCOUNTS from local.properties: "label|email|password" entries separated by ";". An entry without all three parts, or whose
+ * address has no "@", is skipped; the password is everything after the second "|", so it may itself hold a "|".
+ */
+internal fun parseDevAccounts(raw: String): List<DevAccount> = raw.split(';').mapNotNull { e ->
+    val p = e.split('|', limit = 3).map { it.trim() }
+    if (p.size == 3 && p[0].isNotEmpty() && '@' in p[1] && p[2].isNotEmpty()) DevAccount(p[0], p[1], p[2]) else null
+}
+
+/**
+ * The personas in two groups, clients then counsel (a label with "(Counsel" is counsel). With only one kind there is no header;
+ * with both, each group carries its header ("Clients", "Counsel"). Order within a group is as configured.
+ */
+internal fun devAccountGroups(accounts: List<DevAccount>): List<Pair<String?, List<DevAccount>>> {
+    val (counsel, clients) = accounts.partition { it.label.contains("(Counsel", ignoreCase = true) }
+    if (counsel.isEmpty() || clients.isEmpty()) return if (accounts.isEmpty()) emptyList() else listOf(null to accounts)
+    return listOf("Clients" to clients, "Counsel" to counsel)
 }
 
 /** The three other ways in, as the icon row's buttons. */
@@ -970,7 +1003,7 @@ private fun PetalArc(petals: List<Petal>, hover: Int?, exit: ArcExit?, motion: P
 
 /** The one Debug chip: opens a menu of the test sign-ins. Debug builds only (the caller passes nothing otherwise). */
 @Composable
-private fun DebugChip(items: List<DebugSignIn>, enabled: Boolean, onPick: (DebugSignIn) -> Unit) {
+private fun DebugChip(items: List<Pair<String, (() -> Unit)?>>, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         val shape = RoundedCornerShape(8.dp)
@@ -979,7 +1012,11 @@ private fun DebugChip(items: List<DebugSignIn>, enabled: Boolean, onPick: (Debug
             modifier = Modifier.clip(shape).border(1.dp, BorderColor, shape).clickable(enabled = enabled) { open = true }.padding(horizontal = 10.dp, vertical = 5.dp),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { d -> DropdownMenuItem(text = { Text(d.label) }, onClick = { open = false; onPick(d) }) }
+            items.forEach { (label, pick) ->
+                if (pick == null) Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = SecondaryText,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp))
+                else DropdownMenuItem(text = { Text(label) }, onClick = { open = false; pick() })
+            }
         }
     }
 }
