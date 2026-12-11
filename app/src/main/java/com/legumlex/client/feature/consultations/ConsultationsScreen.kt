@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.consultations
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import androidx.compose.material.icons.outlined.Schedule
 import com.legumlex.client.ui.components.TimelineEntry
 import androidx.compose.material3.Surface
@@ -210,7 +212,7 @@ private fun ConsultationsReady(
                 item("head-${band.name}") { SectionHeader(band.name, band.items.size, band.await, first = bi == 0) }
                 // A timeline: each card on its date, the gap to the next on the rail.
                 val rows = band.items
-                items(rows.size, key = { rows[it].id }) { i ->
+                uniqueItems(rows.indices.toList(), { rows[it].id }) { i ->
                     val c = rows[i]
                     ConsultationTimelineRow(c, rowMode(c, band), next = rows.getOrNull(i + 1)) { onOpen(c.id) }
                 }

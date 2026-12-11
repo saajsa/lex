@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -459,7 +461,7 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
             p == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) } }
             p.items.isEmpty() -> item { Text(if (query == CASES_START) "No cases yet." else "No case matches.", style = MaterialTheme.typography.bodyMedium, color = Lex.colors.mutedForeground) }
             else -> {
-                items(p.items, key = { it.id }) { c ->
+                uniqueItems(p.items, { it.id }) { c ->
                     val ex = c.id in open
                     CaseRow(c, today, { onOpenCase(c.id) }, expanded = ex, onToggle = { open = if (ex) open - c.id else open + c.id })
                 }

@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.projects
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.legumlex.client.ahc.theme.Mono
@@ -193,7 +195,7 @@ private fun ProjectsReady(
             }
         }
         if (shown.isEmpty()) item("empty-filter") { LexCard { FilteredEmpty(filter) } }
-        items(shown, key = { it.id }) { pr -> ProjectCard(pr, today) { onOpenProject(pr.id) } }
+        uniqueItems(shown, { it.id }) { pr -> ProjectCard(pr, today) { onOpenProject(pr.id) } }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.notifications
 
+import com.legumlex.client.ui.components.uniqueKeys
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -197,7 +199,8 @@ private fun DayFeed(
                     color = com.legumlex.client.ui.theme.Lex.colors.danger.solid,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
             }
-            itemsIndexed(waiting, key = { _, n -> "w" + n.id }) { i, n ->
+            val wKeys = uniqueKeys(waiting) { "w" + it.id }
+            itemsIndexed(waiting, key = { i, _ -> wKeys[i] }) { i, n ->
                 TimelineItem(
                     title = n.title,
                     // A queue item: when it falls due. A lexon matter: since when it has
@@ -233,7 +236,8 @@ private fun DayFeed(
         }
         if (items.isEmpty()) item("none") { EmptyState() }
         else if (list.isEmpty()) item("empty") { DayEmpty(if (news.isEmpty()) "The firm has published no announcements." else "Nothing was published on this day.") }
-        itemsIndexed(list, key = { _, n -> n.id }) { i, n ->
+        val keys = uniqueKeys(list) { it.id }
+        itemsIndexed(list, key = { i, _ -> keys[i] }) { i, n ->
             TimelineItem(
                 title = n.title,
                 time = n.createdAt?.let { if (earlier) ShortDate.format(it) else Clock.format(it) } ?: n.timeLabel,

@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import android.app.Application
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -345,7 +347,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                     foundError != null && all == null -> item { Text(foundError.orEmpty(), color = Color(0xFFD6D4CF), fontSize = 13.sp) }
                     all == null -> item { Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFFA3A19A)) } }
                     all.isEmpty() -> item { Text("No case matches.", color = Color(0xFFA3A19A), fontSize = 14.sp) }
-                    else -> items(all, key = { "found-${it.id}" }) { c -> SearchHit(c, today) { onOpenCase(c.id) } }
+                    else -> uniqueItems(all, { "found-${it.id}" }) { c -> SearchHit(c, today) { onOpenCase(c.id) } }
                 }
             } else {
                 val items = dayItems

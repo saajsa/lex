@@ -16,7 +16,8 @@ class NotificationsRepository(private val api: ApiService) {
         @Suppress("UNCHECKED_CAST")
         val rows = (resp["data"] as? List<Map<String, Any?>>).orEmpty()
 
-        val items = rows.mapNotNull { parse(it, now) }
+        // The server can repeat an announcement (dismissed twice): show it once.
+        val items = rows.mapNotNull { parse(it, now) }.distinctBy { it.id }
         group(items)
     }
 

@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.documents
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -296,7 +298,7 @@ private fun PickerStep(step: VaultStep.Picker, onPick: (PickerItem) -> Unit) {
             contentPadding = PaddingValues(bottom = spacing.s8),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(step.items, key = { it.id }) { item ->
+            uniqueItems(step.items, { it.id }) { item ->
                 Surface(
                     onClick = { onPick(item) },
                     color   = MaterialTheme.colorScheme.surface,
@@ -439,7 +441,7 @@ private fun ResultsStep(
             )
             Spacer(Modifier.height(spacing.s2))
         }
-        items(step.documents, key = { it.id }) { d ->
+        uniqueItems(step.documents, { it.id }) { d ->
             DocumentCard(d, isDownloading = d.id in downloading) { onOpen(d) }
         }
     }

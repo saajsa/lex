@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.cases
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -189,7 +191,7 @@ private fun CasesReady(
         if (shown.isEmpty()) {
             item("empty-filter") { LexCard { FilteredEmpty(filter) } }
         }
-        items(shown, key = { it.id }) { c -> CaseCard(c, today) { onOpenCase(c.id) } }
+        uniqueItems(shown, { it.id }) { c -> CaseCard(c, today) { onOpenCase(c.id) } }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.ui.components.uniqueItems
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,7 +115,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
             error != null && list == null -> item { LexCard { LexEmpty("Alerts Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { tick++ }) }) } }
             list == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) } }
             list.isEmpty() -> item { LexCard { LexEmpty("No Alerts Yet", "The morning list and any moved date will show here.", icon = Icons.Outlined.NotificationsNone) } }
-            else -> items(list, key = { it.id }) { a ->
+            else -> uniqueItems(list, { it.id }) { a ->
                 LexCard(onClick = { onOpen(alertTarget(a.route)) }) {
                   androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     androidx.compose.material3.Icon(alertIcon(a.kind), contentDescription = null, tint = Lex.colors.mutedForeground)
