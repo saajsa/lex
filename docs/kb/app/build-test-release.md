@@ -127,6 +127,9 @@ History: the repo arrived without a Gradle wrapper; one was generated and copied
 - **Target:** absent `-PlexTarget` or `live` builds the www host; `-PlexTarget=demo` builds the closed-test host (check "Release target:" in the output). The owner builds, signs and uploads; the developer builds debug only.
 - **Checks before this version:** 690 unit tests, 0 failures; debug build walked on the AIN065 in Portal and Counsel (a lead's walkthrough is not verified on a device).
 
+## Release 0.8.1 (15) (closed test, prepared 2026-12-11, uncommitted)
+- versionCode 15, versionName 0.8.1 (`app/build.gradle.kts`); changes since 0.8.0: REQ-096 Court Check wording and the import refusal. 15 is used once across both targets. The owner builds, signs and uploads.
+
 ## Closed-test (demo) release (REQ-055, built 2026-11-26, uncommitted)
 - `app/build.gradle.kts` release block reads the Gradle property `lexTarget`: absent or `live` = www (the production release, unchanged); `demo` = https://demo.legumlex.com/customers_api/v1/; anything else stops the build. `BuildConfig.TARGET` is `live`, `demo` or `debug`. No flavour or build type was added: debug and its outputs are as before.
 - Version 0.5.0 (9) for both targets: only one upload can be 9, so the next www release takes 10 or more.
