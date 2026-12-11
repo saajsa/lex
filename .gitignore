@@ -18,3 +18,6 @@ keystore.properties
 .kotlin
 # Firebase config (per-project credentials)
 google-services.json
+
+# Play Store listing assets (screenshots, feature graphic)
+/store/
