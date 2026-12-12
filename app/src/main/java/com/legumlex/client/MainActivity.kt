@@ -315,7 +315,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             kotlinx.coroutines.delay(1_500)
             steps = com.legumlex.client.tour.presentSteps(tourMode, tourRegistry.bounds.keys.toSet())
         }
-        if (steps.isNotEmpty()) { tourIndex = 0; tourReplay = false; tourSteps = steps }
+        if (steps.isNotEmpty()) { tourAccount?.let { com.legumlex.client.tour.tourBegan(tourPrefs, tourMode, it, replay = false) }; tourIndex = 0; tourReplay = false; tourSteps = steps }
         else { tourAccount?.let { com.legumlex.client.tour.tourEnded(tourPrefs, tourMode, it, replay = false) }; tourSaved++ }
     }
     val replayAsk by com.legumlex.client.tour.TourReplay.ask.collectAsState()

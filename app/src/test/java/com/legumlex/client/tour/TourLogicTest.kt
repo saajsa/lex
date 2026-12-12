@@ -26,6 +26,14 @@ class TourLogicTest {
         assertTrue(tourDue(p, TourMode.Portal, "client-8"))    // another person on the same phone
     }
 
+    @Test fun a_tour_counts_as_seen_when_it_starts_so_a_cut_short_run_never_returns() {
+        val p = Fake()
+        tourBegan(p, TourMode.Portal, "client-7", replay = false)   // started, never finished
+        assertFalse(tourDue(p, TourMode.Portal, "client-7"))
+        tourBegan(p, TourMode.Lead, "lead-3", replay = true)         // a replay changes nothing
+        assertTrue(tourDue(p, TourMode.Lead, "lead-3"))
+    }
+
     @Test fun a_new_tour_version_runs_again() {
         val p = Fake()
         p.put("seen_portal_client-7_v${TOUR_VERSION - 1}")

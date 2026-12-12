@@ -79,6 +79,12 @@ fun tourEnded(prefs: TourPrefs, mode: TourMode, account: String, replay: Boolean
     if (!replay) prefs.put(tourSeenKey(mode, account))
 }
 
+/**
+ * A first run counts as seen the moment it starts, not when it ends: a tour cut short (app closed, screen left, a refresh) must not
+ * come back. The flag lives in its own preferences file, so sign-out, account switches and updates leave it; only clearing app data resets it.
+ */
+fun tourBegan(prefs: TourPrefs, mode: TourMode, account: String, replay: Boolean) = tourEnded(prefs, mode, account, replay)
+
 /** The tour starts by itself when it is due, the person is on the mode's home, and the shell has settled. */
 fun tourShouldStart(due: Boolean, settled: Boolean, route: String?, mode: TourMode, open: Boolean) =
     due && settled && !open && route?.substringBefore("?") == tourHomePath(mode)
