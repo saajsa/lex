@@ -48,7 +48,7 @@
     <string name="tour_take_note">A short walk through the main places in this app.</string>
 
     <string name="tour_portal_home_t">Your Home</string>
-    <string name="tour_portal_home_b">Your matters, projects and registry are reached from here, along with what needs your attention.</string>
+    <string name="tour_portal_home_b">Your matters are reached from here, along with what needs your attention.</string>
     <string name="tour_portal_consult_t">Consultations</string>
     <string name="tour_portal_consult_b">Your questions to the firm and its replies are kept here, one conversation to each.</string>
     <string name="tour_portal_notices_t">Legal Notices</string>

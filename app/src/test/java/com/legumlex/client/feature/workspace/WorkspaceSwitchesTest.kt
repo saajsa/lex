@@ -35,4 +35,12 @@ class WorkspaceSwitchesTest {
         assertTrue(com.legumlex.client.feature.projects.isForbidden(e))
         assertFalse(com.legumlex.client.feature.projects.isForbidden(IllegalStateException()))
     }
+
+    @Test fun tile_keys_match_the_servers_list() {
+        val av = setOf("litigation")
+        val shown = com.legumlex.client.ui.components.Workspace.entries.filter { it != com.legumlex.client.ui.components.Workspace.Consult }
+            .filter { WorkspaceSwitches.on(it.name.lowercase(), av) }
+        assertEquals(listOf(com.legumlex.client.ui.components.Workspace.Litigation), shown)
+        assertTrue(WorkspaceSwitches.on("registry", null))
+    }
 }

@@ -199,12 +199,15 @@ private fun WelcomeStep(onPick: (VaultIntent) -> Unit) {
             title = VaultIntent.SESSION_DOC.title,
             sub   = VaultIntent.SESSION_DOC.sub,
         ) { onPick(VaultIntent.SESSION_DOC) }
-        TileSpacer()
-        IntentTile(
-            icon  = Icons.Outlined.Handshake,
-            title = VaultIntent.AGREEMENT_DOC.title,
-            sub   = VaultIntent.AGREEMENT_DOC.sub,
-        ) { onPick(VaultIntent.AGREEMENT_DOC) }
+        // REQ-100: agreements belong to the Registry workspace.
+        if (com.legumlex.client.feature.workspace.WorkspaceSwitches.on("registry")) {
+            TileSpacer()
+            IntentTile(
+                icon  = Icons.Outlined.Handshake,
+                title = VaultIntent.AGREEMENT_DOC.title,
+                sub   = VaultIntent.AGREEMENT_DOC.sub,
+            ) { onPick(VaultIntent.AGREEMENT_DOC) }
+        }
         TileSpacer()
         IntentTile(
             icon  = Icons.Outlined.Share,

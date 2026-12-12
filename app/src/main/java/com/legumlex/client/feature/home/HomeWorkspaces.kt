@@ -108,7 +108,7 @@ internal fun WorkspaceEntrances(
             "Work we run for you, and its tasks.", if ("projects" in ws.offered) onProjects else null),
         Entrance(Workspace.Registry, "Registry", "Your agreements with us",
             "Your agreements and their deadlines.", if ("registry" in ws.offered) onRegistry else null),
-    )
+    ).filter { com.legumlex.client.feature.workspace.WorkspaceSwitches.on(it.workspace.name.lowercase(), ws.available) }  // REQ-100: a switched-off workspace has no tile
     val pager = rememberPagerState { tiles.size }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
