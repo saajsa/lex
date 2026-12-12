@@ -195,6 +195,8 @@ data class Workspaces(
     val reports: Int = 0,
     /** The contact may open consultations (`consultations_offered`); an older server that does not say keeps the figures shown. */
     val consultationsOffered: Boolean = true,
+    /** Workspaces switched on for the platform (REQ-100); null from an older server, which switches nothing off. */
+    val available: Set<String>? = null,
 )
 
 data class HomeData(

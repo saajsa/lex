@@ -439,15 +439,17 @@ fun LegumNavGraph(navController: NavHostController) {
             )
         }
         composable(Route.Registry.path) {
-            com.legumlex.client.feature.registry.RegistryScreen(
-                onOpenAgreement = { id -> navController.navigate(Route.RegistryAgreement.build(id)) },
-            )
+            com.legumlex.client.feature.workspace.WorkspaceGate("registry", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) {
+                com.legumlex.client.feature.registry.RegistryScreen(
+                    onOpenAgreement = { id -> navController.navigate(Route.RegistryAgreement.build(id)) },
+                )
+            }
         }
         composable(
             route     = Route.RegistryAgreement.path,
             arguments = listOf(navArgument(Route.RegistryAgreement.ARG) { type = NavType.StringType }),
         ) {
-            com.legumlex.client.feature.registry.RegistryAgreementScreen()
+            com.legumlex.client.feature.workspace.WorkspaceGate("registry", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) { com.legumlex.client.feature.registry.RegistryAgreementScreen() }
         }
         // --- The advocate's Counsel workspace (Today is Home; Credits; the case and the sheet) ---
         composable(Route.BoardAlerts.path, deepLinks = listOf(navDeepLink { uriPattern = com.legumlex.client.feature.board.COUNSEL_ALERTS_LINK })) {
@@ -805,9 +807,11 @@ fun LegumNavGraph(navController: NavHostController) {
 
         // --- Projects & Tasks ---
         composable(Route.Projects.path) {
-            ProjectsScreen(
-                onOpenProject = { id -> navController.navigate(Route.ProjectDetail.build(id)) },
-            )
+            com.legumlex.client.feature.workspace.WorkspaceGate("projects", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) {
+                ProjectsScreen(
+                    onOpenProject = { id -> navController.navigate(Route.ProjectDetail.build(id)) },
+                )
+            }
         }
         composable(
             route     = Route.ProjectDetail.path,
@@ -818,16 +822,18 @@ fun LegumNavGraph(navController: NavHostController) {
             }),
         ) { entry ->
             val id = entry.arguments?.getString(Route.ProjectDetail.ARG).orEmpty()
-            ProjectDetailScreen(
-                projectId  = id,
-                onBack     = { navController.popBackStack() },
-                onOpenTask = { taskId, canComment -> navController.navigate(Route.TaskDetail.build(taskId, canComment)) },
-                onOpenMilestones = { pid -> navController.navigate(Route.ProjectMilestones.build(pid)) },
-                onOpenFiles = { pid -> navController.navigate(Route.ProjectFiles.build(pid)) },
-                onOpenDiscussions = { pid -> navController.navigate(Route.ProjectDiscussions.build(pid)) },
-                onOpenActivity = { pid -> navController.navigate(Route.ProjectActivity.build(pid)) },
-                onOpenThread = { did -> navController.navigate(Route.ProjectDiscussionThread.build(id, did)) },
-            )
+            com.legumlex.client.feature.workspace.WorkspaceGate("projects", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) {
+                ProjectDetailScreen(
+                    projectId  = id,
+                    onBack     = { navController.popBackStack() },
+                    onOpenTask = { taskId, canComment -> navController.navigate(Route.TaskDetail.build(taskId, canComment)) },
+                    onOpenMilestones = { pid -> navController.navigate(Route.ProjectMilestones.build(pid)) },
+                    onOpenFiles = { pid -> navController.navigate(Route.ProjectFiles.build(pid)) },
+                    onOpenDiscussions = { pid -> navController.navigate(Route.ProjectDiscussions.build(pid)) },
+                    onOpenActivity = { pid -> navController.navigate(Route.ProjectActivity.build(pid)) },
+                    onOpenThread = { did -> navController.navigate(Route.ProjectDiscussionThread.build(id, did)) },
+                )
+            }
         }
         composable(
             route     = Route.ProjectMilestones.path,

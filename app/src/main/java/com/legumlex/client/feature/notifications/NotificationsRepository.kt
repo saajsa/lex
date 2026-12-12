@@ -18,6 +18,7 @@ class NotificationsRepository(private val api: ApiService) {
 
         // The server can repeat an announcement (dismissed twice): show it once.
         val items = rows.mapNotNull { parse(it, now) }.distinctBy { it.id }
+            .filter { com.legumlex.client.feature.workspace.WorkspaceSwitches.shows(it.type) }
         group(items)
     }
 

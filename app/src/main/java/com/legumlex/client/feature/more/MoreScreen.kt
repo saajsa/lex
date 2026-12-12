@@ -91,7 +91,7 @@ fun MoreScreen(
     val offered by produceState<Set<String>?>(initialValue = null) {
         value = runCatching {
             val d = ApiClient.get(context).workspaces()["data"] as? Map<*, *>
-            (d?.get("offered") as? List<*>)?.mapNotNull { it as? String }?.toSet()
+            com.legumlex.client.feature.home.parseWorkspaces(d as? Map<String, Any?>).let { if (d?.get("offered") == null) null else it.offered }
         }.getOrNull()
     }
     val perms = profile?.permissions?.map { it.lowercase() }?.toSet()

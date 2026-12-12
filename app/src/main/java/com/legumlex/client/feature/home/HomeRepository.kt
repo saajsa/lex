@@ -80,21 +80,27 @@ class HomeRepository(private val api: ApiService) {
 
 // ── Response unwrappers ──────────────────────────────────────────────────────
 
+/** What the contact is offered, less what the platform has switched off (REQ-100); no `available` field means nothing is switched off. */
+internal fun workspacesOffered(offered: Set<String>, available: Set<String>?): Set<String> = if (available == null) offered else offered.filter { it in available }.toSet()
+
 internal fun parseWorkspaces(d: Map<String, Any?>?): Workspaces {
     if (d == null) return Workspaces()
     val t = d["tracks"] as? Map<*, *>
     val f = d["figures"] as? Map<*, *>
     fun n(m: Map<*, *>?, k: String) = (m?.get(k) as? Number)?.toInt() ?: 0
+    val available = (d["available"] as? List<*>)?.mapNotNull { it as? String }?.toSet()
+    com.legumlex.client.feature.workspace.WorkspaceSwitches.available = available
     return Workspaces(
         litigation    = n(t, "litigation"),
         projects      = n(t, "projects"),
         registry      = n(t, "registry"),
-        offered       = (d["offered"] as? List<*>)?.mapNotNull { it as? String }?.toSet().orEmpty(),
+        offered       = workspacesOffered((d["offered"] as? List<*>)?.mapNotNull { it as? String }?.toSet().orEmpty(), available),
         consultations = n(f, "total"),
         awaiting      = n(f, "awaiting"),
         resolved      = n(f, "resolved"),
         reports       = n(f, "reports"),
         consultationsOffered = d["consultations_offered"] as? Boolean ?: true,
+        available     = available,
     )
 }
 
