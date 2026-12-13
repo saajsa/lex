@@ -323,7 +323,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     suspend fun credits(): Result<CreditsData> = runCatching { parseCredits(data(api.boardCredits())) }
 
     /** Buy a pack, paying first: the hosted pay page to open in a browser tab. No invoice is raised until it is paid. */
-    suspend fun checkout(pack: String): Result<CheckoutOrder> = runCatching { parseCheckout(data(api.boardCreditsCheckout(pack))) }
+    suspend fun checkout(pack: String, credits: Int? = null): Result<CheckoutOrder> = runCatching { parseCheckout(data(api.boardCreditsCheckout(pack, credits))) }
 
     /** One page of the credits history (after the first rows credits() carries). */
     suspend fun creditsHistory(limit: Int, offset: Int): Result<LedgerPage> = runCatching { parseLedgerPage(data(api.boardCreditsHistory(limit, offset, grouped = 1))) }

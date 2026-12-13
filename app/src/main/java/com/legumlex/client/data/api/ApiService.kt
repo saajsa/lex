@@ -1146,7 +1146,7 @@ interface ApiService {
     /** Pay first: the gateway's order and a hosted pay page (pay_url), no invoice until the payment is made. */
     @FormUrlEncoded
     @POST("board/credits/checkout")
-    suspend fun boardCreditsCheckout(@Field("pack") pack: String): Map<String, Any?>
+    suspend fun boardCreditsCheckout(@Field("pack") pack: String, @Field("credits") credits: Int? = null): Map<String, Any?>   // credits: only for pack custom (REQ-103 A1); null is not sent
 
     /** Where a pay-first order stands: pending, paid, expired or flagged. */
     @GET("board/credits/order")

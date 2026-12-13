@@ -202,9 +202,18 @@ data class Workspaces(
 )
 
 /** One workspace wall as the server words it: [lines] first is the lead, the rest the rows; [info] sits behind the (i); [state] none | requested. */
-data class WorkspaceWall(val title: String, val lines: List<String>, val info: String, val cta: String, val state: String) {
+data class WorkspaceWall(
+    val title: String, val lines: List<String>, val info: String, val cta: String, val state: String,
+    /** REQ-103 A1: the ways to start (Litigation only: enquiry | office | booking), in the server's order and words; empty otherwise. */
+    val actions: List<WallStart> = emptyList(),
+) {
     val requested: Boolean get() = state == "requested"
 }
+
+/** One way to start from a wall: [kind] enquiry | office | booking; [label] is the server's. */
+data class WallStart(val key: String, val label: String, val kind: String)
+
+internal val WALL_START_KINDS = setOf("enquiry", "office", "booking")
 
 data class HomeData(
     val firstName: String,

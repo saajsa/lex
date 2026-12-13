@@ -102,12 +102,12 @@ internal fun WorkspaceEntrances(
     onRegistry: () -> Unit,
     onWall: (String) -> Unit = {},
 ) {
-    // REQ-103: an inactive Projects or Registry card with a wall opens the wall; "Request Sent" once the client has asked.
+    // REQ-103: an inactive card with a wall opens the wall (Litigation's too, Amendment 1); "Request Sent" once the client has asked.
     fun wallOf(key: String): (() -> Unit)? = if (entranceState(key, ws.offered, ws.available, ws.walls) is EntranceState.Wall) ({ onWall(key) }) else null
     fun label(key: String) = if (ws.walls[key]?.requested == true) "Request Sent" else "Not Yet Opened"
     val tiles = listOf(
         Entrance(Workspace.Litigation, "Litigation", "Your matter, your cases with us",
-            "Your matters before a court: hearings, orders and notices.", if (entranceActive("litigation", ws.offered, ws.available)) onLitigation else null, closed = label("litigation")),
+            "Your matters before a court: hearings, orders and notices.", if (entranceActive("litigation", ws.offered, ws.available)) onLitigation else null, closed = label("litigation"), onWall = wallOf("litigation")),
         Entrance(Workspace.Projects, "Projects", "Your work with us",
             "Work we run for you, and its tasks.", if (entranceActive("projects", ws.offered, ws.available)) onProjects else null, closed = label("projects"), onWall = wallOf("projects")),
         Entrance(Workspace.Registry, "Registry", "Your agreements with us",

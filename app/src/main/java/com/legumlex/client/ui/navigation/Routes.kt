@@ -160,7 +160,7 @@ sealed class Route(val path: String) {
         fun build(id: String) = "invoices/d/$id"
     }
     data object Projects       : Route("projects")
-    /** REQ-103: the wall of a closed workspace (projects | registry). */
+    /** REQ-103: the wall of a closed workspace (litigation | projects | registry). */
     data object Wall           : Route("wall/{ws}") {
         const val ARG = "ws"
         fun build(ws: String) = "wall/$ws"

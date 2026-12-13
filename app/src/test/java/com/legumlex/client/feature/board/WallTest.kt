@@ -70,4 +70,60 @@ class WallTest {
         assertEquals("requested", subscribeState(mapOf("status" to true, "data" to mapOf("state" to "requested"))))
         assertNull(subscribeState(mapOf("status" to true)))
     }
+
+    // ---- REQ-103 Amendment 1: custom load ----
+
+    private val cu = CustomLoad(50, 5000, 1.18)
+
+    @Test fun customLoadParsesAndHidesOnOlderServer() {
+        val v = view("""{"state":"ok","wall":true,"custom_min":50,"custom_max":5000,"per_credit":1.18}""")
+        assertEquals(cu, v.custom)
+        assertNull(view("""{"state":"ok","wall":true}""").custom)
+        assertNull(view("""{"state":"ok","custom_min":null,"custom_max":null,"per_credit":null}""").custom)
+    }
+
+    @Test fun customAmountBounds() {
+        assertNull(customCredits("49", cu)); assertEquals(50, customCredits("50", cu))
+        assertEquals(5000, customCredits("5000", cu)); assertNull(customCredits("5001", cu))
+        assertNull(customCredits("abc", cu)); assertNull(customCredits("12.5", cu)); assertNull(customCredits("", cu)); assertNull(customCredits("-60", cu))
+        assertEquals(123, customCredits(" 123 ", cu))
+    }
+
+    @Test fun customPriceIsRoundedLikeTheServer() {
+        assertEquals(145.14, customPrice(cu, 123), 0.0001)
+        assertEquals(59.0, customPrice(cu, 50), 0.0001)
+        assertEquals(5900.0, customPrice(cu, 5000), 0.0001)
+        assertEquals(0.01, customPrice(CustomLoad(1, 10, 0.005), 1), 0.0001)   // half rounds up, as PHP round()
+        val k = customPack(cu, 123); assertEquals("custom", k.key); assertEquals(123, k.credits); assertEquals(145.14, k.price, 0.0001)
+    }
+
+    @Test fun meterLevel() {
+        assertEquals(0f, wallFill(0, 50), 0f); assertEquals(0.5f, wallFill(25, 50), 0f); assertEquals(1f, wallFill(80, 50), 0f)
+    }
+
+    // ---- REQ-103 Amendment 1: Litigation wall ----
+
+    @Test fun litigationWallParses() {
+        val w = parseWalls(moshi.fromJson("""{"litigation":{"key":"litigation","title":"Litigation","lines":["Lead","Row"],"info":"More.","state":"none",
+            "actions":[{"key":"ask_advocate","label":"Ask Your Advocate","kind":"enquiry"},{"key":"digital_office","label":"Start A Digital Office Session","kind":"office"},
+            {"key":"book_advocate","label":"Book An Advocate","kind":"booking"},{"key":"x","label":"Odd","kind":"teleport"},{"key":"y","label":"","kind":"enquiry"}]},
+            "projects":{"key":"projects","title":"Projects","lines":["L"],"info":"","cta":"Subscribe","actions":[],"state":"none"}}"""))
+        val l = w["litigation"]!!
+        assertEquals(listOf("enquiry", "office", "booking"), l.actions.map { it.kind })
+        assertEquals("Ask Your Advocate", l.actions[0].label)
+        assertEquals("", l.cta)   // no Subscribe for Litigation
+        assertEquals("Subscribe", w["projects"]!!.cta); assertTrue(w["projects"]!!.actions.isEmpty())
+        assertEquals(EntranceState.Wall, entranceState("litigation", listOf("projects"), setOf("litigation", "projects"), w))
+    }
+
+    @Test fun litigationWallWithNoActionsStillParses() {
+        val w = parseWalls(moshi.fromJson("""{"litigation":{"title":"Litigation","lines":["Lead"],"info":"","actions":[],"state":"none"}}"""))
+        assertTrue(w["litigation"]!!.actions.isEmpty()); assertEquals("", w["litigation"]!!.cta)
+    }
+
+    @Test fun artPerWall() {
+        assertEquals(WallArtKind.Litigation, wallArtFor("litigation")); assertEquals(WallArtKind.Projects, wallArtFor("projects"))
+        assertEquals(WallArtKind.Registry, wallArtFor("registry")); assertNull(wallArtFor("bogus"))
+        assertEquals(0f, phase(0.1f, 0.2f, 0.4f), 0f); assertEquals(0.5f, phase(0.3f, 0.2f, 0.4f), 0.0001f); assertEquals(1f, phase(0.9f, 0.2f, 0.4f), 0f)
+    }
 }

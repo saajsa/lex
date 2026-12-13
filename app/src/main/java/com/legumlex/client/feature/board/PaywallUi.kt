@@ -66,7 +66,7 @@ class PaywallBuyer(private val context: Context, private val scope: CoroutineSco
         if (buying != null || waiting) return
         buying = p.key; note = null; this.onPaid = onPaid
         scope.launch {
-            repo.checkout(p.key)
+            repo.checkout(p.key, p.credits.takeIf { p.key == "custom" })
                 .onSuccess {
                     if (openOnWeb(context, it.payUrl)) { store.put(PendingOrder(it.order, p.key, System.currentTimeMillis())); waiting = true }
                     else note = NO_BROWSER_NOTE
@@ -184,6 +184,13 @@ fun PaywallHost(onCredits: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lex.colors.card,
     ) {
+        // REQ-103: the sheet carries the walls' illustration, small: tokens for credits, the sealed sheet for an invoice or a plan
+        val p = r.paywall
+        WallArt(
+            if (p.action == "buy_credits") WallArtKind.Credits else WallArtKind.Registry, Lex.colors.foreground,
+            Modifier.padding(horizontal = 20.dp), height = 120.dp,
+            fill = if (p.balance != null && (p.cost ?: 0) > 0) wallFill(p.balance, p.cost!!) else 0f,
+        )
         PaywallCard(
             r.paywall, buyer,
             onPaid = { PaywallBus.dismiss(); r.resume?.invoke() },

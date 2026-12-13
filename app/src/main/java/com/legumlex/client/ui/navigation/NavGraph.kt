@@ -808,7 +808,12 @@ fun LegumNavGraph(navController: NavHostController) {
 
         // REQ-103: the wall of a closed workspace, drawn from dashboard/workspaces `walls`.
         composable(Route.Wall.path, arguments = listOf(navArgument(Route.Wall.ARG) { type = NavType.StringType })) { entry ->
-            com.legumlex.client.feature.home.ClientWallScreen(entry.arguments?.getString(Route.Wall.ARG).orEmpty(), onBack = { navController.popBackStack() })
+            com.legumlex.client.feature.home.ClientWallScreen(
+                entry.arguments?.getString(Route.Wall.ARG).orEmpty(), onBack = { navController.popBackStack() },
+                onEnquiry = { navController.navigate(Route.NewConsultation.build()) },
+                onOffice = { navController.navigate(Route.DigitalOffice.path) { launchSingleTop = true } },
+                onBooking = { navController.navigateTab(Route.Consultations.path) },
+            )
         }
         // --- Projects & Tasks ---
         composable(Route.Projects.path) {

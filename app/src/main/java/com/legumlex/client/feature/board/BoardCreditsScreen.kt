@@ -154,15 +154,15 @@ fun BoardCreditsScreen() {
         onDispose { owner.lifecycle.removeObserver(o) }
     }
 
-    fun buy(p: CreditPack) {
+    fun buy(key: String, credits: Int? = null) {
         if (pending != null) return
-        buying = p.key; refusal = null; outcome = null
+        buying = key; refusal = null; outcome = null
         scope.launch {
-            repo.checkout(p.key)
+            repo.checkout(key, credits)
                 .onSuccess {
                     // The order is kept only once the pay page has really opened (no browser, or no address, keeps nothing).
                     val opened = it.payUrl.isNotBlank() && runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(it.payUrl)) }.isSuccess
-                    if (opened) PendingOrder(it.order, p.key, System.currentTimeMillis()).also { o -> store.put(o); pending = o; notCompleted = false }
+                    if (opened) PendingOrder(it.order, key, System.currentTimeMillis()).also { o -> store.put(o); pending = o; notCompleted = false }
                     else refusal = NO_BROWSER_NOTE
                 }
                 .onFailure { refusal = it.boardMessage() }
@@ -201,7 +201,9 @@ fun BoardCreditsScreen() {
                                 label = "What credits pay for",
                             )
                         }
-                        Text("${creditsText(d.balance)} Credits", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Lex.colors.foreground)
+                        // the total tweens when a purchase lands (REQ-103)
+                        val shown by androidx.compose.animation.core.animateIntAsState(d.balance, androidx.compose.animation.core.tween(600, easing = WallEase), label = "balance")
+                        Text("${creditsText(shown)} Credits", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Lex.colors.foreground)
                         val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
                         Text(
                             if (at == null) "eCourts not checked yet"
@@ -232,7 +234,16 @@ fun BoardCreditsScreen() {
             if (d.howCreditsWork.isNotEmpty()) item { HowCreditsWork(d.howCreditsWork) }
             item { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
             if (d.packs.isEmpty()) item { NoteLine("No packs are on sale just now.") }
-            else item { PackCarousel(d.packs, d, buying, pending != null, ::buy) }
+            else item { PackCarousel(d.packs, d, buying, pending != null) { buy(it.key) } }
+            // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
+            d.creditView.custom?.let { c ->
+                item {
+                    CustomLoadRow(
+                        c, CustomLoadLook(Lex.colors.foreground, Lex.colors.secondaryForeground, Lex.colors.border, Lex.colors.danger.softText, Lex.colors.primary, Lex.colors.primaryForeground),
+                        enabled = buying == null && pending == null, busy = buying == "custom",
+                    ) { n -> buy("custom", n) }
+                }
+            }
             item { Eyebrow("History", modifier = Modifier.padding(start = 4.dp)) }
             if (d.history.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }
             else {

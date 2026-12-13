@@ -79,6 +79,8 @@ data class CreditView(
     val wall: Boolean = false, val wallBelow: Int = 50,
     /** REQ-103: the Onboarding Offer (load [OnboardingOffer.credits], get [OnboardingOffer.bonus] more), once per counsel; null when none. */
     val offer: OnboardingOffer? = null,
+    /** REQ-103 A1: the custom load's bounds and rate; null when the server sends none (older server, or custom load off): the row hides. */
+    val custom: CustomLoad? = null,
 ) {
     companion object { val UNKNOWN = CreditView(CreditState.Ok, null, null, null) }
 }
@@ -88,6 +90,24 @@ data class OnboardingOffer(val key: String, val label: String, val credits: Int,
 
 /** The wall releases once the balance reaches the line the server named. */
 internal fun wallReleased(balance: Int, below: Int): Boolean = balance >= below
+
+/** `custom_min`, `custom_max`, `per_credit` (credit_view and the board_wall refusal): checkout pack `custom` with `credits`. */
+data class CustomLoad(val min: Int, val max: Int, val perCredit: Double)
+
+internal fun parseCustom(m: Map<String, Any?>): CustomLoad? {
+    val min = m["custom_min"].intOrNull() ?: return null
+    val max = m["custom_max"].intOrNull() ?: return null
+    val rate = (m["per_credit"] as? Number)?.toDouble() ?: (m["per_credit"] as? String)?.toDoubleOrNull() ?: return null
+    return if (min > 0 && max >= min && rate > 0) CustomLoad(min, max, rate) else null
+}
+
+/** The typed amount as credits: a whole number from min to max (the server's own rule), else null. */
+internal fun customCredits(text: String, c: CustomLoad): Int? =
+    text.trim().takeIf { it.length in 1..7 && it.all(Char::isDigit) }?.toInt()?.takeIf { it in c.min..c.max }
+
+/** What [n] credits cost, as the server prices them: round(per_credit x n, 2). */
+internal fun customPrice(c: CustomLoad, n: Int): Double =
+    java.math.BigDecimal.valueOf(c.perCredit).multiply(java.math.BigDecimal(n)).setScale(2, java.math.RoundingMode.HALF_UP).toDouble()
 
 internal fun parseOffer(v: Any?): OnboardingOffer? {
     val m = v.map()
@@ -105,6 +125,7 @@ internal fun parseCreditView(v: Any?): CreditView {
         m["paywall"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "insufficient_credits") },
         m["import_gate"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "import_needs_purchase") },
         wall = m["wall"] == true, wallBelow = m["wall_below"].intOrNull() ?: 50, offer = parseOffer(m["offer"]),
+        custom = parseCustom(m),
     )
 }
 

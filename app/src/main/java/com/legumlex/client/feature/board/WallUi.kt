@@ -1,8 +1,13 @@
 package com.legumlex.client.feature.board
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +20,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
@@ -37,57 +45,146 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.legumlex.client.feature.finance.formatMoney
 
-// REQ-103: the walls, as the owner's reference draws a paywall: a dark full screen, a plan-card style panel with list rows, one prominent
-// action, short text, the longer words behind an Information icon. Used for the Counsel credit wall and the client's closed workspaces.
+// REQ-103: the walls, as the owner's reference draws a paywall: a dark full screen, one illustration from the clerk's desk at the top
+// (WallArt, played once), the title and one short line, a plan card of list rows, the longer words behind an Information icon, and one
+// prominent action. The chrome stays quiet; the yellow lives only in the illustration.
 
-private val WallBg = Color(0xFF111111)
-private val WallCard = Color(0xFF1B1B1B)
-private val WallLine = Color(0xFF2C2C2C)
-private val WallText = Color.White
-private val WallMuted = Color(0xFFA3A19A)
+internal val WallBg = Color(0xFF121211)
+internal val WallCard = Color(0xFF1B1A18)
+internal val WallLine = Color(0xFF2B2A27)
+internal val WallText = Color(0xFFF2F0EA)
+internal val WallMuted = Color(0xFFA3A19A)
+private val WallDanger = Color(0xFFE59C93)
 
-/** The shared wall screen. [action] null draws no button ([note] then says why, e.g. Request Sent). [content] sits in the panel under the rows. */
+/** One button on a wall; the first is the primary (filled), the rest are quiet outlines. */
+data class WallButton(val label: String, val onClick: () -> Unit)
+
+/** A tiny press: the button sinks to 97 % while held. */
+@Composable
+internal fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val k by animateFloatAsState(if (pressed) 0.97f else 1f, tween(120, easing = WallEase), label = "press")
+    return this.graphicsLayer { scaleX = k; scaleY = k }
+}
+
+@Composable
+private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.fillMaxWidth().pressScale(src).heightIn(min = 52.dp).clip(shape)
+            .then(if (primary) Modifier.background(if (busy) WallText.copy(alpha = 0.5f) else WallText) else Modifier.border(1.dp, WallLine, shape))
+            .clickable(interactionSource = src, indication = null, enabled = !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(if (busy && primary) "…" else label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (primary) Color.Black else WallText) }
+}
+
+/**
+ * The shared wall screen. [art] is its illustration ([artFill] the credits meter's level). [buttons] empty draws no button ([note] then says
+ * why, e.g. Request Sent). [header] sits under the lead (the counsel's balance); [content] sits under the plan card.
+ */
 @Composable
 fun WallScreen(
-    title: String, lead: String, rows: List<String>, info: String, action: String?, busy: Boolean, note: String?,
-    onAction: () -> Unit, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit = {},
+    title: String, lead: String, rows: List<String>, info: String, buttons: List<WallButton>, busy: Boolean, note: String?,
+    art: WallArtKind?, onBack: (() -> Unit)? = null, artFill: Float = 0f,
+    header: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.fillMaxSize().background(WallBg)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            onBack?.let { TextButton(it) { Text("Back", color = WallMuted) } }
-            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = WallText)
-            if (lead.isNotBlank()) Text(lead, style = MaterialTheme.typography.bodyMedium, color = WallMuted)
-            if (rows.isNotEmpty() || info.isNotBlank()) Column(Modifier.fillMaxWidth().clip(shape).background(WallCard).border(1.dp, WallLine, shape)) {
-                rows.forEachIndexed { i, r ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(WallLine))
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Outlined.CheckCircle, null, tint = WallText, modifier = Modifier.size(20.dp))
-                        Text(r, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = WallText)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            onBack?.let { TextButton(it, Modifier.padding(start = 0.dp)) { Text("Back", color = WallMuted) } }
+            art?.let { WallArt(it, WallText.copy(alpha = 0.88f), Modifier.padding(vertical = 8.dp), height = 184.dp, fill = artFill) }
+            Spacer(Modifier.height(16.dp))
+            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = WallText)
+            if (lead.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(lead, style = MaterialTheme.typography.bodyLarge, color = WallMuted) }
+            header()
+            if (rows.isNotEmpty() || info.isNotBlank()) {
+                Spacer(Modifier.height(20.dp))
+                Column(Modifier.fillMaxWidth().clip(shape).background(WallCard).border(1.dp, WallLine, shape)) {
+                    rows.forEachIndexed { i, r ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(WallLine))
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.Check, null, tint = WallMuted, modifier = Modifier.size(18.dp))
+                            Text(r, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = WallText)
+                        }
                     }
-                }
-                if (info.isNotBlank()) {
-                    if (rows.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(WallLine))
-                    Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("More Information", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = WallMuted)
-                        InfoTip(info, label = "More information")
+                    if (info.isNotBlank()) {
+                        if (rows.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(WallLine))
+                        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("More Information", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = WallMuted)
+                            InfoTip(info, label = "More information")
+                        }
                     }
                 }
             }
-            content()
-            note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = WallText) }
-            action?.let {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(8.dp)).background(if (busy) WallText.copy(alpha = 0.5f) else WallText)
-                        .clickable(enabled = !busy, onClick = onAction),
-                    contentAlignment = Alignment.Center,
-                ) { Text(if (busy) "…" else it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.Black) }
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+            Spacer(Modifier.height(20.dp))
+            note?.let { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = WallText) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                buttons.forEachIndexed { i, b -> WallActionButton(b.label, primary = i == 0, busy = busy, onClick = b.onClick) }
             }
+        }
+    }
+}
+
+/** The colours a [CustomLoadRow] draws with: the dark wall's, or the light Credits screen's. */
+data class CustomLoadLook(val text: Color, val muted: Color, val line: Color, val danger: Color, val button: Color, val buttonText: Color)
+
+internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDanger, WallText, Color.Black)
+
+/**
+ * REQ-103 A1, Custom Amount: any whole number of credits from [CustomLoad.min] to [CustomLoad.max]. The price follows the typed number
+ * (round(per_credit x credits, 2), as the server prices it); Load is enabled only for a number in range. The server checks again (422
+ * custom_out_of_range, its message naming min and max).
+ */
+@Composable
+fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, onLoad: (Int) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val n = customCredits(text, c)
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Custom Amount", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.text)
+            InfoTip("Load any whole number of credits from ${creditsText(c.min)} to ${creditsText(c.max)}, at ${formatMoney(c.perCredit, "₹")} a credit, GST included.", label = "About a custom amount")
+        }
+        Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                BasicTextField(
+                    value = text, onValueChange = { v -> text = v.filter(Char::isDigit).take(7) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = TextStyle(color = look.text, fontSize = 22.sp, fontWeight = FontWeight.Medium),
+                    cursorBrush = SolidColor(look.text),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Credits to load" },
+                    decorationBox = { inner ->
+                        Box { if (text.isEmpty()) Text(creditsText(c.min), fontSize = 22.sp, color = look.muted.copy(alpha = 0.5f)); inner() }
+                    },
+                )
+                val hint = when {
+                    n != null -> "${creditsLabel(n)} for ${formatMoney(customPrice(c, n), "₹")}"
+                    else -> "${creditsText(c.min)} to ${creditsText(c.max)} credits"
+                }
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = if (text.isNotEmpty() && n == null) look.danger else look.muted)
+            }
+            val src = remember { MutableInteractionSource() }
+            val on = enabled && !busy && n != null
+            Box(
+                Modifier.pressScale(src).width(88.dp).heightIn(min = 44.dp).clip(shape)
+                    .background(if (on) look.button else look.button.copy(alpha = 0.3f))
+                    .clickable(interactionSource = src, indication = null, enabled = on) { n?.let(onLoad) },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (busy) "…" else "Load", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = look.buttonText) }
         }
     }
 }
@@ -99,6 +196,12 @@ internal fun wallAction(offer: OnboardingOffer?): String = if (offer != null) "L
 internal fun wallPick(offer: OnboardingOffer?, packs: List<PaywallPack>, chosen: String?): PaywallPack? =
     if (offer != null) PaywallPack(offer.key, offer.label, offer.credits, offer.price, "")
     else packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
+
+/** The custom load as a pack for the buyer (checkout pack `custom` with `credits`). */
+internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
+
+/** The meter's level on the credits wall: the balance over the line it opens at, 0..1. */
+internal fun wallFill(balance: Int, below: Int): Float = if (below <= 0) 1f else (balance.toFloat() / below).coerceIn(0f, 1f)
 
 /**
  * The Counsel credit wall (REQ-103): shown in place of the whole workspace while the balance is under the line. It cannot be dismissed; the header
@@ -112,10 +215,12 @@ fun CounselWall() {
     val buyer = rememberPaywallBuyer()
     var packs by remember { mutableStateOf<List<PaywallPack>>(emptyList()) }
     var chosen by remember { mutableStateOf<String?>(null) }
+    var balance by remember { mutableStateOf<Int?>(null) }
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
             packs = c.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }
+            balance = c.balance
             BoardHub.applyBalance(c.balance)
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
         }
@@ -126,21 +231,33 @@ fun CounselWall() {
         "Load ${creditsLabel(offer.credits)} for ${formatMoney(offer.price, "₹")}",
         "We add ${creditsLabel(offer.bonus)} on top", "You start with ${creditsLabel(offer.total)}",
     ) else emptyList()
+    val busy = buyer.buying != null || buyer.waiting
     WallScreen(
         title = if (offer != null) wallAction(offer) else "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = rows, info = view.paywall?.message.orEmpty(),
-        action = pick?.let { wallAction(offer) }, busy = buyer.buying != null || buyer.waiting, note = buyer.note,
-        onAction = { pick?.let { buyer.buy(it) { tick++ } } },
+        buttons = listOfNotNull(pick?.let { p -> WallButton(wallAction(offer)) { buyer.buy(p) { tick++ } } }),
+        busy = busy, note = buyer.note, art = WallArtKind.Credits, artFill = wallFill(balance ?: 0, view.wallBelow),
+        header = {
+            balance?.let { b ->
+                // the total tweens when a purchase lands
+                val shown by animateIntAsState(b, tween(600, easing = WallEase), label = "balance")
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(creditsText(shown), fontSize = 36.sp, fontWeight = FontWeight.Medium, color = WallText)
+                    Text("of ${creditsLabel(view.wallBelow)}", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium, color = WallMuted)
+                }
+            }
+        },
     ) {
         if (offer == null) packs.forEach { k ->
             val on = (chosen ?: packs.firstOrNull()?.key) == k.key
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, if (on) WallText else WallLine, RoundedCornerShape(8.dp))
-                    .clickable { chosen = k.key }.padding(12.dp),
+                    .clickable { chosen = k.key }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = WallText, modifier = Modifier.size(20.dp))
+                Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) WallText else WallMuted, modifier = Modifier.size(18.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = WallText)
                     Text("${formatMoney(k.perCredit, "₹")} a credit", style = MaterialTheme.typography.bodySmall, color = WallMuted)
@@ -148,6 +265,7 @@ fun CounselWall() {
                 Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = WallText)
             }
         }
+        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { Text("Waiting for your payment. Check Again", color = WallMuted) }
     }
 }

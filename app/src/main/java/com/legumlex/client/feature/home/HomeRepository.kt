@@ -112,7 +112,14 @@ internal fun parseWalls(v: Any?): Map<String, WorkspaceWall> =
         val title = (m["title"] as? String).orEmpty().trim()
         if (k !is String || title.isBlank()) null
         else k to WorkspaceWall(title, (m["lines"] as? List<*>).orEmpty().mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } },
-            (m["info"] as? String).orEmpty(), (m["cta"] as? String).orEmpty().ifBlank { "Subscribe" }, (m["state"] as? String).orEmpty().ifBlank { "none" })
+            (m["info"] as? String).orEmpty(),
+            // Litigation has no Subscribe (REQ-103 A1); Projects and Registry from an older server carry it always
+            (m["cta"] as? String).orEmpty().ifBlank { if (k == "litigation") "" else "Subscribe" }, (m["state"] as? String).orEmpty().ifBlank { "none" },
+            (m["actions"] as? List<*>).orEmpty().mapNotNull { a ->
+                val am = a as? Map<*, *> ?: return@mapNotNull null
+                val kind = am["kind"] as? String; val label = (am["label"] as? String).orEmpty().trim()
+                if (kind in WALL_START_KINDS && label.isNotBlank()) WallStart((am["key"] as? String).orEmpty(), label, kind!!) else null
+            })
     }.toMap()
 
 private fun Map<String, Any?>?.data(): Map<String, Any?>? {
