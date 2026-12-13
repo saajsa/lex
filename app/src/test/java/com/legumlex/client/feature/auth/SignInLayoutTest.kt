@@ -73,7 +73,7 @@ class SignInLayoutTest {
             val foot = src.substringAfter("DebugChip(").substringBefore("DateAndMaxim(Modifier.padding")
             assertTrue(foot.contains("contentAlignment = Alignment.Center") && foot.indexOf("LexOrb(") > foot.indexOf("Spacer(Modifier.height(ORB_GAP.dp))"))
             // While the arc is open the caret stays on (a blink off looked like a missing underscore).
-            assertTrue(src.contains("alpha = if (menu || !motion.idle) 1f else blink"))
+            assertTrue(src.contains("blink = { if (menu || !motion.idle) 1f else blink }"))
             assertFalse(src.contains("Modifier.align(Alignment.BottomEnd).navigationBarsPadding()"))
             val top = src.substringAfter("// Our monogram").substringBefore("Spacer(Modifier.height(spacing.s5))")
             assertFalse(top.contains("LexOrb"))

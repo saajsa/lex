@@ -278,18 +278,10 @@ fun WorkspaceTile(
 /** The height every workspace entrance shares (its minimum, at large font sizes). */
 val WorkspaceTileHeight = 188.dp
 
-/** The Legum Lex desk's mark: a gold ">_" tile, with the site's AI tag. */
+/** The Legum Lex desk's mark: the Lex Intelligence logo (LexMark.kt). */
 @Composable
-private fun DeskMark(gold: Color, modifier: Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(gold), contentAlignment = Alignment.Center) {
-            Text(">_", fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                fontSize = 24.sp, color = Lex.colors.primaryForeground)
-        }
-        Text("AI", fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Lex.colors.foreground,
-            modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(5.dp)).background(Lex.colors.card)
-                .border(1.dp, Lex.colors.border, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-    }
+private fun DeskMark(@Suppress("UNUSED_PARAMETER") gold: Color, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) { LexMark(64.dp) }
 }
 
 /** kt-toggle-group: "All | Active". */

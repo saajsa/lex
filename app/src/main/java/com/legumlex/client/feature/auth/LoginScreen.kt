@@ -673,7 +673,7 @@ private fun LexOrb(
         label = "lex-breath")
     // The cursor's blink is read only when drawing (no recomposition each half second).
     val blink by pulse.animateFloat(1f, 0f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = 1060; 1f at 0; 1f at 529; 0f at 530; 0f at 1059 }),
+        com.legumlex.client.ui.components.lexBlinkSpec(),
         label = "lex-blink")
     // The ring's slow breathing at rest (about 3 s), inviting a touch.
     val ringBreath by pulse.animateFloat(0.14f, 0.34f,
@@ -779,20 +779,8 @@ private fun LexOrb(
                     size = androidx.compose.ui.geometry.Size(size.width - 2 * w, size.height - 2 * w),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
             }
-            Box(
-                Modifier.size(inner).graphicsLayer { val s = if (running || !motion.idle) 1f else breath; scaleX = s; scaleY = s }
-                    .clip(androidx.compose.foundation.shape.CircleShape).background(DeskYellow),
-                contentAlignment = Alignment.Center,
-            ) {
-                val mono = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = if (compact) (11f * k).sp else 21.sp, color = androidx.compose.ui.graphics.Color.Black)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(">", style = mono)
-                    Spacer(Modifier.width(2.dp))
-                    Box(Modifier.padding(bottom = if (compact) 3.dp * k else 7.dp).size(width = if (compact) 6.dp * k else 11.dp, height = if (compact) 2.dp * k else 3.dp)
-                        .graphicsLayer { alpha = if (menu || !motion.idle) 1f else blink }.background(androidx.compose.ui.graphics.Color.Black))
-                }
-            }
+            com.legumlex.client.ui.components.LexDisc(inner, Modifier.graphicsLayer { val s = if (running || !motion.idle) 1f else breath; scaleX = s; scaleY = s },
+                blink = { if (menu || !motion.idle) 1f else blink })
         }
             // The badge, outside the round touch area so it is not clipped.
             Box(

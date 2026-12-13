@@ -378,14 +378,12 @@ private fun mimesFor(types: List<String>): Array<String> = types.mapNotNull {
 @Composable
 internal fun Head(onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)).background(D.Gold), contentAlignment = Alignment.Center) {
-            Text(">_", style = TextStyle(fontFamily = Mono, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = D.OnGold))
-        }
+        com.legumlex.client.ui.components.LexMark(38.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Lex Intelligence", style = body(16.5f, weight = FontWeight.SemiBold).copy(lineHeight = 20.sp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(D.Live))
+                com.legumlex.client.ui.components.LiveDot(D.Live)
                 Spacer(Modifier.width(6.dp))
                 Text("counsel desk · taking enquiries", style = TextStyle(fontFamily = Mono, fontSize = 11.5.sp, color = D.Muted))
             }
@@ -625,9 +623,7 @@ private fun Conversation(ui: DeskUi, onChange: (Step) -> Unit, onAcct: (AcctChip
 
 @Composable
 private fun DeskMark() {
-    Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(D.Mark), contentAlignment = Alignment.Center) {
-        Text(">_", style = TextStyle(fontFamily = Mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = D.Gold))
-    }
+    com.legumlex.client.ui.components.LexMark(26.dp, badge = false)
 }
 
 @Composable
@@ -1694,6 +1690,7 @@ internal fun DeskThread(
     vm: DeskViewModel, ui: DeskUi, draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, compose: FocusRequester, attach: (() -> Unit)?,
     signingIn: Boolean, google: () -> Unit, acctScan: () -> Unit, acctPick: () -> Unit, fullDesk: (() -> Unit)?, modifier: Modifier = Modifier, testContact: (() -> Unit)? = null,
 ) {
+    com.legumlex.client.ui.components.SharedLexBlink {
     androidx.compose.runtime.CompositionLocalProvider(LocalDeskBook provides ui.labels) {
     // The dock never takes more than 60% of the room the desk has (the keyboard included): a tall dock scrolls inside itself, so its box and Send stay in reach above the keyboard.
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
@@ -1744,7 +1741,7 @@ internal fun DeskThread(
         } else if (ui.termsLoaded) Disclaimer(ui.terms, compact = true, direct = ui.footerDirect, fee = ui.directFee, hidden = ui.footerUnread)
     }
     }
-    }
+    }    }
 }
 
 /**
