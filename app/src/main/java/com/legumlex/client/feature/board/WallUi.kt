@@ -210,7 +210,7 @@ internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDa
  * custom_out_of_range, its message naming min and max).
  */
 @Composable
-fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, onLoad: (Int) -> Unit) {
+fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, onLoad: (Int) -> Unit) {
     var text by remember { mutableStateOf("") }
     val n = customCredits(text, c)
     val shape = RoundedCornerShape(8.dp)
@@ -232,7 +232,7 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
                     },
                 )
                 val hint = when {
-                    n != null -> "${creditsLabel(n)} for ${formatMoney(customPrice(c, n), "₹")}"
+                    n != null -> "${creditsLabel(n)} for ${formatMoney(customPrice(c, n), "₹")}" + if (matched) ", ${matchedLine(n)}" else ""
                     else -> "${creditsText(c.min)} to ${creditsText(c.max)} credits"
                 }
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = if (text.isNotEmpty() && n == null) look.danger else look.muted)
@@ -249,13 +249,23 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
     }
 }
 
-/** The primary action's words: the Onboarding Offer when there is one, else Load Credits. */
-internal fun wallAction(offer: OnboardingOffer?): String = if (offer != null) "Load ${offer.credits}, Get ${offer.bonus} More" else "Load Credits"
+/** The pack the primary action buys: the chosen pack, else the first. Null when there is nothing to buy. */
+internal fun wallPick(packs: List<PaywallPack>, chosen: String?): PaywallPack? = packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
 
-/** The pack the primary action buys: the offer (checkout pack `welcome`), else the chosen pack, else the first. Null when there is nothing to buy. */
-internal fun wallPick(offer: OnboardingOffer?, packs: List<PaywallPack>, chosen: String?): PaywallPack? =
-    if (offer != null) PaywallPack(offer.key, offer.label, offer.credits, offer.price, "")
-    else packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
+/** The web's First Load Matched (wall.php, credits.php): the first load is matched once, so a load of N credits adds N. */
+internal const val FIRST_LOAD_INFO = "Your first load of credits is matched once: load any pack or amount and we add the same number."
+
+/** The matched amount shown beside a selected pack or a typed amount: "+500 Matched". */
+internal fun matchedLine(credits: Int) = "+${creditsText(credits)} Matched"
+
+/** The one-line "First Load Matched" title with its Information icon. */
+@Composable
+fun FirstLoadMatchedLine(color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("First Load Matched", style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
+        InfoTip(FIRST_LOAD_INFO, label = "About First Load Matched")
+    }
+}
 
 /** The custom load as a pack for the buyer (checkout pack `custom` with `credits`). */
 internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
@@ -283,18 +293,13 @@ fun CounselWall() {
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
         }
     }
-    val offer = view.offer
-    val pick = wallPick(offer, packs, chosen)
-    val rows = if (offer != null) listOf(
-        "Load ${creditsLabel(offer.credits)} for ${formatMoney(offer.price, "₹")}",
-        "We add ${creditsLabel(offer.bonus)} on top", "You start with ${creditsLabel(offer.total)}",
-    ) else emptyList()
+    val pick = wallPick(packs, chosen)
     val busy = buyer.buying != null || buyer.waiting
     WallDrawer(null) { WallBody(
-        title = if (offer != null) wallAction(offer) else "Load Credits",
+        title = "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
-        rows = rows, info = view.paywall?.message.orEmpty(),
-        buttons = listOfNotNull(pick?.let { p -> WallButton(wallAction(offer)) { buyer.buy(p) { tick++ } } }),
+        rows = emptyList(), info = view.paywall?.message.orEmpty(),
+        buttons = listOfNotNull(pick?.let { p -> WallButton("Load Credits") { buyer.buy(p) { tick++ } } }),
         busy = busy, note = buyer.note, art = WallArtKind.Credits, artBalance = balance ?: 0, artBelow = view.wallBelow,
         header = {
             balance?.let { b ->
@@ -308,15 +313,16 @@ fun CounselWall() {
             }
         },
     ) {
-        if (offer == null) WallPackRows(packs, chosen) { chosen = it }
-        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
+        if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
+        WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it }
+        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }
 
 /** The packs as choosable rows on a wall or paywall drawer (the chosen one, else the first, is what the primary buys). */
 @Composable
-fun WallPackRows(packs: List<PaywallPack>, chosen: String?, onChoose: (String) -> Unit) {
+fun WallPackRows(packs: List<PaywallPack>, chosen: String?, matched: Boolean = false, onChoose: (String) -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     packs.forEach { k ->
         val on = (chosen ?: packs.firstOrNull()?.key) == k.key
@@ -328,7 +334,7 @@ fun WallPackRows(packs: List<PaywallPack>, chosen: String?, onChoose: (String) -
             Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) WallText else WallMuted, modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f)) {
                 Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = WallText)
-                Text("${formatMoney(k.perCredit, "₹")} a credit", style = MaterialTheme.typography.bodySmall, color = WallMuted)
+                Text("${formatMoney(k.perCredit, "₹")} a credit" + if (matched && on) ", ${matchedLine(k.credits)}" else "", style = MaterialTheme.typography.bodySmall, color = WallMuted)
             }
             Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = WallText)
         }

@@ -232,15 +232,25 @@ fun BoardCreditsScreen() {
             refusal?.let { item { NoteLine(it, danger = true) } }
             // REQ-052: How Credits Work, before Buy Credits as on the web; hidden when the server does not send it.
             if (d.howCreditsWork.isNotEmpty()) item { HowCreditsWork(d.howCreditsWork) }
+            // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
+            d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 4.dp)) {
+                        Text("${creditsLabel(ph.credits)} A Case, Once Per Hearing", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
+                        InfoTip("A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.", label = "About the check price")
+                    }
+                }
+            }
+            if (d.firstLoadMatched) item { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
             item { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
             if (d.packs.isEmpty()) item { NoteLine("No packs are on sale just now.") }
-            else item { PackCarousel(d.packs, d, buying, pending != null) { buy(it.key) } }
+            else item { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
             // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
             d.creditView.custom?.let { c ->
                 item {
                     CustomLoadRow(
                         c, CustomLoadLook(Lex.colors.foreground, Lex.colors.secondaryForeground, Lex.colors.border, Lex.colors.danger.softText, Lex.colors.primary, Lex.colors.primaryForeground),
-                        enabled = buying == null && pending == null, busy = buying == "custom",
+                        matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
                     ) { n -> buy("custom", n) }
                 }
             }
@@ -390,7 +400,7 @@ private fun OutcomeBanner(o: PayOutcome, onClose: () -> Unit) {
  * back (smaller, dimmed). It opens on the middle pack. Dots show the place; only the card in focus can be bought.
  */
 @Composable
-private fun PackCarousel(packs: List<CreditPack>, d: CreditsData, buying: String?, pending: Boolean, onBuy: (CreditPack) -> Unit) {
+private fun PackCarousel(packs: List<CreditPack>, d: CreditsData, buying: String?, pending: Boolean, matched: Boolean, onBuy: (CreditPack) -> Unit) {
     val cardWidth = 240.dp
     val pager = rememberPagerState(initialPage = packs.size / 2) { packs.size }
     val scope = rememberCoroutineScope()
@@ -418,6 +428,8 @@ private fun PackCarousel(packs: List<CreditPack>, d: CreditsData, buying: String
                 }
             }
         }
+        // The matched amount beside the pack in focus: "+500 Matched".
+        if (matched) packs.getOrNull(pager.currentPage)?.let { Text(matchedLine(it.credits), Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             packs.forEachIndexed { i, _ ->
                 Box(Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (i == pager.currentPage) Lex.colors.foreground else Lex.colors.mutedForeground.copy(alpha = 0.4f)))

@@ -16,33 +16,42 @@ class WallTest {
     private val moshi = com.squareup.moshi.Moshi.Builder().build().adapter(Map::class.java)
     private fun view(j: String) = parseCreditView(moshi.fromJson(j))
 
-    @Test fun wallAndOfferParse() {
-        val v = view("""{"state":"exhausted","trial":null,"paywall":null,"import_gate":null,"wall":true,"wall_below":50,
-            "offer":{"key":"welcome","label":"Welcome Offer","credits":50,"bonus":50,"total":100,"price":59}}""")
-        assertTrue(v.wall); assertEquals(50, v.wallBelow)
-        val o = v.offer!!
-        assertEquals("welcome", o.key); assertEquals(50, o.credits); assertEquals(50, o.bonus); assertEquals(100, o.total); assertEquals(59.0, o.price, 0.001)
-        assertEquals("Load 50, Get 50 More", wallAction(o))
+    @Test fun wallAndFirstLoadMatchedParse() {
+        val v = view("""{"state":"exhausted","trial":null,"paywall":null,"import_gate":null,"wall":true,"wall_below":50,"offer":null,"first_load_matched":true}""")
+        assertTrue(v.wall); assertEquals(50, v.wallBelow); assertTrue(v.firstLoadMatched)
+        assertEquals("+500 Matched", matchedLine(500))
     }
 
-    @Test fun olderServerHasNoWallNoOffer() {
+    @Test fun olderServerHasNoWallNoMatch() {
         val v = view("""{"state":"low","trial":null,"paywall":null,"import_gate":null}""")
-        assertFalse(v.wall); assertNull(v.offer); assertEquals(50, v.wallBelow)
-        assertEquals("Load Credits", wallAction(null))
+        assertFalse(v.wall); assertFalse(v.firstLoadMatched); assertEquals(50, v.wallBelow)
         assertTrue(parseCreditView(null) === CreditView.UNKNOWN)
+    }
+
+    @Test fun refusalBodyCarriesFirstLoadMatched() {
+        val p = parsePaywallBody("""{"code":"insufficient_credits","title":"Buy Credits","line":"x","message":"m","action":"buy_credits","first_load_matched":true}""")!!
+        assertTrue(p.firstLoadMatched)
+    }
+
+    @Test fun creditsDataCarriesPerHearingAndMatch() {
+        val d = parseCredits(moshi.fromJson("""{"balance":10,"first_load_matched":true,"per_hearing":{"active":true,"credits":5,"from":"2026-12-13"},"costs":{}}""") as Map<String, Any?>)
+        assertTrue(d.firstLoadMatched); assertTrue(d.perHearing!!.active); assertEquals(5, d.perHearing!!.credits)
+    }
+
+    @Test fun aHandCaseWithAnEmptyCnrHasNone() {
+        assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
+        assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)
     }
 
     @Test fun wallReleasesAtTheLine() {
         assertFalse(wallReleased(49, 50)); assertTrue(wallReleased(50, 50)); assertTrue(wallReleased(100, 50))
     }
 
-    @Test fun primaryBuysTheOfferElseTheChosenPackElseTheFirst() {
+    @Test fun primaryBuysTheChosenPackElseTheFirst() {
         val a = PaywallPack("a", "A", 500, 590.0, ""); val b = PaywallPack("b", "B", 2100, 2360.0, "")
-        val o = OnboardingOffer("welcome", "Welcome", 50, 50, 100, 59.0)
-        assertEquals("welcome", wallPick(o, listOf(a, b), "b")!!.key)
-        assertEquals("b", wallPick(null, listOf(a, b), "b")!!.key)
-        assertEquals("a", wallPick(null, listOf(a, b), null)!!.key)
-        assertNull(wallPick(null, emptyList(), null))
+        assertEquals("b", wallPick(listOf(a, b), "b")!!.key)
+        assertEquals("a", wallPick(listOf(a, b), null)!!.key)
+        assertNull(wallPick(emptyList(), null))
     }
 
     private val walls = parseWalls(moshi.fromJson("""{"projects":{"title":"Projects","lines":["Lead line","Row one","Row two"],"info":"Longer.","cta":"Subscribe","state":"none"},

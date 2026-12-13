@@ -191,6 +191,9 @@ data class OrderStatus(val order: String, val status: String, val credits: Int, 
 /** One page of the credits history: how many rows there are in all, and this page's. */
 data class LedgerPage(val total: Int, val items: List<LedgerRow>)
 
+/** REQ-105: what a case costs (`per_hearing`): [active] when the per-hearing price is on, [credits] a case, [from] the date it starts. */
+data class PerHearing(val active: Boolean, val credits: Int, val from: String)
+
 data class CreditsData(
     val balance: Int,
     val expiring: List<ExpiringLot>,
@@ -212,6 +215,9 @@ data class CreditsData(
     val howCreditsWork: List<CreditTerm> = emptyList(),
     /** REQ-101: the same credit state the summary carries, so a purchase refreshes it here. */
     val creditView: CreditView = CreditView.UNKNOWN,
+    /** REQ-105: the first load is matched once; the per-hearing price (null from an older server). */
+    val firstLoadMatched: Boolean = false,
+    val perHearing: PerHearing? = null,
 )
 
 /** One point of How Credits Work: [key] (result, record, success, worth) picks the app's icon; the words are the server's. */
@@ -251,7 +257,7 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         judge = m["judge"].str(),
         ecourtsDate = m["ecourts_date"].strOrNull(),
         needsEye = m["needs_eye"] == true,
-        hasCnr = m["has_cnr"] != false,
+        hasCnr = m["has_cnr"] != false && !(m.containsKey("cnr") && m["cnr"].str().isBlank()),
         history = m["history"].list().map { DateHistoryRow(it["date"].str(), it["source"].str(), it["label"].str(), it["at"].strOrNull(), it["superseded"] == true) },
         courtDesig = m["court_line"].str(),
         judgeLine = m["judge_line"].str(),
@@ -353,6 +359,8 @@ internal fun parseCredits(d: Map<String, Any?>): CreditsData {
             .filter { it.title.isNotBlank() && it.text.isNotBlank() },
         priceChanges = d["price_changes"].list().map { PriceChange(it["action"].str(), it["label"].str(), it["now"].int(), it["next"].int(), it["from"].str()) },
         creditView = parseCreditView(d["credit_view"]),
+        firstLoadMatched = d["first_load_matched"] == true || parseCreditView(d["credit_view"]).firstLoadMatched,
+        perHearing = d["per_hearing"].map().takeIf { it.isNotEmpty() }?.let { PerHearing(it["active"] == true, it["credits"].int(), it["from"].str()) },
     )
 }
 

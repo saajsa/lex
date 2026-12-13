@@ -19,6 +19,8 @@ data class PaywallPack(val key: String, val label: String, val credits: Int, val
 data class Paywall(
     val code: String, val title: String, val line: String, val message: String,
     val cost: Int?, val balance: Int?, val action: String, val target: String, val packs: List<PaywallPack> = emptyList(),
+    /** REQ-105: the first load of credits is matched once (the 402 `board_wall` body carries it). */
+    val firstLoadMatched: Boolean = false,
 )
 
 internal val PAYWALL_ACTIONS = setOf("buy_credits", "upgrade_plan", "pay_invoice", "none")
@@ -43,7 +45,7 @@ internal fun parsePaywall(m: Map<String, Any?>, code: String = ""): Paywall? {
     return Paywall(
         code = c, title = title, line = m["line"].str().trim().ifBlank { message },
         message = message, cost = m["cost"].intOrNull(), balance = m["balance"].intOrNull(),
-        action = action, target = m["target"].str(),
+        action = action, target = m["target"].str(), firstLoadMatched = m["first_load_matched"] == true,
         packs = m["packs"].list().mapNotNull {
             val key = it["key"].str()
             if (key.isBlank()) null else PaywallPack(key, it["label"].str(), it["credits"].int(), it["price"].dbl(), it["url"].str())
@@ -77,16 +79,13 @@ data class CreditView(
     val state: CreditState, val trial: TrialCredits?, val paywall: Paywall?, val importGate: Paywall?,
     /** REQ-103: the Counsel workspace shows only the wall (balance under [wallBelow]); false from an older server. */
     val wall: Boolean = false, val wallBelow: Int = 50,
-    /** REQ-103: the Onboarding Offer (load [OnboardingOffer.credits], get [OnboardingOffer.bonus] more), once per counsel; null when none. */
-    val offer: OnboardingOffer? = null,
+    /** REQ-105: true until the first settled load, which is then matched once (the Onboarding Offer is retired; `offer` is always null). */
+    val firstLoadMatched: Boolean = false,
     /** REQ-103 A1: the custom load's bounds and rate; null when the server sends none (older server, or custom load off): the row hides. */
     val custom: CustomLoad? = null,
 ) {
     companion object { val UNKNOWN = CreditView(CreditState.Ok, null, null, null) }
 }
-
-/** `credit_view.offer`: checkout pack key `welcome`, [credits] bought for [price] rupees, [bonus] added by the firm on settlement. */
-data class OnboardingOffer(val key: String, val label: String, val credits: Int, val bonus: Int, val total: Int, val price: Double)
 
 /** The wall releases once the balance reaches the line the server named. */
 internal fun wallReleased(balance: Int, below: Int): Boolean = balance >= below
@@ -109,12 +108,6 @@ internal fun customCredits(text: String, c: CustomLoad): Int? =
 internal fun customPrice(c: CustomLoad, n: Int): Double =
     java.math.BigDecimal.valueOf(c.perCredit).multiply(java.math.BigDecimal(n)).setScale(2, java.math.RoundingMode.HALF_UP).toDouble()
 
-internal fun parseOffer(v: Any?): OnboardingOffer? {
-    val m = v.map()
-    if (m["key"].str().isBlank()) return null
-    return OnboardingOffer(m["key"].str(), m["label"].str(), m["credits"].int(), m["bonus"].int(), m["total"].int(), m["price"].dbl())
-}
-
 internal fun parseCreditView(v: Any?): CreditView {
     val m = v.map()
     if (m.isEmpty()) return CreditView.UNKNOWN
@@ -124,7 +117,7 @@ internal fun parseCreditView(v: Any?): CreditView {
         if (t.isEmpty()) null else TrialCredits(t["left"].int(), t["expires_at"].str()),
         m["paywall"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "insufficient_credits") },
         m["import_gate"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "import_needs_purchase") },
-        wall = m["wall"] == true, wallBelow = m["wall_below"].intOrNull() ?: 50, offer = parseOffer(m["offer"]),
+        wall = m["wall"] == true, wallBelow = m["wall_below"].intOrNull() ?: 50, firstLoadMatched = m["first_load_matched"] == true,
         custom = parseCustom(m),
     )
 }
