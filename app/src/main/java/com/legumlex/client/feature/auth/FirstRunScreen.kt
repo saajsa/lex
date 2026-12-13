@@ -57,8 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.R
-import com.legumlex.client.feature.board.Cormorant
 import com.legumlex.client.ui.theme.Display
+import com.legumlex.client.ui.theme.SecondaryText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Path
@@ -113,11 +113,8 @@ private const val DRIFT_MS = 12000
 private const val RISE_MS = 240
 private const val RISE_STAGGER_MS = 60
 private const val KEEP_TOP = 0.87f      // the pictures carry a sparkle mark at the lower right (below 88%): only the top 87% is ever drawn, filled to the edges
-// The workspace chooser's own colours (WorkspaceChoice.kt): ink, paper, gold, mute and hairline. Gold is the seam, the rule and the markers.
-private val GOLD = Color(0xFFF5C518)
-private val PAPER = Color(0xFFF4F3EF)
-private val MUTE = Color(0xFF6B6A65)
-private val RULE = Color(0xFFDCD9D2)
+// The sign-in screen's own colours and type (LoginScreen.kt): ink OrbInk, its yellow, its black and off-white buttons, its page colour and text roles.
+private val GOLD = DeskYellow
 private const val TITLE_START_DP = 48   // the choice title's foot above the bottom inset
 private const val TITLE_SP = 40f
 private const val SIDE_FOCUS = 0.1f    // the side photo's vertical focus (-1 top, 1 bottom): the subject sits above the cut
@@ -197,16 +194,16 @@ private fun BrandTop() {
 @Composable
 private fun Rule(alpha: Float = 1f) = Box(Modifier.width(24.dp).height(2.dp).background(GOLD.copy(alpha = alpha)))
 
-/** A title as the workspace chooser sets its name line: Cormorant Garamond Medium. */
+/** A title in the sign-in screen's big type: Barlow Condensed (Display), SemiBold, as its weekday and date. */
 @Composable
 private fun Title(text: String, size: Float, color: Color, alpha: Float = 1f, modifier: Modifier = Modifier) =
-    Text(text, fontFamily = Cormorant, fontSize = size.sp, lineHeight = (size + 2f).sp, fontWeight = FontWeight.Medium,
+    Text(text, fontFamily = Display, fontSize = size.sp, lineHeight = (size + 2f).sp, fontWeight = FontWeight.SemiBold,
         color = color.copy(alpha = color.alpha * alpha), maxLines = 1, softWrap = false, modifier = modifier)
 
-/** The chooser's eyebrow: Barlow Condensed Bold, 11sp, tracked 2.4sp, capitals. */
+/** The sign-in screen's eyebrow: labelSmall, capitals. */
 @Composable
 private fun Hint(text: String, color: Color, alpha: Float = 1f) =
-    Text(text.uppercase(), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 2.4.sp, color = color.copy(alpha = color.alpha * alpha), maxLines = 1)
+    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp), color = color.copy(alpha = color.alpha * alpha), maxLines = 1)
 
 /**
  * The choice screen. Dragging moves the seam (left widens Counsel, right widens Client; the other picture is pushed, not squashed); past 30% of the
@@ -250,7 +247,7 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
         val flingPx = with(density) { 800.dp.toPx() }
         // 'Counsel' keeps 24dp from each edge of its half: 38sp, stepping down to 32sp if it must.
         val titleSp = remember(screenW) {
-            val w = measurer.measure(AnnotatedString("Counsel"), TextStyle(fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = TITLE_SP.sp)).size.width
+            val w = measurer.measure(AnnotatedString("Counsel"), TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = TITLE_SP.sp)).size.width
             (TITLE_SP * (screenW / 2f - 2 * 24.dp.value * density.density) / w).coerceIn(32f, TITLE_SP)
         }
         // The one teaching nudge: the seam slides 24dp and back, once per launch.
@@ -325,7 +322,7 @@ private fun Half(
     val chosen = picked == side
     val other = picked != null && !chosen
     val density = LocalDensity.current
-    val panel = PAPER
+    val panel = Lex.colors.background
     val panelH = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + PANEL_DP.dp
     Box(
         modifier.width(with(density) { widthPx.coerceAtLeast(0f).toDp() }).fillMaxHeight().clipToBounds().graphicsLayer {
@@ -361,7 +358,7 @@ private fun Half(
                 Spacer(Modifier.height(12.dp))
                 Title(label, titleSp, OrbInk, alpha = if (chosen) 0f else 1f)
                 Spacer(Modifier.height(8.dp))
-                Hint(hint, MUTE, alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
+                Hint(hint, SecondaryText, alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
             }
         }
         if (other) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * exit)))
@@ -382,7 +379,7 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
     val lift = with(density) { 400.dp.toPx() }
     fun Modifier.rises(i: Int) = graphicsLayer { translationY = (1f - rise[i].value) * lift }
     val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val panel = PAPER
+    val panel = Lex.colors.background
     val ink = OrbInk
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
@@ -391,29 +388,29 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
         SidePanel(cut, w, h, 0f, 1f, panel, Modifier.fillMaxSize())
         BrandTop()
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 24.dp, end = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
-            Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(RULE).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(SideCopy.tag(side).uppercase(), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.4.sp, color = ink, maxLines = 1)
+            Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(Lex.colors.secondary).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(SideCopy.tag(side).uppercase(), style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
             }
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.rises(0)) { Title(SideCopy.heading(side), 34f, ink) }
+            Box(Modifier.rises(0).height(36.dp), contentAlignment = Alignment.CenterStart) { Text(SideCopy.heading(side), style = MaterialTheme.typography.headlineMedium, color = ink, maxLines = 1) }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.rises(1), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SideCopy.benefits(side).forEach { line ->
                     Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).background(GOLD))
                         Spacer(Modifier.width(12.dp))
-                        Text(line, fontSize = 15.sp, color = MUTE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = SecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.rises(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OneLineButton("Sign In", OrbInk, PAPER, null, Modifier.weight(1f), onSignIn)
-                OneLineButton(SideCopy.second(side), Color.White, ink, RULE, Modifier.weight(1f), onSecondary)
+                OneLineButton("Sign In", BarBlack, OffWhite, null, Modifier.weight(1f), onSignIn)
+                OneLineButton(SideCopy.second(side), OffWhite, ink, null, Modifier.weight(1f), onSecondary)
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(36.dp).rises(3).clickable(onClick = onChangeSide), contentAlignment = Alignment.Center) {
-                Text("Change Side", fontSize = 14.sp, color = MUTE, maxLines = 1)
+                Text("Change Side", style = MaterialTheme.typography.labelLarge, color = SecondaryText, maxLines = 1)
             }
         }
     }

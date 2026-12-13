@@ -482,9 +482,9 @@ private val DipOverhang = DipGeometry.OVERHANG.dp     // how far a button hangs 
 private val DipShoulder = DipGeometry.SHOULDER.dp     // each eased S
 private val DipEnd = DipGeometry.END.dp               // from the card's right edge to the dip's end
 private val DipTuck = DipGeometry.TUCK.dp             // how far the end buttons reach into the shoulders
-private val DeskYellow = androidx.compose.ui.graphics.Color(0xFFF5C518)
-private val BarBlack = androidx.compose.ui.graphics.Color(0xFF111110)   // the counsel bar's colour
-private val OffWhite = androidx.compose.ui.graphics.Color(0xFFF4F3EF)
+internal val DeskYellow = androidx.compose.ui.graphics.Color(0xFFF5C518)
+internal val BarBlack = androidx.compose.ui.graphics.Color(0xFF111110)   // the counsel bar's colour
+internal val OffWhite = androidx.compose.ui.graphics.Color(0xFFF4F3EF)
 internal val OrbInk = androidx.compose.ui.graphics.Color(0xFF151513)
 
 /**
