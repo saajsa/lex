@@ -50,10 +50,10 @@ class FirstRunTest {
         assertEquals(FirstRunAnswer.Counsel, sideSecondary(Side.Counsel))
     }
 
-    @Test fun tileEntranceIsStaggeredAndEndsAtOne() {
-        assertEquals(0f, com.legumlex.client.feature.auth.tileProgress(0f, 3), 0.0001f)
-        assertEquals(1f, com.legumlex.client.feature.auth.tileProgress(700f + 90f * 5, 5), 0.0001f)
-        assertTrue(com.legumlex.client.feature.auth.tileProgress(300f, 0) > com.legumlex.client.feature.auth.tileProgress(300f, 2))
+    @Test fun exitWeightsGrowTheChosenHalfAndShrinkTheOther() {
+        assertEquals(1f to 1f, exitWeights(0f))
+        val (a, b) = exitWeights(1f)
+        assertEquals(2f, a, 0.0001f); assertTrue(b > 0f && b < 0.01f)
     }
 
     @Test fun fourRoutesUnderTheDeskSwitchesOn() {

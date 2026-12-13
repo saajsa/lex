@@ -2,8 +2,6 @@ package com.legumlex.client.feature.auth
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,16 +13,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,85 +55,74 @@ import com.legumlex.client.ui.theme.Lex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// REQ-103 Amendment 5: the choice screen (two staggered columns of picture tiles: Counsel left, Client right) and, after it, the side's splash.
+// REQ-103 Amendment 6: the choice screen is a versus screen: two equal halves, two pictures. Counsel left (slides down from the top), Client right
+// (slides up from the bottom); a swipe or a tap chooses; the chosen half grows to full width while the other slides out.
 
-private class Tile(val res: Int, val label: String)
+private const val ENTER_MS = 600
+private const val EXIT_MS = 380
 
-private val COUNSEL_TILES = listOf(
-    Tile(R.drawable.choice_counsel_cause_list, "Cause List"), Tile(R.drawable.choice_counsel_cases, "Cases"),
-    Tile(R.drawable.choice_counsel_hearings, "Hearings"), Tile(R.drawable.choice_counsel_orders, "Orders"),
-    Tile(R.drawable.choice_counsel_court_check, "Court Check"), Tile(R.drawable.choice_counsel_courts, "Courts"),
-)
-private val CLIENT_TILES = listOf(
-    Tile(R.drawable.choice_client_matter, "Your Matter"), Tile(R.drawable.choice_client_projects, "Projects"),
-    Tile(R.drawable.choice_client_agreements, "Agreements"), Tile(R.drawable.choice_client_notices, "Notices"),
-    Tile(R.drawable.choice_client_digital_office, "Digital Office"), Tile(R.drawable.choice_client_documents, "Documents"),
-)
+/** Row weights while the exit runs: the chosen half grows from 1 to 2 while the other shrinks to (nearly) 0; [exit] is 0..1. Both stay above 0 (a weight must be). */
+internal fun exitWeights(exit: Float): Pair<Float, Float> = (1f + exit).coerceAtLeast(0.001f) to (1f - exit).coerceAtLeast(0.001f)
 
-private const val ENTER_MS = 700
-private const val STAGGER_MS = 90
-
-/** How far along tile [i] is [ms] into the entrance: 0 before its turn, 1 once its 700 ms have run (eased by the caller). */
-internal fun tileProgress(ms: Float, i: Int): Float = ((ms - i * STAGGER_MS) / ENTER_MS).coerceIn(0f, 1f)
-
-/** The choice screen. A swipe left picks Counsel, a swipe right picks Client, a tap on a column picks it; the picked column grows and the other fades. */
+/** The choice screen. A swipe left picks Counsel, a swipe right picks Client, a tap on a half picks it. */
 @Composable
 fun ChoiceScreen(onChoose: (Side) -> Unit) {
     val reduced = rememberReducedMotion()
-    val total = ENTER_MS + STAGGER_MS * (COUNSEL_TILES.size - 1)
-    val clock = remember { Animatable(if (reduced) total.toFloat() else 0f) }
-    LaunchedEffect(Unit) { if (!reduced) clock.animateTo(total.toFloat(), tween(total, easing = LinearEasing)) }
+    val enter = remember { Animatable(if (reduced) 1f else 0f) }
+    val exit = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { if (!reduced) enter.animateTo(1f, tween(ENTER_MS, easing = FastOutSlowInEasing)) }
     var picked by remember { mutableStateOf<Side?>(null) }
     val scope = rememberCoroutineScope()
     fun pick(s: Side) {
         if (picked != null) return
         picked = s
-        scope.launch { delay(if (reduced) 0 else 260); onChoose(s) }
+        scope.launch {
+            if (reduced) exit.snapTo(1f) else exit.animateTo(1f, tween(EXIT_MS, easing = FastOutSlowInEasing))
+            onChoose(s)
+        }
     }
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     var drag by remember { mutableStateOf(0f) }
-    Box(
-        Modifier.fillMaxSize().background(Lex.colors.background).statusBarsPadding().navigationBarsPadding()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { drag = 0f },
-                    onDragEnd = { swipeSide(drag, threshold)?.let(::pick); drag = 0f },
-                    onDragCancel = { drag = 0f },
-                ) { _, d -> drag += d }
-            },
+    val (chosenW, otherW) = exitWeights(exit.value)
+    Row(
+        Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = { swipeSide(drag, threshold)?.let(::pick); drag = 0f },
+                onDragCancel = { drag = 0f },
+            ) { _, d -> drag += d }
+        },
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SideColumn(Side.Counsel, "Counsel", "Swipe Left", COUNSEL_TILES, clock.value, picked, topOffset = 0, Modifier.weight(1f)) { pick(Side.Counsel) }
-            // The right column sits lower, so the two interlock.
-            SideColumn(Side.Client, "Client", "Swipe Right", CLIENT_TILES, clock.value, picked, topOffset = 48, Modifier.weight(1f)) { pick(Side.Client) }
-        }
+        Half(Side.Counsel, "Counsel", "Swipe Left", dir = -1f, enter = enter.value, exit = exit.value, picked = picked,
+            modifier = Modifier.weight(if (picked == Side.Client) otherW else if (picked == Side.Counsel) chosenW else 1f)) { pick(Side.Counsel) }
+        // The seam: one thin line between the halves.
+        if (picked == null) Box(Modifier.fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.5f)))
+        Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, picked = picked,
+            modifier = Modifier.weight(if (picked == Side.Counsel) otherW else if (picked == Side.Client) chosenW else 1f)) { pick(Side.Client) }
     }
 }
 
 @Composable
-private fun SideColumn(side: Side, title: String, hint: String, tiles: List<Tile>, ms: Float, picked: Side?, topOffset: Int, modifier: Modifier, onPick: () -> Unit) {
-    val grow by animateFloatAsState(if (picked == side) 1.04f else 1f, tween(220), label = "grow")
-    val fade by animateFloatAsState(if (picked != null && picked != side) 0.25f else 1f, tween(220), label = "fade")
-    val dir = if (side == Side.Counsel) -1f else 1f   // Counsel slides down from the top, Client slides up from the bottom
-    Column(
-        modifier.fillMaxSize().padding(top = topOffset.dp).clip(RoundedCornerShape(0.dp)).graphicsLayer { scaleX = grow; scaleY = grow; alpha = fade }.clickable(onClick = onPick),
+private fun Half(side: Side, label: String, hint: String, dir: Float, enter: Float, exit: Float, picked: Side?, modifier: Modifier, onPick: () -> Unit) {
+    val chosen = picked == side
+    val other = picked != null && !chosen
+    val pic = if (side == Side.Client) R.drawable.side_splash_client else R.drawable.side_splash_counsel
+    Box(
+        modifier.fillMaxHeight().clipToBounds().graphicsLayer {
+            // Entrance: Counsel drops in from the top, Client rises from the bottom. Exit: the other half slides out to its own side.
+            translationY = dir * (1f - enter) * size.height
+            translationX = if (other) (if (side == Side.Counsel) -1f else 1f) * exit * size.width else 0f
+            val k = if (chosen) 1f + 0.03f * minOf(1f, exit * 4f) else 1f
+            scaleX = k; scaleY = k
+        }.clickable(onClick = onPick),
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Lex.colors.foreground)
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-        Spacer(Modifier.height(12.dp))
-        // The tiles run past the foot of the screen, as in the reference; what does not fit is clipped.
-        // Unbounded height (a disabled scroll gives it), so the six tiles stack at their own size and never overlap; the box clips the rest.
-        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)).verticalScroll(rememberScrollState(), enabled = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            tiles.forEachIndexed { i, t ->
-                val p = FastOutSlowInEasing.transform(tileProgress(ms, i))
-                Column(Modifier.fillMaxWidth().graphicsLayer { translationY = dir * (1f - p) * 900.dp.toPx(); alpha = p }) {
-                    Image(
-                        painterResource(t.res), null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth(0.58f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
-                    )
-                    Text(t.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, color = Lex.colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+        // The picture fills the half, centred on the desk (Counsel) or the middle (Client).
+        Image(painterResource(pic), null, contentScale = ContentScale.Crop, alignment = Alignment.Center, modifier = Modifier.fillMaxSize())
+        // A soft dark scrim under the label; the chosen half brightens a touch (the scrim lifts).
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(180.dp).background(Color.Black.copy(alpha = if (chosen) 0.35f else 0.55f)))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
         }
     }
 }
