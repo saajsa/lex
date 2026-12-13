@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -123,13 +124,14 @@ private fun SideColumn(side: Side, title: String, hint: String, tiles: List<Tile
         Text(hint, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
         Spacer(Modifier.height(12.dp))
         // The tiles run past the foot of the screen, as in the reference; what does not fit is clipped.
-        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Unbounded height (a disabled scroll gives it), so the six tiles stack at their own size and never overlap; the box clips the rest.
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)).verticalScroll(rememberScrollState(), enabled = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tiles.forEachIndexed { i, t ->
                 val p = FastOutSlowInEasing.transform(tileProgress(ms, i))
-                Column(Modifier.fillMaxWidth().wrapContentHeight(unbounded = true).graphicsLayer { translationY = dir * (1f - p) * 900.dp.toPx(); alpha = p }) {
+                Column(Modifier.fillMaxWidth().graphicsLayer { translationY = dir * (1f - p) * 900.dp.toPx(); alpha = p }) {
                     Image(
                         painterResource(t.res), null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
+                        modifier = Modifier.fillMaxWidth(0.58f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
                     )
                     Text(t.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, color = Lex.colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
