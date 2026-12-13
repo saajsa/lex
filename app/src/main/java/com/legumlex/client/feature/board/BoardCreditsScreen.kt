@@ -203,6 +203,31 @@ fun BoardCreditsScreen() {
         } else {
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill) }
             d.forecast?.let { f -> row { Text(forecastLine(f), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground) } }
+            refusal?.let { row { NoteLine(it, danger = true) } }
+            if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, sel.ring, enabled = buying == null && pending == null) { q -> sel = sel.tap(q); if (q.pack == null) fill(q.credits) else preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) } }
+            // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
+            customAt[0] = pos
+            d.creditView.custom?.let { c ->
+                row {
+                    CustomLoadRow(
+                        c, DarkLoadLook, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, d.quickLoad) },
+                        pack = sel.pack?.let { k -> d.packs.firstOrNull { it.key == k } }?.let { PackBuy(it.key, it.credits, it.price) },
+                        matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
+                    ) { n -> sel.pack?.let { buy(it) } ?: buy("custom", n) }
+                }
+            }
+            // REQ-106: the last 10 spends, then See All (the history below)
+            if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { scope.launch { listState.animateScrollToItem(customAt[1]) } } }
+            // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
+            d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
+                row {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 4.dp)) {
+                        Text("${creditsText(ph.credits)} Credits A Case, Once Per Hearing", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
+                        InfoTip("A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.", label = "About the check price")
+                    }
+                }
+            }
             row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
@@ -239,33 +264,8 @@ fun BoardCreditsScreen() {
                     Tile(creditsText(d.spent.all), "All Time", Modifier.weight(1f).fillMaxHeight())
                 }
             }
-            refusal?.let { row { NoteLine(it, danger = true) } }
             // REQ-052: How Credits Work, before Buy Credits as on the web; hidden when the server does not send it.
             if (d.howCreditsWork.isNotEmpty()) row { HowCreditsWork(d.howCreditsWork) }
-            // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
-            d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
-                row {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 4.dp)) {
-                        Text("${creditsLabel(ph.credits)} A Case, Once Per Hearing", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                        InfoTip("A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.", label = "About the check price")
-                    }
-                }
-            }
-            if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, sel.ring, enabled = buying == null && pending == null) { q -> sel = sel.tap(q); if (q.pack == null) fill(q.credits) else preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) } }
-            // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
-            customAt[0] = pos
-            d.creditView.custom?.let { c ->
-                row {
-                    CustomLoadRow(
-                        c, DarkLoadLook, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, d.quickLoad) },
-                        pack = sel.pack?.let { k -> d.packs.firstOrNull { it.key == k } }?.let { PackBuy(it.key, it.credits, it.price) },
-                        matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
-                    ) { n -> sel.pack?.let { buy(it) } ?: buy("custom", n) }
-                }
-            }
-            // REQ-106: the last 10 spends, then See All (the history below)
-            if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends) { scope.launch { listState.animateScrollToItem(customAt[1]) } } }
             customAt[1] = pos
             item { Eyebrow("History", modifier = Modifier.padding(start = 4.dp)) }
             if (d.history.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }

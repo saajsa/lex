@@ -235,11 +235,11 @@ fun QuickLoadChips(chips: List<QuickLoad>, selected: Int?, enabled: Boolean, onP
 
 /** Recent Spends, the reference's Recent Activity: a round glyph, the label and date, and the credits with a minus sign. */
 @Composable
-fun RecentSpends(spends: List<RecentSpend>, onSeeAll: () -> Unit) {
+fun RecentSpends(spends: List<RecentSpend>, show: Int = 10, onSeeAll: () -> Unit) {
     if (spends.isEmpty()) return
     WalletPanel("Recent Spends", "See All", onSeeAll) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            spends.take(10).forEach { r ->
+            spends.take(show).forEach { r ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tile).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box1(Modifier.size(40.dp).clip(CircleShape).background(Raised)) {
                         Icon(if (r.caseId != null) Icons.Outlined.AccountBalance else Icons.Outlined.Description, null, tint = OffWhite, modifier = Modifier.size(20.dp))
