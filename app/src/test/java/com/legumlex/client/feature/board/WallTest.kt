@@ -73,6 +73,13 @@ class WallTest {
         assertFalse(src.contains("LexCard(Modifier.clickable"))
     }
 
+    @Test fun gaugeFillsByWhatIsStillExpected() {
+        val f = Forecast("2026-12-31", 400, 1000, 50)                  // 600 still expected
+        assertEquals(0.5f, gaugeFill(300, f), 0.001f); assertEquals(1f, gaugeFill(900, f), 0.001f); assertEquals(0f, gaugeFill(0, f), 0.001f)
+        assertEquals(1f, gaugeFill(5, Forecast("2026-12-31", 10, 10, 0)), 0.001f)   // nothing more expected
+        assertEquals("Short By 50 For 31 Dec", gaugeCaption(f)); assertEquals("Covers 31 Dec", gaugeCaption(f.copy(shortBy = 0)))
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)

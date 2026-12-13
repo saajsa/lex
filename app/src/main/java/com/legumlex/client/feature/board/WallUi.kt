@@ -219,12 +219,12 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
     LaunchedEffect(text) { onText(text) }
     val n = customCredits(text, c)
     val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, look.line, shape).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Custom Amount", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.text)
             InfoTip("Load any whole number of credits from ${creditsText(c.min)} to ${creditsText(c.max)}, at ${formatMoney(c.perCredit, "₹")} a credit, GST included.", label = "About a custom amount")
         }
-        Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 BasicTextField(
                     value = text, onValueChange = { v -> text = v.filter(Char::isDigit).take(7) }, singleLine = true,
@@ -248,12 +248,13 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
                 val on = enabled && !busy && x != null
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 pack?.let { ChipLine(packSummary(it, matched), look.muted, modifier = Modifier.width(148.dp)) }
+                // quiet outline until an amount is valid, then the filled primary
                 Box(
-                    Modifier.pressScale(src).width(148.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (on) look.button else look.button.copy(alpha = 0.3f))
+                    Modifier.pressScale(src).width(148.dp).height(48.dp).clip(RoundedCornerShape(12.dp))
+                        .then(if (on) Modifier.background(look.button) else Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)))
                         .clickable(interactionSource = src, indication = null, enabled = on) { x?.let(onLoad) },
                     contentAlignment = Alignment.Center,
-                ) { FitText(if (busy) "…" else loadLabel(x), look.buttonText) }
+                ) { FitText(if (busy) "…" else loadLabel(x), if (on) look.buttonText else look.text.copy(alpha = 0.6f)) }
                 }
             }
         }
@@ -334,7 +335,6 @@ fun CounselWall() {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
                 WalletCard(d.balance, d.card, d.forecast, low = true, enabled = !busy, onLoad = { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) })
-                d.forecast?.let { f -> Spacer(Modifier.height(12.dp)); Text(forecastLine(f), style = MaterialTheme.typography.titleSmall, color = WallText) }
             }
         },
     ) {

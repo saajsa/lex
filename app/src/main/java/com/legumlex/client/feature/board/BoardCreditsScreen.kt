@@ -183,7 +183,7 @@ fun BoardCreditsScreen() {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         var pos = 0
         fun LazyListScope.row(content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) { pos++; item(content = content) }
@@ -203,8 +203,7 @@ fun BoardCreditsScreen() {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill) }
-            d.forecast?.let { f -> row { Text(forecastLine(f), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground) } }
+            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
             if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
             if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, sel.ring, enabled = buying == null && pending == null) { q -> sel = sel.tap(q); if (q.pack == null) fill(q.credits) else preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) } }
