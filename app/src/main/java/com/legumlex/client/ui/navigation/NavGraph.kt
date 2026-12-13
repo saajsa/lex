@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -85,25 +86,25 @@ fun LegumNavGraph(navController: NavHostController) {
         agreement    = { id -> navController.navigate(Route.RegistryAgreement.build(id)) },
         ahcFunnel    = { navController.navigate(Route.AhcFunnel.path) },
     )
-    // App-wide screen transitions: a subtle horizontal slide + fade. Forward
-    // navigation slides in from the right; back navigation reverses it.
-    val slideDur = 300
-    val fadeDur  = 220
+    // App-wide screen transitions: a fade-through. The outgoing screen fades out over 180 ms; the incoming one fades in over 280 ms (after a short
+    // overlap) and settles from 16dp below; one easing curve, no slide from the edge, the page colour under both. Reduced motion: instant cuts.
+    val reducedMotion = com.legumlex.client.feature.board.rememberReducedMotion()
+    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+    val enter: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.EnterTransition = {
+        if (reducedMotion) androidx.compose.animation.EnterTransition.None
+        else fadeIn(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) + androidx.compose.animation.slideInVertically(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) { rise }
+    }
+    val leave: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.ExitTransition = {
+        if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(180, 0, androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     NavHost(
         navController    = navController,
         startDestination = Route.Splash.path,
-        enterTransition = {
-            slideInHorizontally(tween(slideDur)) { it / 4 } + fadeIn(tween(fadeDur))
-        },
-        exitTransition = {
-            slideOutHorizontally(tween(slideDur)) { -it / 6 } + fadeOut(tween(fadeDur))
-        },
-        popEnterTransition = {
-            slideInHorizontally(tween(slideDur)) { -it / 6 } + fadeIn(tween(fadeDur))
-        },
-        popExitTransition = {
-            slideOutHorizontally(tween(slideDur)) { it / 4 } + fadeOut(tween(fadeDur))
-        },
+        modifier = androidx.compose.ui.Modifier.background(com.legumlex.client.ui.theme.Lex.colors.background),
+        enterTransition = enter,
+        exitTransition = leave,
+        popEnterTransition = enter,
+        popExitTransition = leave,
     ) {
         // --- Auth flow ---
         composable(Route.Splash.path) {
@@ -128,6 +129,7 @@ fun LegumNavGraph(navController: NavHostController) {
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
                         // REQ-103 W4: a device with no sign-in that has never seen the first run starts there.
                         // REQ-103 A5: no sign-in: the remembered side's splash, or the choice screen.
+                        if (!signedIn) com.legumlex.client.feature.auth.VersusImages.warm(context)
                         val side = com.legumlex.client.feature.auth.launchSide(com.legumlex.client.feature.auth.SharedSideFlag(context), signedIn)
                         val to = when { !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(to) {
@@ -144,7 +146,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 navController.navigate(Route.SideSplash.build(side.tag)) { popUpTo(Route.FirstRun.path) { inclusive = true } }
             })
         }
-        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = { androidx.compose.animation.ExitTransition.None }) { entry ->
+        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = leave, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = leave) { entry ->
             val ctx = LocalContext.current
             val side = com.legumlex.client.feature.auth.Side.of(entry.arguments?.getString(Route.SideSplash.ARG)) ?: com.legumlex.client.feature.auth.Side.Client
             com.legumlex.client.feature.auth.SideSplashScreen(

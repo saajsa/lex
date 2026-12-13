@@ -57,6 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.R
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.ColorPainter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.legumlex.client.ui.theme.Display
 import com.legumlex.client.ui.theme.SecondaryText
 import androidx.compose.foundation.Canvas
@@ -131,10 +136,22 @@ internal fun titleCentre(side: Side, split: Float): Float = if (side == Side.Cou
 
 private val ease = FastOutSlowInEasing
 
+/** The two pictures, decoded once off the main thread and kept, so no screen decodes them on its first frame. */
+internal object VersusImages {
+    private val cache = java.util.concurrent.ConcurrentHashMap<Side, ImageBitmap>()
+    fun peek(side: Side): ImageBitmap? = cache[side]
+    suspend fun load(context: android.content.Context, side: Side): ImageBitmap = cache[side] ?: withContext(Dispatchers.IO) {
+        val id = if (side == Side.Client) R.drawable.versus_client else R.drawable.versus_counsel
+        android.graphics.BitmapFactory.decodeResource(context.resources, id).asImageBitmap().also { cache[side] = it }
+    }
+    suspend fun warm(context: android.content.Context) { Side.entries.forEach { load(context, it) } }
+}
+
 @Composable
 private fun versusPainter(side: Side): Painter {
-    val img = ImageBitmap.imageResource(if (side == Side.Client) R.drawable.versus_client else R.drawable.versus_counsel)
-    return remember(img) { BitmapPainter(img, srcSize = IntSize(img.width, (img.height * KEEP_TOP).toInt())) }
+    val context = LocalContext.current
+    val img by produceState(VersusImages.peek(side), side) { value = VersusImages.load(context, side) }
+    return remember(img) { img?.let { i -> BitmapPainter(i, srcSize = IntSize(i.width, (i.height * KEEP_TOP).toInt())) } ?: ColorPainter(Color.Black) }
 }
 
 /** The pair grade: Counsel a little cooler and desaturated, Client a little warmer and 8% darker, so both sit at one exposure. */
