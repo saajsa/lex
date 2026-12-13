@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.RadioButtonChecked
@@ -279,6 +280,7 @@ internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom L
  * dismissed; the header (workspace chooser, sign-out) stays above it. Buying goes through the credits checkout; once the payment settles the view is read again and the wall goes.
  */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun CounselWall() {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
@@ -318,7 +320,10 @@ fun CounselWall() {
         if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
         wallet?.let { QuickLoadChips(it.quickLoad, DarkLoadLook, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
         WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it }
-        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
+        // a Quick Load tap or Load N More brings the filled Custom Amount into view
+        val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(preset) { if (preset != null) inView.bringIntoView() }
+        view.custom?.let { c -> Box(Modifier.bringIntoViewRequester(inView)) { CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }
