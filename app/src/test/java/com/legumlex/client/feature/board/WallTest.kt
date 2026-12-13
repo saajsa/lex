@@ -126,4 +126,9 @@ class WallTest {
         assertEquals(WallArtKind.Registry, wallArtFor("registry")); assertNull(wallArtFor("bogus"))
         assertEquals(0f, phase(0.1f, 0.2f, 0.4f), 0f); assertEquals(0.5f, phase(0.3f, 0.2f, 0.4f), 0.0001f); assertEquals(1f, phase(0.9f, 0.2f, 0.4f), 0f)
     }
+
+    @Test fun trayTokensFollowTheBalance() {
+        assertEquals(0, wallTokens(wallFill(0, 50))); assertEquals(3, wallTokens(wallFill(25, 50)))
+        assertEquals(1, wallTokens(wallFill(10, 50))); assertEquals(5, wallTokens(wallFill(50, 50))); assertEquals(5, wallTokens(wallFill(500, 50)))
+    }
 }

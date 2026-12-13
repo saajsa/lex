@@ -56,6 +56,9 @@ fun reducedMotion(): Boolean {
 }
 
 /** Where [p] (0..1 overall) stands inside the window [from]..[to], clamped. */
+/** How many of the tray's five tokens a meter level shows: 0 at 0 credits, 5 at the wall line. */
+internal fun wallTokens(fill: Float): Int = kotlin.math.floor(fill.coerceIn(0f, 1f) * 5f + 0.5f).toInt()   // half up: 25 of 50 shows 3
+
 internal fun phase(p: Float, from: Float, to: Float): Float = ((p - from) / (to - from)).coerceIn(0f, 1f)
 
 /**
@@ -67,6 +70,13 @@ fun WallArt(kind: WallArtKind, ink: Color, modifier: Modifier = Modifier, height
     val reduced = reducedMotion()
     val anim = remember(kind) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(kind) { if (!reduced) anim.animateTo(1f, tween(850, easing = WallEase)) }
+    // Credits: one token per fifth of the wall line held; new ones drop in (on entry, and when credits are loaded), none at 0
+    val tokensTarget = wallTokens(fill)
+    val tokens = remember(kind) { Animatable(if (reduced) tokensTarget.toFloat() else 0f) }
+    LaunchedEffect(kind, tokensTarget) {
+        if (reduced) tokens.snapTo(tokensTarget.toFloat())
+        else tokens.animateTo(tokensTarget.toFloat(), tween(300 + 120 * kotlin.math.abs(tokensTarget - tokens.value.toInt()), easing = WallEase))
+    }
     Canvas(modifier.fillMaxWidth().height(height)) {
         val k = minOf(size.width / 320f, size.height / 180f)
         translate((size.width - 320f * k) / 2f, (size.height - 180f * k) / 2f) {
@@ -76,7 +86,7 @@ fun WallArt(kind: WallArtKind, ink: Color, modifier: Modifier = Modifier, height
                     WallArtKind.Litigation -> litigation(p, ink)
                     WallArtKind.Projects -> projects(p, ink)
                     WallArtKind.Registry -> registry(p, ink)
-                    WallArtKind.Credits -> credits(p, ink, fill)
+                    WallArtKind.Credits -> credits(p, ink, fill, tokens.value)
                 }
             }
         }
@@ -190,14 +200,14 @@ private fun DrawScope.registry(p: Float, ink: Color) {
 }
 
 /** Counsel credits: brass tokens drop into a tray beside a meter that fills to the balance; the seal marks the line the workspace opens at. */
-private fun DrawScope.credits(p: Float, ink: Color, fill: Float) {
+private fun DrawScope.credits(p: Float, ink: Color, fill: Float, tokens: Float) {
     desk(p, ink)
     // the tray
     pen(path(70f, 132f, 78f, 152f, 194f, 152f, 202f, 132f), phase(p, 0.0f, 0.3f), ink)
-    // tokens: five discs drop one after another and settle in a row
+    // tokens: as many as the balance holds ([tokens] animates up to it), each dropping in turn and settling in a row
     val xs = listOf(88f, 110f, 132f, 154f, 176f)
     xs.forEachIndexed { i, x ->
-        val t = phase(p, 0.15f + i * 0.08f, 0.45f + i * 0.08f)
+        val t = (tokens - i).coerceIn(0f, 1f)
         if (t > 0f) {
             val y = -20f + (142f - -20f) * t
             val r = Rect(x - 10f, y - 4f, x + 10f, y + 4f)
