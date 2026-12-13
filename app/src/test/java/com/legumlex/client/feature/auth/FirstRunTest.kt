@@ -65,6 +65,21 @@ class FirstRunTest {
         assertEquals(0.5f, textureShow(5f / 6f), 0.0001f); assertEquals(0f, textureShow(1f), 0.0001f)
     }
 
+    @Test fun theCutRisesLeftToRightAndLeavesThePanelItsHeight() {
+        val c = sideCut(400f, 800f, 24f, 1f)
+        assertEquals(800f - 316f - 24f, c.leftY, 0.001f)
+        assertEquals(c.leftY - 40f, c.rightY, 0.001f)
+        assertTrue(c.rightY < c.leftY && c.leftY > 800f * 0.45f)
+    }
+
+    @Test fun sideWordsAreThreeOneLineBenefitsPerSide() {
+        for (side in Side.entries) {
+            assertEquals(3, SideCopy.benefits(side).size)
+            assertTrue(SideCopy.benefits(side).all { !it.contains("—") && !it.endsWith(".") })
+        }
+        assertEquals("Open An Account", SideCopy.second(Side.Client)); assertEquals("Register As Counsel", SideCopy.second(Side.Counsel))
+    }
+
     @Test fun fourRoutesUnderTheDeskSwitchesOn() {
         val s = DeskSwitches(accountDesk = true, counselDesk = true, signUp = true)
         assertEquals(PetalRoute.GoogleSignIn, firstRunRoute(FirstRunAnswer.Matter, s))

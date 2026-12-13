@@ -65,3 +65,24 @@ object FirstRunHandoff {
     @Volatile var pending: FirstRunAnswer? = null
     fun take(): FirstRunAnswer? = pending.also { pending = null }
 }
+
+/** The side screen's light panel needs this much height (dp) plus the bottom inset: chip, heading, three rows, the buttons and Change Side with their margins. */
+const val SIDE_PANEL_DP = 316f
+
+/** The diagonal cut's two ends (px from the top): the panel's top edge at the left, and at the right, where it has risen by 10% of the width. */
+data class SideCut(val leftY: Float, val rightY: Float)
+
+fun sideCut(width: Float, height: Float, bottomInset: Float, density: Float): SideCut {
+    val left = height - (SIDE_PANEL_DP * density + bottomInset)
+    return SideCut(left, left - 0.10f * width)
+}
+
+/** The words on a side's screen, in one place. */
+object SideCopy {
+    fun tag(side: Side) = if (side == Side.Client) "Client" else "Counsel"
+    fun heading(side: Side) = if (side == Side.Client) "Your Legal Matters" else "Counsel Workspace"
+    fun benefits(side: Side): List<String> =
+        if (side == Side.Client) listOf("Your Cases And Hearings", "Consult Your Advocate", "Documents And Invoices In One Place")
+        else listOf("Daily Board Of Your Hearings", "Court Dates And Orders Tracked", "Your Cases In One Place")
+    fun second(side: Side) = if (side == Side.Client) "Open An Account" else "Register As Counsel"
+}
