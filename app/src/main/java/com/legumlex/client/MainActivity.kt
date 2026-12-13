@@ -442,7 +442,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             val bars = androidx.core.view.WindowCompat.getInsetsController(window, shellView)
             // 3-button navigation draws its own pale scrim under the bar; the Counsel page colour should show instead.
             if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = !counsel
-            val splash = currentRoute == Route.Splash.path || currentRoute == Route.SideSplash.path
+            val splash = currentRoute == Route.Splash.path || currentRoute == Route.SideSplash.path || currentRoute == Route.FirstRun.path
             val login  = currentRoute == Route.Choose.path
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
             bars.isAppearanceLightStatusBars = if (splash || door || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
