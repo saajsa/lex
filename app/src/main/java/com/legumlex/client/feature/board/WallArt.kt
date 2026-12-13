@@ -40,17 +40,15 @@ import androidx.compose.ui.unit.sp
 
 // REQ-103 Amendment 4, direction C (cut paper and shadow): the walls' scenes, ported from the owner's chosen SVGs (scratchpad
 // illustration-c, README there). Paper layers in each workspace's own tones (Litigation oxblood, Projects teal, Registry ochre, Credits
-// brass), two neutral drop shadows (near, far) drawn as stacked translucent offset copies (no blur, no bitmaps), and the Legum seal, the one
-// yellow, landing last. Every layer settles once (rise, drop, slide, pop, grow, draw) on one easing in about 900 ms; with the phone's
+// brass), two neutral drop shadows (near, far) drawn as stacked translucent offset copies (no blur, no bitmaps) (REQ-103 Amendment 5: no seal). Every layer settles once (rise, drop, slide, pop, grow, draw) on one easing in about 900 ms; with the phone's
 // animations off the final state shows at once. The scenes are the same in light and dark; only the muted label changes.
 // shortcut: the SVGs' paper grain (fractal noise, 7 %) is left out, as the README allows; add it only if the phone renders it smoothly.
 
 /** The one easing every wall uses (the SVGs' cubic-bezier(.2,.7,.2,1)). */
 val WallEase = CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
 
-/** The one accent shared by every scene: the Legum seal's yellow. */
+/** The app's yellow accent (kept for other screens; the scenes no longer carry the seal, Amendment 5). */
 val SealYellow = Color(0xFFF5C518)
-private val SealInk = Color(0xFF15130F)
 
 /** Which scene a wall carries. */
 enum class WallArtKind { Litigation, Projects, Registry, Credits }
@@ -196,23 +194,9 @@ private fun DrawScope.label(tm: TextMeasurer, s: String, x: Float, base: Float, 
     drawText(r, topLeft = Offset(left, base - r.firstBaseline))
 }
 
-/** The Legum seal at [c], radius [r]: disc, ring, 36 ticks and the mark; it pops in last (640 ms). */
-private fun DrawScope.seal(ms: Float, c: Offset, r: Float, delay: Float = 640f) = layer(ms, Fx.Pop, delay, Sh.None, pivot = c) { a ->
-    drawCircle(SealYellow.copy(alpha = a), r, c)
-    drawCircle(SealInk.copy(alpha = a), r - 3f, c, style = Stroke(1.4f))
-    for (i in 0 until 36) {
-        val t = Math.toRadians(i * 10.0); val cs = kotlin.math.cos(t).toFloat(); val sn = kotlin.math.sin(t).toFloat()
-        drawLine(SealInk.copy(alpha = a), Offset(c.x + cs * r * 0.6375f, c.y + sn * r * 0.6375f), Offset(c.x + cs * r * 0.7625f, c.y + sn * r * 0.7625f), 1f)
-    }
-    val k = r / 24f
-    listOf(floatArrayOf(-9f, -10f, 5f, 17f), floatArrayOf(-9f, 3f, 10f, 4f), floatArrayOf(4f, -7f, 5f, 17f), floatArrayOf(-1f, 6f, 10f, 4f)).forEach { (x, y, w, h) ->
-        drawRect(SealInk.copy(alpha = a), Offset(c.x + x * k, c.y + y * k), Size(w * k, h * k))
-    }
-}
-
 // ---- the walls ----------------------------------------------------------------------------------------------------------------------
 
-/** Litigation: a court beside a case file, a hearing date dropping in; the seal on the file. */
+/** Litigation: a court beside a case file, a hearing date dropping in. */
 private fun DrawScope.litigation(ms: Float, tm: TextMeasurer) {
     val paper = hex(0xFFE9DCCB); val card = hex(0xFFC9B59A); val ox = hex(0xFF7A2430); val deep = hex(0xFF3B1219)
     val ground = Path().apply { moveTo(24f, 186f); cubicTo(80f, 170f, 140f, 178f, 196f, 172f); cubicTo(252f, 166f, 282f, 168f, 296f, 174f); lineTo(296f, 200f); lineTo(24f, 200f); close() }
@@ -235,10 +219,9 @@ private fun DrawScope.litigation(ms: Float, tm: TextMeasurer) {
         box(246f, 30f, 54f, 50f, 3f, paper.copy(alpha = a)); box(246f, 30f, 54f, 14f, 3f, ox.copy(alpha = a))
         label(tm, "14", 273f, 71f, 20f, FontWeight.Medium, deep.copy(alpha = a), centre = true)
     }
-    seal(ms, Offset(256f, 146f), 16f)
 }
 
-/** Projects: a file marked TM, its stage tabs sliding out one by one (three done, the fourth to come); the seal on the file. */
+/** Projects: a file marked TM, its stage tabs sliding out one by one (three done, the fourth to come). */
 private fun DrawScope.projects(ms: Float, tm: TextMeasurer) {
     val paper = hex(0xFFDCE6E2); val mid = hex(0xFF9DBDB5); val teal = hex(0xFF1F6E6A); val deep = hex(0xFF0F3D3B)
     layer(ms, Fx.Rise, 0f, Sh.Near, silhouette = { box(30f, 40f, 200f, 150f, 6f, it) }) { a -> box(30f, 40f, 200f, 150f, 6f, deep.copy(alpha = a)) }
@@ -251,10 +234,9 @@ private fun DrawScope.projects(ms: Float, tm: TextMeasurer) {
         val c = if (i < 3) teal else mid
         layer(ms, Fx.Slide, d, if (i < 3) Sh.Far else Sh.Near, silhouette = { box(x, y, 64f, 28f, 4f, it) }) { a -> box(x, y, 64f, 28f, 4f, c.copy(alpha = a)) }
     }
-    seal(ms, Offset(190f, 156f), 16f)
 }
 
-/** Registry: an agreement over a second sheet, signed, a 30-day deadline card dropping in; the seal stamped on it. */
+/** Registry: an agreement over a second sheet, signed, a 30-day deadline card dropping in. */
 private fun DrawScope.registry(ms: Float, tm: TextMeasurer) {
     val paper = hex(0xFFF1E6CF); val mid = hex(0xFFD9C49B); val ochre = hex(0xFFC08A2B); val deep = hex(0xFF5C3F12)
     val back: DrawScope.(Color) -> Unit = { c -> rotate(4f, pivot = Offset(165f, 110f)) { box(96f, 30f, 138f, 160f, 3f, c) } }
@@ -277,12 +259,11 @@ private fun DrawScope.registry(ms: Float, tm: TextMeasurer) {
         box(248f, 70f, 56f, 64f, 4f, ochre.copy(alpha = a)); box(248f, 70f, 56f, 16f, 4f, deep.copy(alpha = a))
         label(tm, "30 days", 276f, 116f, 12f, FontWeight.Medium, paper.copy(alpha = a), centre = true)
     }
-    seal(ms, Offset(196f, 140f), 20f)
 }
 
 /**
  * Counsel credits: [n] brass tokens dropped into the tray ([tokMs] their own clock), the meter filled to [fill] with the line dashed at its
- * middle and [lineLabel] beside it, a stack beside the tray once the balance is [above] the line; the seal on the tray.
+ * middle and [lineLabel] beside it, a stack beside the tray once the balance is [above] the line.
  */
 private fun DrawScope.credits(ms: Float, tm: TextMeasurer, n: Int, tokMs: Float, fill: Float, above: Boolean, lineLabel: String, muted: Color) {
     val paper = hex(0xFFEDE3CF); val brass = hex(0xFFC9A866); val bronze = hex(0xFF8E6A22); val deep = hex(0xFF3A2B10)
@@ -304,7 +285,6 @@ private fun DrawScope.credits(ms: Float, tm: TextMeasurer, n: Int, tokMs: Float,
     if (h > 0f) layer(ms, Fx.Grow, 200f, Sh.None, pivot = Offset(261f, 178f)) { box(252f, 178f - h, 18f, h, 4f, bronze) }
     drawPath(poly(240f, 110f, 282f, 110f, close = false), deep, style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))))
     label(tm, lineLabel, 288f, 114f, 10f, FontWeight.Normal, muted, centre = false)
-    seal(ms, Offset(150f, 162f), 11f)
 }
 
 // ---- first run ----------------------------------------------------------------------------------------------------------------------
@@ -317,7 +297,6 @@ private fun DrawScope.firstMatters(ms: Float) {
     val tick = poly(70f, 82f, 80f, 92f, 104f, 66f, close = false)
     val st = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     layer(ms, Fx.Pop, 300f, Sh.Near, pivot = Offset(87f, 79f), silhouette = { drawPath(tick, it, style = st) }) { a -> drawPath(tick, ox.copy(alpha = a), style = st) }
-    seal(ms, Offset(150f, 110f), 12f)
 }
 
 /** Counsel's day: a board on the desk, four day squares popping in, the second marked. */
@@ -329,7 +308,6 @@ private fun DrawScope.firstCounsel(ms: Float) {
         val c = if (i == 1) teal else mid
         layer(ms, Fx.Pop, 200f + 60f * i, Sh.Near, pivot = Offset(x + 7f, 61f), silhouette = { box(x, 54f, 14f, 14f, 3f, it) }) { a -> box(x, 54f, 14f, 14f, 3f, c.copy(alpha = a)) }
     }
-    seal(ms, Offset(150f, 80f), 12f)
 }
 
 /** Ask: a speech bubble with two lines of text. */
@@ -342,5 +320,4 @@ private fun DrawScope.firstAsk(ms: Float) {
     layer(ms, Fx.Rise, 220f, Sh.Near, silhouette = { box(48f, 46f, 90f, 7f, 3.5f, it); box(48f, 62f, 64f, 7f, 3.5f, it) }) { a ->
         box(48f, 46f, 90f, 7f, 3.5f, ochre.copy(alpha = a)); box(48f, 62f, 64f, 7f, 3.5f, mid.copy(alpha = a))
     }
-    seal(ms, Offset(160f, 36f), 12f)
 }
