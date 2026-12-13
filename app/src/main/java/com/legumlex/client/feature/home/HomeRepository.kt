@@ -101,8 +101,19 @@ internal fun parseWorkspaces(d: Map<String, Any?>?): Workspaces {
         reports       = n(f, "reports"),
         consultationsOffered = d["consultations_offered"] as? Boolean ?: true,
         available     = available,
+        walls         = parseWalls(d["walls"]),
     )
 }
+
+/** `walls` from dashboard/workspaces: only a workspace with a title is a wall; anything else is ignored. */
+internal fun parseWalls(v: Any?): Map<String, WorkspaceWall> =
+    (v as? Map<*, *>).orEmpty().mapNotNull { (k, w) ->
+        val m = w as? Map<*, *> ?: return@mapNotNull null
+        val title = (m["title"] as? String).orEmpty().trim()
+        if (k !is String || title.isBlank()) null
+        else k to WorkspaceWall(title, (m["lines"] as? List<*>).orEmpty().mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } },
+            (m["info"] as? String).orEmpty(), (m["cta"] as? String).orEmpty().ifBlank { "Subscribe" }, (m["state"] as? String).orEmpty().ifBlank { "none" })
+    }.toMap()
 
 private fun Map<String, Any?>?.data(): Map<String, Any?>? {
     if (this == null) return null

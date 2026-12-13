@@ -289,6 +289,12 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val serverPaused by com.legumlex.client.feature.board.BoardHub.paused.collectAsState()
     val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
 
+    // REQ-103: the Counsel credit wall replaces the whole workspace (the header, with the chooser and Sign Out, stays); a pending, paused or suspended
+    // counsel is exempt on the server and never gets `wall`.
+    val wallFlag by com.legumlex.client.feature.board.BoardHub.wallFlag.collectAsState()
+    val creditView by com.legumlex.client.feature.board.BoardHub.view.collectAsState()
+    val walled = counsel && !paused && (creditView.wall || wallFlag)
+
     // REQ-089: the first-run tour (once per person and mode) and the hint cards. The notification rationale of REQ-087 waits for the tour.
     val tourPrefs = remember { com.legumlex.client.tour.SharedTourPrefs(context) }
     val tourRegistry = remember { com.legumlex.client.tour.TourRegistry() }
@@ -415,7 +421,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 com.legumlex.client.feature.board.PaywallHost(onCredits = { navController.navigateTab(Route.BoardCredits.path) })
             }
         } },
-        bottomBar = { if (showAppFooter(currentRoute) && !waiting) LegumBottomBar(navController, lead, counsel) },
+        bottomBar = { if (showAppFooter(currentRoute) && !waiting && !walled) LegumBottomBar(navController, lead, counsel) },
     ) { innerPadding ->
         // The paper grain is the page's alone: the header and bottom bar are
         // solid chrome, so the three read as frame and paper. The splash and
@@ -458,7 +464,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {
-                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController) }
+                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { if (walled) com.legumlex.client.feature.board.CounselWall() else LegumNavGraph(navController) }
                 }
             }
             // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.

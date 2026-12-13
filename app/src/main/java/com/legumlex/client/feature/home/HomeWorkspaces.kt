@@ -100,14 +100,18 @@ internal fun WorkspaceEntrances(
     onLitigation: () -> Unit,
     onProjects: () -> Unit,
     onRegistry: () -> Unit,
+    onWall: (String) -> Unit = {},
 ) {
+    // REQ-103: an inactive Projects or Registry card with a wall opens the wall; "Request Sent" once the client has asked.
+    fun wallOf(key: String): (() -> Unit)? = if (entranceState(key, ws.offered, ws.available, ws.walls) is EntranceState.Wall) ({ onWall(key) }) else null
+    fun label(key: String) = if (ws.walls[key]?.requested == true) "Request Sent" else "Not Yet Opened"
     val tiles = listOf(
         Entrance(Workspace.Litigation, "Litigation", "Your matter, your cases with us",
-            "Your matters before a court: hearings, orders and notices.", if (entranceActive("litigation", ws.offered, ws.available)) onLitigation else null),
+            "Your matters before a court: hearings, orders and notices.", if (entranceActive("litigation", ws.offered, ws.available)) onLitigation else null, closed = label("litigation")),
         Entrance(Workspace.Projects, "Projects", "Your work with us",
-            "Work we run for you, and its tasks.", if (entranceActive("projects", ws.offered, ws.available)) onProjects else null),
+            "Work we run for you, and its tasks.", if (entranceActive("projects", ws.offered, ws.available)) onProjects else null, closed = label("projects"), onWall = wallOf("projects")),
         Entrance(Workspace.Registry, "Registry", "Your agreements with us",
-            "Your agreements and their deadlines.", if (entranceActive("registry", ws.offered, ws.available)) onRegistry else null),
+            "Your agreements and their deadlines.", if (entranceActive("registry", ws.offered, ws.available)) onRegistry else null, closed = label("registry"), onWall = wallOf("registry")),
     )  // REQ-100 A4: all three always show; one the platform has switched off, or not offered to this client, is inactive
     val pager = rememberPagerState { tiles.size }
     val scope = rememberCoroutineScope()
@@ -178,7 +182,7 @@ private fun EntranceCard(t: Entrance, focus: Float, modifier: Modifier = Modifie
             .height(248.dp)
             .clip(RoundedCornerShape(30.dp))
             .background(bg)
-            .then(if (offered) Modifier.clickable(onClick = t.onEnter!!) else Modifier),
+            .then(if (offered) Modifier.clickable(onClick = t.onEnter!!) else if (t.onWall != null) Modifier.clickable(onClick = t.onWall) else Modifier),
     ) {
         if (onPicture) {
             androidx.compose.foundation.Image(
@@ -215,7 +219,7 @@ private fun EntranceCard(t: Entrance, focus: Float, modifier: Modifier = Modifie
                 modifier = if (onPicture) Modifier.fillMaxWidth(TextPanel * 0.88f) else Modifier)
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (!offered) Text("Not Yet Opened", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub, modifier = Modifier.weight(1f))
+                if (!offered) Text(t.closed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = sub, modifier = Modifier.weight(1f))
                 else Spacer(Modifier.weight(1f))
                 if (offered) Box(
                     Modifier.requiredSize(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(chip),
@@ -238,7 +242,11 @@ private fun entranceIcon(w: Workspace) = when (w) {
     Workspace.Registry   -> Icons.Outlined.Description
 }
 
-private data class Entrance(val workspace: Workspace, val title: String, val eyebrow: String, val description: String, val onEnter: (() -> Unit)?, val cta: String = "Enter")
+private data class Entrance(
+    val workspace: Workspace, val title: String, val eyebrow: String, val description: String, val onEnter: (() -> Unit)?, val cta: String = "Enter",
+    /** What an inactive card says ("Not Yet Opened", or "Request Sent"), and what a tap on it opens (its wall), if it has one. */
+    val closed: String = "Not Yet Opened", val onWall: (() -> Unit)? = null,
+)
 
 /** Consultations · Active · Resolved · Written Reports. */
 @Composable
@@ -280,3 +288,17 @@ fun fitTitleSize(current: Float, textWidth: Float, available: Float, min: Float)
 /** REQ-100 A4: a card is tappable only when the workspace is offered to this client AND on (`available` null, an older server, lets offered decide). */
 fun entranceActive(key: String, offered: Collection<String>, available: Set<String>?): Boolean =
     key in offered && com.legumlex.client.feature.workspace.WorkspaceSwitches.on(key, available)
+
+/** What a card is: tappable into its workspace, closed with a wall to open, or closed and inert (REQ-103). */
+sealed interface EntranceState {
+    data object Active : EntranceState
+    data object Wall : EntranceState
+    data object Inactive : EntranceState
+}
+
+/** Active when offered and on; otherwise a Wall when the server sent one for it (old server without walls: Inactive, as before). */
+fun entranceState(key: String, offered: Collection<String>, available: Set<String>?, walls: Map<String, WorkspaceWall>): EntranceState = when {
+    entranceActive(key, offered, available) -> EntranceState.Active
+    key in walls -> EntranceState.Wall
+    else -> EntranceState.Inactive
+}

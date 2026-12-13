@@ -57,7 +57,12 @@ object BoardHub {
     /** REQ-101: the credit state, trial and paywall cards as the server last said (summary or credits); UNKNOWN until it sends them. */
     private val _view = MutableStateFlow(CreditView.UNKNOWN)
     val view: StateFlow<CreditView> = _view.asStateFlow()
-    fun setView(v: CreditView) { _view.value = v }
+    fun setView(v: CreditView) { _view.value = v; if (!v.wall) _wallFlag.value = false }
+
+    /** REQ-103: a board route answered 402 `board_wall` (set by the HTTP layer); cleared when the server's credit_view says the wall is gone. */
+    private val _wallFlag = MutableStateFlow(false)
+    val wallFlag: StateFlow<Boolean> = _wallFlag.asStateFlow()
+    fun markWall() { _wallFlag.value = true }
 
     /** The web's counsel-page notice, as board/today last said (null: nothing to tell). */
     private val _notice = MutableStateFlow<AccountNotice?>(null)
@@ -71,6 +76,9 @@ object BoardHub {
     fun applyBalance(balance: Int) {
         val old = _chip.value
         _chip.value = Chip(balance, old?.low == true && balance <= old.balance)
+        // REQ-103: the wall goes the moment the balance reaches the line (the server's own view follows on the next summary).
+        val v = _view.value
+        if ((v.wall || _wallFlag.value) && wallReleased(balance, v.wallBelow)) { _view.value = v.copy(wall = false); _wallFlag.value = false }
     }
 
     /** The day chosen on the Calendar (yyyy-MM-dd): the bar's Print prints it; null until a day is chosen (today then). */
@@ -96,9 +104,9 @@ object BoardHub {
     fun setAlertsUnread(n: Int) { _alertsUnread.value = n.coerceAtLeast(0) }
     suspend fun refreshAlerts(context: Context) { BoardRepository(context).alertsUnread().onSuccess { setAlertsUnread(it) } }
 
-    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _chosen.value = null; seenToday = null }
+    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _wallFlag.value = false; _chosen.value = null; seenToday = null }
 
-    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account; _view.value = summary.creditView }
+    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account; setView(summary.creditView) }
 
     /** The server refused the board (404 board_off, 403): hide it. */
     fun hide() { _unreachable.value = false; _access.value = BoardAccess.No }

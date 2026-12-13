@@ -129,6 +129,7 @@ fun HomeScreen(
     onOpenLitigation: () -> Unit = {},
     onOpenProjects: () -> Unit = {},
     onOpenRegistry: () -> Unit = {},
+    onOpenWall: (String) -> Unit = {},
     onOpenConsultations: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
     onOpenInvoice: (String) -> Unit = {},
@@ -250,6 +251,7 @@ fun HomeScreen(
                 onOpenLitigation    = onOpenLitigation,
                 onOpenProjects      = onOpenProjects,
                 onOpenRegistry      = onOpenRegistry,
+                onOpenWall          = onOpenWall,
                 onOpenConsultations = onOpenConsultations,
                 onOpenCalendar      = onOpenCalendar,
                 onOpenInvoice       = onOpenInvoice,
@@ -301,6 +303,7 @@ private fun HomeContent(
     onOpenLitigation: () -> Unit,
     onOpenProjects: () -> Unit,
     onOpenRegistry: () -> Unit,
+    onOpenWall: (String) -> Unit,
     onOpenConsultations: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenInvoice: (String) -> Unit,
@@ -387,6 +390,7 @@ private fun HomeContent(
                     onLitigation = onOpenLitigation,
                     onProjects   = onOpenProjects,
                     onRegistry   = onOpenRegistry,
+                    onWall       = onOpenWall,
                 )
                 }
                 // Figures only for a contact who may open consultations (REQ-072 W2-7): zeros would mislead.

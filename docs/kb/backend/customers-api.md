@@ -382,3 +382,5 @@ Mismatches visible in code: (1) notice `fee`, "Awaiting Payment", `view_only`, `
 - Has e3027f0 been deployed to production?
 
 - **REQ-096 (2026-12-10, additive):** each board case carries `check_text` (string or null: the server's words for its check) and `check_paused` (bool). The app shows `check_text` and nothing when null or absent.
+
+**Workspace walls (REQ-103 W1, additive, web commit pending)**: `dashboard/workspaces` `data.walls` = `{projects?, registry?}` of `{title, lines[], info, cta: "Subscribe", state: none|requested}`, present only for a workspace closed to this client (`available` is now per client: staff can open a workspace for one client while the platform switch is off). `POST dashboard/subscribe {workspace}` sends one enquiry through the enquiry funnel (taken free; matter check, verified mobile and the hourly limit apply): 200 `{state: "requested"}`; refusals carry `code` (`wall_unknown`, `wall_open`, `api_no_email`, `phone_required`, `phone_unverified`, `rate_limited` + `retry_after_minutes`, `check_details`, `api_unavailable`) and `message`. Full entry: web `docs/agents/coordination/contracts.md`, 2026-12-13 REQ-103 W1.

@@ -73,8 +73,26 @@ data class TrialCredits(val left: Int, val expiresAt: String)
  * `credit_view` as the server sends it (REQ-101, additive; absent from a server that does not send it, then [UNKNOWN] and nothing extra shows):
  * the header state, the trial left, the Buy Credits card for a low or empty balance, and the import gate for a counsel who has bought nothing.
  */
-data class CreditView(val state: CreditState, val trial: TrialCredits?, val paywall: Paywall?, val importGate: Paywall?) {
+data class CreditView(
+    val state: CreditState, val trial: TrialCredits?, val paywall: Paywall?, val importGate: Paywall?,
+    /** REQ-103: the Counsel workspace shows only the wall (balance under [wallBelow]); false from an older server. */
+    val wall: Boolean = false, val wallBelow: Int = 50,
+    /** REQ-103: the Onboarding Offer (load [OnboardingOffer.credits], get [OnboardingOffer.bonus] more), once per counsel; null when none. */
+    val offer: OnboardingOffer? = null,
+) {
     companion object { val UNKNOWN = CreditView(CreditState.Ok, null, null, null) }
+}
+
+/** `credit_view.offer`: checkout pack key `welcome`, [credits] bought for [price] rupees, [bonus] added by the firm on settlement. */
+data class OnboardingOffer(val key: String, val label: String, val credits: Int, val bonus: Int, val total: Int, val price: Double)
+
+/** The wall releases once the balance reaches the line the server named. */
+internal fun wallReleased(balance: Int, below: Int): Boolean = balance >= below
+
+internal fun parseOffer(v: Any?): OnboardingOffer? {
+    val m = v.map()
+    if (m["key"].str().isBlank()) return null
+    return OnboardingOffer(m["key"].str(), m["label"].str(), m["credits"].int(), m["bonus"].int(), m["total"].int(), m["price"].dbl())
 }
 
 internal fun parseCreditView(v: Any?): CreditView {
@@ -86,6 +104,7 @@ internal fun parseCreditView(v: Any?): CreditView {
         if (t.isEmpty()) null else TrialCredits(t["left"].int(), t["expires_at"].str()),
         m["paywall"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "insufficient_credits") },
         m["import_gate"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "import_needs_purchase") },
+        wall = m["wall"] == true, wallBelow = m["wall_below"].intOrNull() ?: 50, offer = parseOffer(m["offer"]),
     )
 }
 

@@ -44,6 +44,15 @@ object ApiClient {
                         .proceed(req.newBuilder().removeHeader("X-Long-Call").build())
                 } else chain.proceed(req)
             }
+            // REQ-103: a 402 `board_wall` from any board route puts the Counsel wall up (the body is only peeked; the caller still reads it).
+            .addInterceptor { chain ->
+                val res = chain.proceed(chain.request())
+                if (res.code == 402 && chain.request().url.encodedPath.contains("/board/")) {
+                    val body = runCatching { res.peekBody(16_384).string() }.getOrDefault("")
+                    if ("\"board_wall\"" in body) com.legumlex.client.feature.board.BoardHub.markWall()
+                }
+                res
+            }
             .addInterceptor(AuthInterceptor(TokenStore(appContext)))
             .addInterceptor(logging)
             .connectTimeout(20, TimeUnit.SECONDS)

@@ -197,7 +197,14 @@ data class Workspaces(
     val consultationsOffered: Boolean = true,
     /** Workspaces switched on for the platform (REQ-100); null from an older server, which switches nothing off. */
     val available: Set<String>? = null,
+    /** REQ-103: the wall of each workspace closed to this client (`walls`, keyed projects | registry); empty from an older server. */
+    val walls: Map<String, WorkspaceWall> = emptyMap(),
 )
+
+/** One workspace wall as the server words it: [lines] first is the lead, the rest the rows; [info] sits behind the (i); [state] none | requested. */
+data class WorkspaceWall(val title: String, val lines: List<String>, val info: String, val cta: String, val state: String) {
+    val requested: Boolean get() = state == "requested"
+}
 
 data class HomeData(
     val firstName: String,

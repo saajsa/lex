@@ -218,6 +218,7 @@ fun CreditBanners() {
     val notice by BoardHub.notice.collectAsState()
     val shape = RoundedCornerShape(8.dp)
     val pending = notice?.state == "pending"
+    if (view.wall) return   // REQ-103: the wall is the whole screen then
     @Composable fun Strip(text: String, tip: String?, danger: Boolean = false, action: (@Composable () -> Unit)? = null) {
         val pal = if (danger) Lex.colors.danger else null
         Row(

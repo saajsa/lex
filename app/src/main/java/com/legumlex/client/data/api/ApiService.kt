@@ -84,6 +84,11 @@ interface ApiService {
     @GET("dashboard/workspaces")
     suspend fun workspaces(): Map<String, Any?>
 
+    /** REQ-103: Subscribe on a workspace wall: one free enquiry through the funnel; {data:{state:"requested"}}. */
+    @FormUrlEncoded
+    @POST("dashboard/subscribe")
+    suspend fun subscribeWorkspace(@Field("workspace") workspace: String): Map<String, Any?>
+
     @GET("profile")
     suspend fun profile(): Map<String, Any?>
 
