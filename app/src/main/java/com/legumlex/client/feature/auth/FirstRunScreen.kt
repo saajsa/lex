@@ -115,6 +115,7 @@ private const val ENTER_MS = 600
 private const val EXIT_MS = 330
 private const val RETURN_MS = 250
 private const val DRIFT_MS = 12000
+private const val HANDOFF_MS = 350
 private const val RISE_MS = 240
 private const val RISE_STAGGER_MS = 60
 private const val KEEP_TOP = 0.87f      // the pictures carry a sparkle mark at the lower right (below 88%): only the top 87% is ever drawn, filled to the edges
@@ -135,6 +136,18 @@ internal fun textureShow(exit: Float): Float = 1f - ((exit - 2f / 3f) * 3f).coer
 internal fun titleCentre(side: Side, split: Float): Float = if (side == Side.Counsel) split / 2f else 1f - (1f - split) / 2f
 
 private val ease = FastOutSlowInEasing
+
+/** How much of the page colour lies over the side's picture on the sign-in screen. */
+const val SIDE_OVERLAY = 0.85f
+
+/** The sign-in screen's background when it was reached from a side: that side's picture full-bleed, the page colour at 85% over it. */
+@Composable
+internal fun SideBackdrop(side: Side) {
+    Box(Modifier.fillMaxSize()) {
+        Picture(side, bias = 0f, grain = false) { 1.04f }
+        Box(Modifier.fillMaxSize().background(Lex.colors.background.copy(alpha = SIDE_OVERLAY)))
+    }
+}
 
 /** The two pictures, decoded once off the main thread and kept, so no screen decodes them on its first frame. */
 internal object VersusImages {
@@ -167,11 +180,11 @@ private fun grade(side: Side): ColorFilter {
  * light bloom at its window, a soft vignette, and the app's paper grain. [scale] is the entrance settle, the drift and the exit zoom.
  */
 @Composable
-private fun Picture(side: Side, bias: Float = 0f, scale: () -> Float) {
+internal fun Picture(side: Side, bias: Float = 0f, grain: Boolean = true, scale: () -> Float) {
     val filter = remember(side) { grade(side) }
     val painter = versusPainter(side)
     val windowX = if (side == Side.Counsel) 0.3f else 0.74f
-    Box(Modifier.fillMaxSize().grain()) {
+    Box(Modifier.fillMaxSize().then(if (grain) Modifier.grain() else Modifier)) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { val k = scale(); scaleX = k; scaleY = k }.drawWithContent {
                 drawContent()
@@ -398,12 +411,22 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
     val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
     val panel = Lex.colors.background
     val ink = OrbInk
+    // The hand-off to the sign-in screen: the panel drops out, the page colour washes up over the picture (which grows to full height), the brand
+    // row fades; then the sign-in opens on exactly this picture.
+    val go = remember { Animatable(0f) }
+    val handScope = rememberCoroutineScope()
+    fun handOff(then: () -> Unit) {
+        if (go.isRunning || go.value > 0f) return
+        if (reduced) then() else handScope.launch { go.animateTo(1f, tween(HANDOFF_MS, easing = ease)); then() }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
         val cut = sideCut(w, h, nav, density.density)
-        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(with(density) { cut.leftY.toDp() })) { Picture(side, bias = SIDE_FOCUS) { 1.04f } }
+        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(with(density) { lerp(cut.leftY, h, go.value).toDp() })) { Picture(side, bias = SIDE_FOCUS * (1f - go.value)) { 1.04f } }
+        Box(Modifier.fillMaxSize().background(panel.copy(alpha = SIDE_OVERLAY * go.value)))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - go.value }) { BrandTop() }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = (go.value / 0.86f).coerceAtMost(1f) * size.height * 0.7f }) {
         SidePanel(cut, w, h, 0f, 1f, panel, Modifier.fillMaxSize())
-        BrandTop()
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 24.dp, end = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
             Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(Lex.colors.secondary).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(SideCopy.tag(side).uppercase(), style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
@@ -422,13 +445,14 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.rises(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OneLineButton("Sign In", BarBlack, OffWhite, null, Modifier.weight(1f), onSignIn)
-                OneLineButton(SideCopy.second(side), OffWhite, ink, null, Modifier.weight(1f), onSecondary)
+                OneLineButton("Sign In", BarBlack, OffWhite, null, Modifier.weight(1f), { handOff(onSignIn) })
+                OneLineButton(SideCopy.second(side), OffWhite, ink, null, Modifier.weight(1f), { handOff(onSecondary) })
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(36.dp).rises(3).clickable(onClick = onChangeSide), contentAlignment = Alignment.Center) {
                 Text("Change Side", style = MaterialTheme.typography.labelLarge, color = SecondaryText, maxLines = 1)
             }
+        }
         }
     }
 }

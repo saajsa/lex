@@ -92,7 +92,8 @@ fun LegumNavGraph(navController: NavHostController) {
     val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
     val enter: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.EnterTransition = {
         if (reducedMotion) androidx.compose.animation.EnterTransition.None
-        else fadeIn(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) + androidx.compose.animation.slideInVertically(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) { rise }
+        else fadeIn(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) + androidx.compose.animation.slideInVertically(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing)) { rise } +
+            androidx.compose.animation.scaleIn(tween(280, 90, androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.98f)
     }
     val leave: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.ExitTransition = {
         if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(180, 0, androidx.compose.animation.core.FastOutSlowInEasing))
@@ -146,15 +147,15 @@ fun LegumNavGraph(navController: NavHostController) {
                 navController.navigate(Route.SideSplash.build(side.tag)) { popUpTo(Route.FirstRun.path) { inclusive = true } }
             })
         }
-        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = leave, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = leave) { entry ->
+        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { if (targetState.destination.route == Route.Login.path) androidx.compose.animation.ExitTransition.None else leave() }, popEnterTransition = enter, popExitTransition = leave) { entry ->
             val ctx = LocalContext.current
             val side = com.legumlex.client.feature.auth.Side.of(entry.arguments?.getString(Route.SideSplash.ARG)) ?: com.legumlex.client.feature.auth.Side.Client
             com.legumlex.client.feature.auth.SideSplashScreen(
                 side,
-                onSignIn = { navController.navigate(Route.Login.path) { popUpTo(Route.SideSplash.path) { inclusive = true } } },
+                onSignIn = { navController.navigate(Route.Login.path) },
                 onSecondary = {
                     com.legumlex.client.feature.auth.FirstRunHandoff.pending = com.legumlex.client.feature.auth.sideSecondary(side)
-                    navController.navigate(Route.Login.path) { popUpTo(Route.SideSplash.path) { inclusive = true } }
+                    navController.navigate(Route.Login.path)
                 },
                 onChangeSide = {
                     com.legumlex.client.feature.auth.SharedSideFlag(ctx).clear()
@@ -162,7 +163,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 },
             )
         }
-        composable(Route.Login.path) {
+        composable(Route.Login.path, enterTransition = { if (initialState.destination.route == Route.SideSplash.path) androidx.compose.animation.EnterTransition.None else enter() }) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
             LoginScreen(
@@ -171,7 +172,7 @@ fun LegumNavGraph(navController: NavHostController) {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))
                         val home = when { lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
-                        navController.navigate(home) { popUpTo(Route.Login.path) { inclusive = true } }
+                        navController.navigate(home) { popUpTo(0) { inclusive = true } }
                     }
                 },
                 onAskLexIntelligence = { navController.navigate(Route.NewConsultation.build()) },
@@ -179,7 +180,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 onOnboard = { navController.navigate(Route.NewConsultation.build(account = true)) },
                 onRegisterCounsel = { navController.navigate(Route.CounselRegister.path) },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
-                onReplayFirstRun = { navController.navigate(Route.FirstRun.path) { popUpTo(Route.Login.path) { inclusive = true } } },
+                onReplayFirstRun = { navController.navigate(Route.FirstRun.path) { popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Route.DeskSample.path) {

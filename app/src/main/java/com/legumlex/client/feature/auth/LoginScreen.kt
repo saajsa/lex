@@ -25,6 +25,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -210,7 +211,17 @@ fun LoginScreen(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Lex.colors.background).grain()) {
+    // Reached from a side's screen: that side's picture lies behind everything, the page colour at 85% over it (the design above it is unchanged).
+    val backdrop = remember { SharedSideFlag(context).side() }
+    // The page rises in after the hand-off: the card, then the orb, then the date, 60 ms apart.
+    val flow = remember { List(3) { Animatable(if (still || backdrop == null) 1f else 0f) } }
+    LaunchedEffect(Unit) { flow.forEachIndexed { i, a -> if (a.value < 1f) launch { delay(i * 60L); a.animateTo(1f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) } } }
+    fun Modifier.flowIn(i: Int, from: Float = 1f): Modifier = graphicsLayer {
+        val p = flow[i].value
+        alpha = p; translationY = (1f - p) * 24.dp.toPx(); val k = from + (1f - from) * p; scaleX = k; scaleY = k
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (backdrop == null) Modifier.background(Lex.colors.background) else Modifier).grain()) {
+        if (backdrop != null) SideBackdrop(backdrop)
         // The screen's height less the bars and the page's own padding: the content is at least this tall, so the date block
         // takes the room left at the foot without moving the cards; a short screen scrolls instead.
         val bars = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -243,6 +254,7 @@ fun LoginScreen(
             }
 
             // The card, with Email and Google on its bottom edge (all hidden during the code step; no envelope in the Email view).
+            Box(Modifier.flowIn(0)) {
             SignInCard(
                 onBottom = { squaresBottom = it },
                 actions = edgeActions(codeStep = onCodeStep, emailView = view == LoginView.Email, demo = demo), busy = isLoading,
@@ -281,6 +293,8 @@ fun LoginScreen(
                 }
             }
 
+            }
+
             // Debug builds only: one small chip with the test sign-ins; nothing in a release build.
             val debug = debugSignIns(BuildConfig.DEBUG, BuildConfig.DEV_LOGIN_EMAIL, BuildConfig.DEV_ADV_PASSWORD, BuildConfig.DEV_ADV_EMAIL, BuildConfig.DEV_ADV_EMPTY_EMAIL)
             // In debug builds the chip also leads to the desk's sample conversation, even with no test sign-ins configured.
@@ -315,8 +329,8 @@ fun LoginScreen(
             // it goes while the chat is open and its place stays. The date and maxim stay at the foot.
             // The AI texture fills the space round the orb (below the chip and the squares, above the date), behind the orb, its ripple and the arc.
             if (!demo) Box(Modifier.fillMaxWidth()) {
-                AiTexture(Modifier.matchParentSize(), heightDp = ORB_GAP + ORB_BOX + with(density) { belowPx.toDp().value }, hubYDp = ORB_GAP + ORB_BOX / 2f, show = texAlpha, reduced = still, ink = PrimaryText)
-                Column {
+                AiTexture(Modifier.matchParentSize().flowIn(1, 0.8f), heightDp = ORB_GAP + ORB_BOX + with(density) { belowPx.toDp().value }, hubYDp = ORB_GAP + ORB_BOX / 2f, show = texAlpha, reduced = still, ink = PrimaryText)
+                Column(Modifier.flowIn(1, 0.8f)) {
                     // The first-time hint sits in the band above the button, centred on it, with a pointer down to it; not while the arc is open.
                     Box(Modifier.fillMaxWidth().height(ORB_GAP.dp), contentAlignment = Alignment.BottomCenter) {
                         if (hintOn && !chat && !arcOpen) OrbHintBubble(
@@ -341,7 +355,7 @@ fun LoginScreen(
             ) {
                 Column {
                     Spacer(Modifier.height(FootGeometry.GAP_ABOVE.dp))
-                    DateAndMaxim(Modifier.padding(start = 20.dp, end = 20.dp))
+                    DateAndMaxim(Modifier.flowIn(2).padding(start = 20.dp, end = 20.dp))
                 }
             }
             if (chat) Spacer(Modifier.height(panelH))
