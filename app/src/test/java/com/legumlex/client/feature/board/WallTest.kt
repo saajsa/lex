@@ -38,6 +38,18 @@ class WallTest {
         assertTrue(d.firstLoadMatched); assertTrue(d.perHearing!!.active); assertEquals(5, d.perHearing!!.credits)
     }
 
+    @Test fun walletParsesAndWords() {
+        val d = parseCredits(moshi.fromJson("""{"balance":1240,"costs":{},"card":{"name":"A Counsel","enrolment":""},
+            "quick_load":[{"credits":50,"price":59,"matched":50},{"credits":1000,"price":1100.5,"matched":0}],
+            "recent_spends":[{"label":"State v. Rao","case_id":null,"date":"2026-12-10","credits":3}],
+            "forecast":{"month_end":"2026-12-31","spent":400,"expected":1240,"short_by":50}}""") as Map<String, Any?>)
+        assertEquals("", d.card!!.enrolment); assertEquals(2, d.quickLoad.size); assertEquals(50, d.quickLoad[0].matched)
+        assertNull(d.recentSpends[0].caseId); assertEquals("-3", spendText(d.recentSpends[0].credits))
+        assertEquals("About 1,240 Credits By 31 Dec", forecastLine(d.forecast!!)); assertEquals(50, d.forecast!!.shortBy)
+        assertTrue(quickSub(d.quickLoad[0]).endsWith("+50 Matched")); assertFalse(quickSub(d.quickLoad[1]).contains("Matched"))
+        assertNull(parseCredits(mapOf<String, Any?>("balance" to 1.0)).card)
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)

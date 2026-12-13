@@ -194,6 +194,12 @@ data class LedgerPage(val total: Int, val items: List<LedgerRow>)
 /** REQ-105: what a case costs (`per_hearing`): [active] when the per-hearing price is on, [credits] a case, [from] the date it starts. */
 data class PerHearing(val active: Boolean, val credits: Int, val from: String)
 
+/** REQ-106: the credits card (`card`), a Quick Load chip (`quick_load`), a Recent Spends row (`recent_spends`, credits positive) and the month-end forecast. */
+data class WalletCard(val name: String, val enrolment: String)
+data class QuickLoad(val credits: Int, val price: Double, val matched: Int)
+data class RecentSpend(val label: String, val caseId: Int?, val date: String, val credits: Int)
+data class Forecast(val monthEnd: String, val spent: Int, val expected: Int, val shortBy: Int)
+
 data class CreditsData(
     val balance: Int,
     val expiring: List<ExpiringLot>,
@@ -218,6 +224,10 @@ data class CreditsData(
     /** REQ-105: the first load is matched once; the per-hearing price (null from an older server). */
     val firstLoadMatched: Boolean = false,
     val perHearing: PerHearing? = null,
+    val card: WalletCard? = null,
+    val quickLoad: List<QuickLoad> = emptyList(),
+    val recentSpends: List<RecentSpend> = emptyList(),
+    val forecast: Forecast? = null,
 )
 
 /** One point of How Credits Work: [key] (result, record, success, worth) picks the app's icon; the words are the server's. */
@@ -360,6 +370,10 @@ internal fun parseCredits(d: Map<String, Any?>): CreditsData {
         priceChanges = d["price_changes"].list().map { PriceChange(it["action"].str(), it["label"].str(), it["now"].int(), it["next"].int(), it["from"].str()) },
         creditView = parseCreditView(d["credit_view"]),
         firstLoadMatched = d["first_load_matched"] == true || parseCreditView(d["credit_view"]).firstLoadMatched,
+        card = d["card"].map().takeIf { it.isNotEmpty() }?.let { WalletCard(it["name"].str(), it["enrolment"].str()) },
+        quickLoad = d["quick_load"].list().map { QuickLoad(it["credits"].int(), it["price"].dbl(), it["matched"].int()) }.filter { it.credits > 0 },
+        recentSpends = d["recent_spends"].list().map { RecentSpend(it["label"].str(), it["case_id"].intOrNull(), it["date"].str(), it["credits"].int()) },
+        forecast = d["forecast"].map().takeIf { it.isNotEmpty() }?.let { Forecast(it["month_end"].str(), it["spent"].int(), it["expected"].int(), it["short_by"].int()) },
         perHearing = d["per_hearing"].map().takeIf { it.isNotEmpty() }?.let { PerHearing(it["active"] == true, it["credits"].int(), it["from"].str()) },
     )
 }

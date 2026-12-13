@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -170,40 +171,47 @@ fun BoardCreditsScreen() {
         }
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val customAt = remember { intArrayOf(0, 0) }   // list positions of Custom Amount and History
+    var preset by remember { mutableStateOf<Preset?>(null) }
+    val fill = { n: Int -> preset = Preset(n, (preset?.tap ?: 0) + 1); scope.launch { listState.animateScrollToItem(customAt[0]) }; Unit }
+    val look = CustomLoadLook(Lex.colors.foreground, Lex.colors.secondaryForeground, Lex.colors.border, Lex.colors.danger.softText, Lex.colors.primary, Lex.colors.primaryForeground)
     LazyColumn(
-        Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
+        state = listState,
+        modifier = Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { PageHeader(eyebrow = "Counsel", title = "Credits") }
-        outcome?.let { o -> item { OutcomeBanner(o) { outcome = null } } }
-        if (pending != null && !settling) item {
+        var pos = 0
+        fun LazyListScope.row(content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) { pos++; item(content = content) }
+        row { PageHeader(eyebrow = "Counsel", title = "Credits") }
+        outcome?.let { o -> row { OutcomeBanner(o) { outcome = null } } }
+        if (pending != null && !settling) row {
             PendingBanner(if (notCompleted) FAILED_NOTE else PENDING_NOTE, { scope.launch { checkPending() } }) { store.clear(); pending = null; notCompleted = false }
         }
-        if (settling) item {
+        if (settling) row {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
                 Text("Confirming your payment…", style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
             }
         }
         val d = data
-        if (d == null) item {
+        if (d == null) row {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            item {
+            row { WalletCard(d.balance, d.card, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted) }
+            d.forecast?.let { f -> row { ForecastLine(f, look, enabled = buying == null && pending == null, onLoad = fill) } }
+            row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Eyebrow("Your Balance", Modifier.weight(1f))
+                            Eyebrow("About Credits", Modifier.weight(1f))
                             // The long explanation lives behind the "i".
                             InfoTip(
                                 CREDITS_NOTE,
                                 label = "What credits pay for",
                             )
                         }
-                        // the total tweens when a purchase lands (REQ-103)
-                        val shown by androidx.compose.animation.core.animateIntAsState(d.balance, androidx.compose.animation.core.tween(600, easing = WallEase), label = "balance")
-                        Text("${creditsText(shown)} Credits", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Lex.colors.foreground)
                         val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
                         Text(
                             if (at == null) "eCourts not checked yet"
@@ -217,43 +225,69 @@ fun BoardCreditsScreen() {
                     }
                 }
             }
-            if (d.priceChanges.isNotEmpty()) item {
+            if (d.priceChanges.isNotEmpty()) row {
                 Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     d.priceChanges.forEach { Text(priceChangeLine(it), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground) }
                 }
             }
-            item {
+            row {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Tile(creditsText(d.spent.today), "Spent Today", Modifier.weight(1f).fillMaxHeight())
                     Tile(creditsText(d.spent.month), "This Month", Modifier.weight(1f).fillMaxHeight())
                     Tile(creditsText(d.spent.all), "All Time", Modifier.weight(1f).fillMaxHeight())
                 }
             }
-            refusal?.let { item { NoteLine(it, danger = true) } }
+            refusal?.let { row { NoteLine(it, danger = true) } }
             // REQ-052: How Credits Work, before Buy Credits as on the web; hidden when the server does not send it.
-            if (d.howCreditsWork.isNotEmpty()) item { HowCreditsWork(d.howCreditsWork) }
+            if (d.howCreditsWork.isNotEmpty()) row { HowCreditsWork(d.howCreditsWork) }
             // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
             d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
-                item {
+                row {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 4.dp)) {
                         Text("${creditsLabel(ph.credits)} A Case, Once Per Hearing", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                         InfoTip("A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.", label = "About the check price")
                     }
                 }
             }
-            if (d.firstLoadMatched) item { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            item { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
-            if (d.packs.isEmpty()) item { NoteLine("No packs are on sale just now.") }
-            else item { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
+            if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, look, enabled = buying == null && pending == null, onPick = fill) }
+            row { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
+            if (d.packs.isEmpty()) row { NoteLine("No packs are on sale just now.") }
+            else row { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
             // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
+            customAt[0] = pos
             d.creditView.custom?.let { c ->
-                item {
+                row {
                     CustomLoadRow(
-                        c, CustomLoadLook(Lex.colors.foreground, Lex.colors.secondaryForeground, Lex.colors.border, Lex.colors.danger.softText, Lex.colors.primary, Lex.colors.primaryForeground),
+                        c, look, preset = preset,
                         matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
                     ) { n -> buy("custom", n) }
                 }
             }
+            // REQ-106: the last 10 spends, one line each, then See All (the history below)
+            if (d.recentSpends.isNotEmpty()) {
+                row {
+                    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("Recent Spends", Modifier.weight(1f))
+                        TextButton({ scope.launch { listState.animateScrollToItem(customAt[1]) } }) { Text("See All", maxLines = 1) }
+                    }
+                }
+                row {
+                    LexCard {
+                        d.recentSpends.take(10).forEachIndexed { i, r ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Lex.colors.border))
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.label, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(BoardDates.show(r.date, BoardDates.today()), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
+                                }
+                                Text(spendText(r.credits), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                            }
+                        }
+                    }
+                }
+            }
+            customAt[1] = pos
             item { Eyebrow("History", modifier = Modifier.padding(start = 4.dp)) }
             if (d.history.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }
             else {

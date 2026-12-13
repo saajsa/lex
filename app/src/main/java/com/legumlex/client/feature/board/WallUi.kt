@@ -199,6 +199,9 @@ fun WallBody(
     }
 }
 
+/** REQ-106: a Quick Load tap fills the Custom Amount; [tap] makes a second tap of the same amount count as new. */
+data class Preset(val credits: Int, val tap: Int)
+
 /** The colours a [CustomLoadRow] draws with: the dark wall's, or the light Credits screen's. */
 data class CustomLoadLook(val text: Color, val muted: Color, val line: Color, val danger: Color, val button: Color, val buttonText: Color)
 
@@ -210,8 +213,8 @@ internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDa
  * custom_out_of_range, its message naming min and max).
  */
 @Composable
-fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, onLoad: (Int) -> Unit) {
-    var text by remember { mutableStateOf("") }
+fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, preset: Preset? = null, onLoad: (Int) -> Unit) {
+    var text by remember(preset) { mutableStateOf(preset?.credits?.toString().orEmpty()) }
     val n = customCredits(text, c)
     val shape = RoundedCornerShape(8.dp)
     Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
@@ -284,9 +287,12 @@ fun CounselWall() {
     var packs by remember { mutableStateOf<List<PaywallPack>>(emptyList()) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var balance by remember { mutableStateOf<Int?>(null) }
+    var wallet by remember { mutableStateOf<CreditsData?>(null) }
+    var preset by remember { mutableStateOf<Preset?>(null) }
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
+            wallet = c
             packs = c.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }
             balance = c.balance
             BoardHub.applyBalance(c.balance)
@@ -300,22 +306,19 @@ fun CounselWall() {
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = emptyList(), info = view.paywall?.message.orEmpty(),
         buttons = listOfNotNull(pick?.let { p -> WallButton("Load Credits") { buyer.buy(p) { tick++ } } }),
-        busy = busy, note = buyer.note, art = WallArtKind.Credits, artBalance = balance ?: 0, artBelow = view.wallBelow,
+        busy = busy, note = buyer.note, art = null,
         header = {
-            balance?.let { b ->
-                // the total tweens when a purchase lands
-                val shown by animateIntAsState(b, tween(600, easing = WallEase), label = "balance")
+            wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(creditsText(shown), fontSize = 36.sp, fontWeight = FontWeight.Medium, color = WallText)
-                    Text("of ${creditsLabel(view.wallBelow)}", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium, color = WallMuted)
-                }
+                WalletCard(d.balance, d.card, low = true)
+                d.forecast?.let { f -> Spacer(Modifier.height(12.dp)); ForecastLine(f, DarkLoadLook, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
             }
         },
     ) {
         if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
+        wallet?.let { QuickLoadChips(it.quickLoad, DarkLoadLook, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
         WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it }
-        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
+        view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }
