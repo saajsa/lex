@@ -126,7 +126,9 @@ fun LegumNavGraph(navController: NavHostController) {
                         }
                         // A client's workspaces are asked at every opening: more than one means choosing.
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
-                        val to = when { !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        // REQ-103 W4: a device with no sign-in that has never seen the first run starts there.
+                        val firstRun = com.legumlex.client.feature.auth.firstRunDue(com.legumlex.client.feature.auth.SharedFirstRunFlag(context), signedIn)
+                        val to = when { !signedIn -> if (firstRun) Route.FirstRun.path else Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
                         }
@@ -134,11 +136,19 @@ fun LegumNavGraph(navController: NavHostController) {
                 }
             )
         }
+        composable(Route.FirstRun.path) {
+            com.legumlex.client.feature.auth.FirstRunScreen(onAnswer = { a ->
+                com.legumlex.client.feature.auth.FirstRunHandoff.pending = a
+                navController.navigate(Route.Login.path) { popUpTo(Route.FirstRun.path) { inclusive = true } }
+            })
+        }
         composable(Route.Login.path) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
             LoginScreen(
                 onLoginSuccess = {
+                    // REQ-103 W4: signed in once, the first run never shows again.
+                    com.legumlex.client.feature.auth.SharedFirstRunFlag(loginContext).markSeen()
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))
@@ -151,6 +161,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 onOnboard = { navController.navigate(Route.NewConsultation.build(account = true)) },
                 onRegisterCounsel = { navController.navigate(Route.CounselRegister.path) },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
+                onReplayFirstRun = { navController.navigate(Route.FirstRun.path) { popUpTo(Route.Login.path) { inclusive = true } } },
             )
         }
         composable(Route.DeskSample.path) {

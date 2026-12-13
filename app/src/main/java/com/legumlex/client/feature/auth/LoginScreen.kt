@@ -132,6 +132,8 @@ fun LoginScreen(
     onRegisterCounsel: () -> Unit = {},
     /** Debug builds only: the desk's sample conversation. */
     onDeskSample: () -> Unit = {},
+    /** Debug builds only: clears the first-run flag and plays the first run again. */
+    onReplayFirstRun: () -> Unit = {},
 ) {
     val spacing  = LocalSpacing.current
     val context  = LocalContext.current
@@ -154,7 +156,8 @@ fun LoginScreen(
     val pageScroll = rememberScrollState()
     // google_config's switches decide which petals show and where each goes (read once, as the page opens).
     var switches by remember { mutableStateOf(DeskSwitches()) }
-    LaunchedEffect(Unit) { switches = deskSwitches(runCatching { ApiClient.get(context).googleConfig() }.getOrNull()) }
+    var switchesReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { switches = deskSwitches(runCatching { ApiClient.get(context).googleConfig() }.getOrNull()); switchesReady = true }
     // REQ-055: on the demo, straight to email and password; no mobile form, Google or guest Lex.
     val demo = demoSignIn(switches, BuildConfig.TARGET)
     LaunchedEffect(demo) { if (demo) vm.show(LoginView.Email) }
@@ -181,6 +184,11 @@ fun LoginScreen(
             PetalRoute.CounselScreen -> onRegisterCounsel()
             null -> Unit
         }
+    }
+
+    // REQ-103 W4: the first run's answer takes the orb petal's route once the switches are read; Sign In stays here.
+    LaunchedEffect(switchesReady) {
+        if (switchesReady) FirstRunHandoff.take()?.let { a -> firstRunPetal(a)?.let(onPetal) }
     }
 
     // Google: a client's way in, and a newcomer's (as a lead, to Lex Intelligence).
@@ -295,9 +303,10 @@ fun LoginScreen(
                             }
                         }
                     }
-            if (entries.isNotEmpty()) {
+            val shown = if (BuildConfig.DEBUG) entries + ("Replay First Run" to { SharedFirstRunFlag(context).reset(); onReplayFirstRun() }) else entries
+            if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(spacing.s3))
-                DebugChip(items = entries, enabled = !isLoading)
+                DebugChip(items = shown, enabled = !isLoading)
             }
 
             // Today and a legal maxim at the foot: type only, no action. When the chat opens the date slides down and out; the room below the
