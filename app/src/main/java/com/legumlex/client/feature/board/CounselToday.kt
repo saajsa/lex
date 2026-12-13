@@ -557,7 +557,9 @@ private fun StepOne(onCnr: () -> Unit, onImport: () -> Unit) {
             "Import the case list you already keep in the eCourts app, or add a case by its CNR.",
             style = MaterialTheme.typography.bodyLarge, color = onDark,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+        // REQ-101: while the registration is under review the paid buttons give way to the state.
+        if (awaitingApproval()) AwaitingApproval()
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
             IconAction(Icons.Outlined.SavedSearch, "Add a case by its CNR", onCnr, look = ActionLook.OnDark, size = 48.dp)
             IconAction(Icons.Outlined.FileUpload, "Import cases from the eCourts app", onImport, look = ActionLook.Gold, size = 48.dp)
         }

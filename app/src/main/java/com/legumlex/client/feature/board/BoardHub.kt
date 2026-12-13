@@ -54,6 +54,11 @@ object BoardHub {
     val chip: StateFlow<Chip?> = _chip.asStateFlow()
     fun setChip(balance: Int, low: Boolean) { _chip.value = Chip(balance, low) }
 
+    /** REQ-101: the credit state, trial and paywall cards as the server last said (summary or credits); UNKNOWN until it sends them. */
+    private val _view = MutableStateFlow(CreditView.UNKNOWN)
+    val view: StateFlow<CreditView> = _view.asStateFlow()
+    fun setView(v: CreditView) { _view.value = v }
+
     /** The web's counsel-page notice, as board/today last said (null: nothing to tell). */
     private val _notice = MutableStateFlow<AccountNotice?>(null)
     val notice: StateFlow<AccountNotice?> = _notice.asStateFlow()
@@ -91,9 +96,9 @@ object BoardHub {
     fun setAlertsUnread(n: Int) { _alertsUnread.value = n.coerceAtLeast(0) }
     suspend fun refreshAlerts(context: Context) { BoardRepository(context).alertsUnread().onSuccess { setAlertsUnread(it) } }
 
-    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _chosen.value = null; seenToday = null }
+    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _chosen.value = null; seenToday = null }
 
-    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account }
+    fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account; _view.value = summary.creditView }
 
     /** The server refused the board (404 board_off, 403): hide it. */
     fun hide() { _unreachable.value = false; _access.value = BoardAccess.No }

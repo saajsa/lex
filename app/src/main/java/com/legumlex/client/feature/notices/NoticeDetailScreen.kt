@@ -140,6 +140,10 @@ private fun Body(
                     Spacer(Modifier.height(8.dp))
                     CountdownChipDetail(sum.responseDueDate)
                 }
+                sum.feeCard?.let { card ->
+                    Spacer(Modifier.height(11.dp))
+                    com.legumlex.client.feature.board.PaywallCard(card, com.legumlex.client.feature.board.rememberPaywallBuyer(), onPaid = {}, onCredits = {})
+                }
                 Spacer(Modifier.height(11.dp))
                 Text(
                     (if (out) "Notice To " else "Notice From ") + sum.counterparty,

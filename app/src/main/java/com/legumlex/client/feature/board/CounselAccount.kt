@@ -37,10 +37,12 @@ fun CounselCreditsChip(compact: Boolean = false, onClick: () -> Unit) {
     val chip by BoardHub.chip.collectAsState()
     val access by BoardHub.access.collectAsState()
     val balance = chip?.balance ?: (access as? BoardAccess.Yes)?.summary?.credits ?: return
-    val low = chip?.low == true
+    val view by BoardHub.view.collectAsState()
+    val low = chip?.low == true || view.state == CreditState.Low || view.state == CreditState.Exhausted
     val red = Lex.colors.danger
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-    // "1,097" with a small raised C, always the same compact chip.
+    // "1,097" with a small raised C, always the same compact chip; the (i) beside it holds what credits pay for (REQ-101).
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
     Text(
         androidx.compose.ui.text.buildAnnotatedString {
             append(creditsText(balance))
@@ -57,9 +59,11 @@ fun CounselCreditsChip(compact: Boolean = false, onClick: () -> Unit) {
             .androidxClip(shape)
             .background(if (low) red.softBg else androidx.compose.ui.graphics.Color.Transparent)
             .androidxBorder(shape, if (low) red.solid else Lex.colors.input)
-            .androidxClick(onClick)
+            .androidxClick { view.paywall?.takeIf { low }?.let { PaywallBus.show(it) } ?: onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
     )
+    if (!compact) InfoTip(view.paywall?.message?.takeIf { it.isNotBlank() } ?: CREDITS_NOTE, label = "About credits", hit = 28.dp)
+    }
 }
 
 private fun Modifier.androidxClip(s: androidx.compose.ui.graphics.Shape) = this.then(Modifier.clip(s))

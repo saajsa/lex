@@ -159,7 +159,7 @@ internal fun hearingLine(h: BoardListing): String {
 private fun RecordEmptyCard(title: String, what: String, icon: androidx.compose.ui.graphics.vector.ImageVector, r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?) {
     LexCard {
         LexEmpty(title, recordEmpty(what, hasCnr, r.loaded), icon = icon,
-            action = if (offerRead(hasCnr, r.loaded)) ({ LegumSecondaryButton(readLabel, { onRead?.invoke() }, enabled = onRead != null) }) else null)
+            action = if (offerRead(hasCnr, r.loaded)) ({ if (awaitingApproval()) AwaitingApproval() else LegumSecondaryButton(readLabel, { onRead?.invoke() }, enabled = onRead != null) }) else null)
     }
 }
 
@@ -341,7 +341,8 @@ fun orderFetcher(g: OrderGetter, onOpened: (caseId: Int, orderId: Int, title: St
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    return { caseId, o ->
+    lateinit var fetch: (Int, BoardOrder) -> Unit
+    fetch = { caseId, o ->
         if (!g.fetching) {
             g.refusal = null; g.refusalCode = null; g.fetchingId = o.id
             scope.launch {
@@ -351,6 +352,8 @@ fun orderFetcher(g: OrderGetter, onOpened: (caseId: Int, orderId: Int, title: St
                     onOpened(caseId, r.order.id, orderLabel(r.order))
                 }.onFailure {
                     g.refusal = it.boardMessage(); g.refusalCode = it.boardCode()
+                    // REQ-101: a 402 opens the paywall sheet; once credits are bought the same order is fetched again.
+                    PaywallBus.offer(it) { fetch(caseId, o) }
                     repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) }
                     onChanged(caseId)
                 }
@@ -358,6 +361,7 @@ fun orderFetcher(g: OrderGetter, onOpened: (caseId: Int, orderId: Int, title: St
             }
         }
     }
+    return fetch
 }
 
 /** Saves a PDF to Downloads (Android 10 and later); false where the system has no such store, and the share sheet is used instead. */

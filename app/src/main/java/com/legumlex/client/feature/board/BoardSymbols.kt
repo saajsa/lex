@@ -286,7 +286,9 @@ fun OrderColumn(orders: List<BoardOrder>, enabled: Boolean, fetchingId: Int?, on
     val form = widthDp?.let { orderForm(it, widest) } ?: OrderForm.Stacked
     // The 48dp touch targets already part the 30dp pills by 18dp.
     Column(modifier.onSizeChanged { widthDp = with(density) { it.width.toDp().value } }) {
-        orders.forEachIndexed { i, o -> OrderButton(captions[i], o, form, enabled, o.id == fetchingId, onOpen, onGet, onAgain) }
+        // REQ-101: while the registration is under review a paid copy (not yet fetched) shows the state, not a button the server refuses.
+        val pending = awaitingApproval()
+        orders.forEachIndexed { i, o -> if (pending && !o.fetched) AwaitingApproval() else OrderButton(captions[i], o, form, enabled, o.id == fetchingId, onOpen, onGet, onAgain) }
     }
 }
 

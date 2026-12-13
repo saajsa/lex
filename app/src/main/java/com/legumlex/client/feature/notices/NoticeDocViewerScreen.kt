@@ -181,7 +181,11 @@ class NoticeDocViewerViewModel(
                     _state.value = if (pages.isEmpty()) NoticeDocViewerUiState.Error("This file cannot be previewed in the app.")
                     else NoticeDocViewerUiState.Ready(pages)
                 }
-                .onFailure { e -> _state.value = NoticeDocViewerUiState.Error(friendly(e)) }
+                .onFailure { e ->
+                    // REQ-101: 403 notice_fee_unpaid carries the fee card: the sheet offers Pay Invoice; the screen keeps the server's words.
+                    com.legumlex.client.feature.board.PaywallBus.offer(e)
+                    _state.value = NoticeDocViewerUiState.Error(friendly(e))
+                }
         }
     }
 

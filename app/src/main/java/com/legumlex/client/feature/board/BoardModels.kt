@@ -132,6 +132,8 @@ data class BoardSummary(
     val counsel: Boolean = false,
     /** The web's counsel-page notice (board/summary `account`, E2E 6 Dec), or null. */
     val account: AccountNotice? = null,
+    /** REQ-101: the header's credit state, the trial left and the paywall cards, as the server sends them (UNKNOWN when it does not). */
+    val creditView: CreditView = CreditView.UNKNOWN,
 )
 
 data class ImportRowError(val row: Int, val message: String)
@@ -208,6 +210,8 @@ data class CreditsData(
     val priceChanges: List<PriceChange> = emptyList(),
     /** REQ-052: How Credits Work, the server's four points in its words (key, title, text); empty from an older server, and the section is hidden. */
     val howCreditsWork: List<CreditTerm> = emptyList(),
+    /** REQ-101: the same credit state the summary carries, so a purchase refreshes it here. */
+    val creditView: CreditView = CreditView.UNKNOWN,
 )
 
 /** One point of How Credits Work: [key] (result, record, success, worth) picks the app's icon; the words are the server's. */
@@ -293,6 +297,7 @@ internal fun parseSummary(d: Map<String, Any?>) = BoardSummary(
     credits = d["credits"].int(),
     counsel = d["counsel"] == true,
     account = parseAccountNotice(d["account"].map()),
+    creditView = parseCreditView(d["credit_view"]),
 )
 
 internal fun parsePreview(d: Map<String, Any?>) = ImportPreview(
@@ -347,6 +352,7 @@ internal fun parseCredits(d: Map<String, Any?>): CreditsData {
         howCreditsWork = d["how_credits_work"].list().map { CreditTerm(it["key"].str(), it["title"].str(), it["text"].str()) }
             .filter { it.title.isNotBlank() && it.text.isNotBlank() },
         priceChanges = d["price_changes"].list().map { PriceChange(it["action"].str(), it["label"].str(), it["now"].int(), it["next"].int(), it["from"].str()) },
+        creditView = parseCreditView(d["credit_view"]),
     )
 }
 

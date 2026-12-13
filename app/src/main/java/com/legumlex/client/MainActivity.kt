@@ -409,6 +409,10 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 com.legumlex.client.feature.demo.DemoBanner()
                 // REQ-085 A7: the web's notice on every counsel page while the firm has suspended paid actions.
                 if (counsel) com.legumlex.client.feature.board.AccountNoticeBanner()
+                // REQ-101: pending approval, trial left, low or empty credits, each from the server's own state.
+                if (counsel) com.legumlex.client.feature.board.CreditBanners()
+                // REQ-101: the one paywall sheet, for every refusal that carries the contract.
+                com.legumlex.client.feature.board.PaywallHost(onCredits = { navController.navigateTab(Route.BoardCredits.path) })
             }
         } },
         bottomBar = { if (showAppFooter(currentRoute) && !waiting) LegumBottomBar(navController, lead, counsel) },

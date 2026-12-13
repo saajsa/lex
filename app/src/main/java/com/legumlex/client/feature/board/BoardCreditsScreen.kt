@@ -114,6 +114,7 @@ fun BoardCreditsScreen() {
             data = it; error = null
             // The header's chip follows the balance: a balance that went up is no longer low.
             BoardHub.applyBalance(it.balance)
+            if (it.creditView !== CreditView.UNKNOWN) BoardHub.setView(it.creditView)
         }
             .onFailure { error = it.boardMessage() }
     }

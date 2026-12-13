@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Description
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +121,23 @@ fun ImportWizard(onClose: () -> Unit, onDone: (ImportDone) -> Unit) {
         }
     }
 
+    // REQ-101: the gate the server still refuses with (422 import_needs_purchase) opens the paywall sheet; once bought, the upload runs again.
+    fun upload() {
+        val u = uri ?: return
+        busy = true; error = null
+        scope.launch {
+            val part = uriToFilePart(context, u)
+            if (part == null) error = "That file could not be read. Please choose it again."
+            else repo.importPreview(part)
+                .onSuccess { preview = it; step = 1 }
+                .onFailure {
+                    error = if (it.isOffline()) "The file is uploaded to be read, so this needs a connection. Please try again online." else it.boardMessage()
+                    PaywallBus.offer(it) { upload() }
+                }
+            busy = false
+        }
+    }
+
     WizardDialog(onDismiss = onClose) {
         WizardFrame(
             title = "Import Cases", steps = listOf("File", "Preview"), step = step,
@@ -126,27 +145,14 @@ fun ImportWizard(onClose: () -> Unit, onDone: (ImportDone) -> Unit) {
             saving = busy, saveLabel = "Import Cases", savingLabel = if (step == 0) "Reading…" else "Importing…",
             nextLabel = "Upload And Preview", error = error, onClose = onClose, onStep = { error = null; step = it },
             onNext = if (step == 0) {
-                {
-                    val u = uri
-                    if (u != null) {
-                        busy = true; error = null
-                        scope.launch {
-                            val part = uriToFilePart(context, u)
-                            if (part == null) error = "That file could not be read. Please choose it again."
-                            else repo.importPreview(part)
-                                .onSuccess { preview = it; step = 1 }
-                                .onFailure { error = if (it.isOffline()) "The file is uploaded to be read, so this needs a connection. Please try again online." else it.boardMessage() }
-                            busy = false
-                        }
-                    }
-                }
+                { upload() }
             } else null,
             onSave = {
                 val p = preview
                 if (p != null) {
                     busy = true; error = null
                     scope.launch {
-                        repo.importConfirm(p.importId).onSuccess(onDone).onFailure { error = it.boardMessage() }
+                        repo.importConfirm(p.importId).onSuccess(onDone).onFailure { error = it.boardMessage(); PaywallBus.offer(it) }
                         busy = false
                     }
                 }
@@ -223,6 +229,16 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
     // The review step needs the lookup; without it (the screen came back after the process died) the CNR step is shown.
     val found = lookup
     val at = if (step == 1 && found == null) 0 else step
+    // REQ-101: a 402 opens the paywall sheet; once credits are bought the lookup runs again.
+    fun find() {
+        saving = true; error = null; code = null; note = null
+        scope.launch {
+            repo.cnrLookup(cnr.trim())
+                .onSuccess { lookup = it; BoardHub.applyBalance(it.balance); step = 1 }
+                .onFailure { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { find() } }
+            saving = false
+        }
+    }
 
     WizardDialog(onDismiss = onClose) {
         WizardFrame(
@@ -230,17 +246,7 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
             saving = saving, savingLabel = if (at == 0) "Reading The Court Record…" else "Adding…",
             saveLabel = "Add To My Diary", nextLabel = "Find This Case" + (cost?.let { " (${creditsTitle(it)})" } ?: ""),
             error = error, onClose = onClose, onStep = { error = null; code = null; step = it },
-            onNext = if (at == 0) {
-                {
-                    saving = true; error = null; code = null; note = null
-                    scope.launch {
-                        repo.cnrLookup(cnr.trim())
-                            .onSuccess { lookup = it; BoardHub.applyBalance(it.balance); step = 1 }
-                            .onFailure { error = it.boardMessage(); code = it.boardCode() }
-                        saving = false
-                    }
-                }
-            } else null,
+            onNext = if (at == 0) ({ find() }) else null,
             onSave = {
                 val l = lookup
                 if (l != null) {
@@ -488,7 +494,10 @@ fun ImportFlow(onClose: () -> Unit, onChanged: () -> Unit) {
     var done by remember { mutableStateOf<ImportDone?>(null) }
     var mismatches by remember { mutableStateOf<List<Mismatch>>(emptyList()) }
     var wizard by remember { mutableStateOf(true) }
-    if (wizard) ImportWizard(onClose = onClose, onDone = {
+    // REQ-101: a counsel who has bought nothing sees the gate, with the packs, before choosing a file; buying opens the wizard in its place.
+    val gate = BoardHub.view.collectAsState().value.importGate
+    if (wizard && gate != null) ImportGate(gate, onClose)
+    else if (wizard) ImportWizard(onClose = onClose, onDone = {
         wizard = false; done = it
         onChanged()
     })
@@ -562,23 +571,25 @@ fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onBuy: ()
     var error by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costOrder) } }
+    // REQ-101: a 402 opens the paywall sheet; once credits are bought the fetch runs again.
+    fun fetch() {
+        saving = true; error = null; code = null
+        scope.launch {
+            repo.orderRefetch(caseId, order.id).onSuccess(onDone).onFailure {
+                error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { fetch() }
+                // Refunds (order_unavailable, ecourts_failed) move the balance: the chip reads it again.
+                repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) }
+            }
+            saving = false
+        }
+    }
 
     WizardDialog(onDismiss = { if (!saving) onClose() }) {
         WizardFrame(
             title = "Fetch Again From Court", steps = listOf("About", "Confirm"), step = step, ready = true,
             saving = saving, savingLabel = "Asking The Court…", saveLabel = "Fetch Again",
             error = error, onClose = { if (!saving) onClose() }, onStep = { error = null; code = null; step = it },
-            onSave = {
-                saving = true; error = null; code = null
-                scope.launch {
-                    repo.orderRefetch(caseId, order.id).onSuccess(onDone).onFailure {
-                        error = it.boardMessage(); code = it.boardCode()
-                        // Refunds (order_unavailable, ecourts_failed) move the balance: the chip reads it again.
-                        repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) }
-                    }
-                    saving = false
-                }
-            },
+            onSave = { fetch() },
         ) {
             RefetchPicture()
             if (step == 0) {
@@ -595,5 +606,17 @@ fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onBuy: ()
                 }
             }
         }
+    }
+}
+
+/** The import gate shown before any upload: the server's card (title, line, (i), packs inline), then Not Now. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ImportGate(gate: Paywall, onClose: () -> Unit) {
+    val buyer = rememberPaywallBuyer()
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lex.colors.card,
+    ) {
+        PaywallCard(gate, buyer, onPaid = {}, onCredits = onClose, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp).navigationBarsPadding(), onClose = onClose)
     }
 }

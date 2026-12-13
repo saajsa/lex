@@ -9,7 +9,7 @@ import retrofit2.HttpException
  * throws [HttpException] before that body is read, so without this the
  * client saw "HTTP 409" instead of the server's own sentence.
  */
-data class ApiError(val http: Int?, val message: String?, val code: String?, val action: String?)
+data class ApiError(val http: Int?, val message: String?, val code: String?, val action: String?, val body: String = "")
 
 private val cache = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Throwable, ApiError>())
 
@@ -21,7 +21,7 @@ fun Throwable.apiError(): ApiError = cache.getOrPut(this) {
     fun s(k: String) = json?.optString(k)?.takeIf { it.isNotBlank() && it != "null" }
     // An untranslated language key ("not_permission_to_perform_this_action") is not a sentence: never shown (REQ-072 D1).
     fun said(k: String) = s(k)?.takeUnless(::looksLikeLanguageKey)
-    ApiError(e.code(), said("message") ?: said("error"), s("code"), s("action"))
+    ApiError(e.code(), said("message") ?: said("error"), s("code"), s("action"), body)
 }
 
 /** A message that is a language key rather than words: lower case joined by underscores, no spaces. */

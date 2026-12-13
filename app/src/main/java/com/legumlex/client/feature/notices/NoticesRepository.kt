@@ -49,6 +49,7 @@ class NoticesRepository(private val api: ApiService) {
         children = childRows(m["children"]),
         subject = (m["subject"] as? String)?.takeIf { it.isNotBlank() },
         isServed = m["is_served"] == true || (m["is_served"] as? Number)?.toInt() == 1,
+        feeCard = feeCard(m["fee"]),
     )
 
     private fun childRows(v: Any?): List<NoticeSummary> =
@@ -102,6 +103,13 @@ class NoticesRepository(private val api: ApiService) {
             NoticeActivity(title, date(it["date"] as? String), (it["detail"] as? String)?.takeIf { d -> d.isNotBlank() })
         },
     )
+
+    /** `fee.paywall` while `fee.held` (REQ-101); the server sends neither on an older build, and then nothing shows. */
+    private fun feeCard(v: Any?): com.legumlex.client.feature.board.Paywall? =
+        (v as? Map<*, *>)?.takeIf { it["held"] == true }?.let { f ->
+            @Suppress("UNCHECKED_CAST")
+            (f["paywall"] as? Map<String, Any?>)?.let { com.legumlex.client.feature.board.parsePaywall(it, "notice_fee_due") }
+        }
 
     /** A positive id whether the server sends it as a number or a string; null otherwise. */
     private fun idOf(v: Any?): String? = when (v) {

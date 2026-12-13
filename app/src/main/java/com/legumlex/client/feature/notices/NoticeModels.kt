@@ -38,6 +38,8 @@ data class NoticeSummary(
     val children: List<NoticeSummary> = emptyList(),
     val subject: String? = null,
     val isServed: Boolean = false,
+    /** REQ-101: the fee card while the notice's fee holds the draft (the server's words; Pay Invoice opens its invoice page), else null. */
+    val feeCard: com.legumlex.client.feature.board.Paywall? = null,
 )
 
 /** One line of the notice's own history, oldest first. */

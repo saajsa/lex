@@ -98,7 +98,9 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
             }
         }
         StepCard(number = "1", done = false, title = "Bring Your Cases", body = "From the eCourts app's case list or a spreadsheet, or one at a time by CNR.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // REQ-101: while the registration is under review the paid buttons give way to the state.
+            if (awaitingApproval()) AwaitingApproval()
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StepButton("Import Cases", Icons.Outlined.FileDownload, primary = true) { importing = true }
                 StepButton("Add By CNR", Icons.Outlined.QrCode2, primary = false) { byCnr = true }
             }

@@ -197,7 +197,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                         PlainIcon(Icons.Outlined.Share, "Share Summary") {
                             if (!busy) { refusal = null; scope.launch { repo.shareText(x).onSuccess { sharing = it }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() } } }
                         }
-                        if (x.hasCnr) PlainIcon(Icons.Outlined.Refresh, readLabel) { onRead?.invoke() }
+                        if (x.hasCnr && !awaitingApproval()) PlainIcon(Icons.Outlined.Refresh, readLabel) { onRead?.invoke() }
                     },
                     onOpen = { o -> onOpenOrder(o.id, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
@@ -258,21 +258,25 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     c?.let { x ->
         if (settingDate) SetDateWizard(x, onClose = { settingDate = false }, onSaved = { settingDate = false; load() })
         if (addingCnr) AddCnrWizard(x.id, x.heading, onClose = { addingCnr = false }, onDone = { load(); addingCnr = false })
+        // REQ-101: a 402 opens the paywall sheet; once credits are bought the read runs again.
+        fun readNow() {
+            busy = true; refusal = null; refusalCode = null
+            scope.launch {
+                repo.caseRead(x.id).onSuccess { (nc, bal) ->
+                    c = nc.copy(history = x.history, record = x.record); load()
+                    BoardHub.applyBalance(bal)
+                    Toast.makeText(context, "Updated. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
+                }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode(); PaywallBus.offer(it) { readNow() } }
+                busy = false
+            }
+        }
         if (confirmRead) AlertDialog(
             onDismissRequest = { confirmRead = false },
             title = { Text("Update From Court Now?") },
             text = { Text("The platform reads this case's record from the court and updates its next date and stage." + (cost?.let { " This costs ${creditsLabel(it)}." } ?: "")) },
             confirmButton = {
                 TextButton({
-                    confirmRead = false; busy = true; refusal = null; refusalCode = null
-                    scope.launch {
-                        repo.caseRead(x.id).onSuccess { (nc, bal) ->
-                            c = nc.copy(history = x.history, record = x.record); load()
-                            BoardHub.applyBalance(bal)
-                            Toast.makeText(context, "Updated. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
-                        }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() }
-                        busy = false
-                    }
+                    confirmRead = false; readNow()
                 }) { Text("Update", color = Lex.colors.foreground) }
             },
             dismissButton = { TextButton({ confirmRead = false }) { Text("Cancel", color = Lex.colors.foreground) } },
