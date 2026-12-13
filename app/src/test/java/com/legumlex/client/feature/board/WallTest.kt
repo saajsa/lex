@@ -46,7 +46,7 @@ class WallTest {
         assertEquals("", d.card!!.enrolment); assertEquals(2, d.quickLoad.size); assertEquals(50, d.quickLoad[0].matched)
         assertNull(d.recentSpends[0].caseId); assertEquals("-3", spendText(d.recentSpends[0].credits))
         assertEquals("About 1,240 Credits By 31 Dec", forecastLine(d.forecast!!)); assertEquals(50, d.forecast!!.shortBy)
-        assertTrue(quickSub(d.quickLoad[0]).endsWith("+50 Matched")); assertFalse(quickSub(d.quickLoad[1]).contains("Matched"))
+        assertEquals("+50 Matched", quickMatched(d.quickLoad[0])); assertNull(quickMatched(d.quickLoad[1])); assertEquals("\u20b959", quickPrice(QuickLoad(50, 59.0, 0))); assertEquals("\u20b91,100.50", quickPrice(d.quickLoad[1]))
         assertNull(parseCredits(mapOf<String, Any?>("balance" to 1.0)).card)
     }
 

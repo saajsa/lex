@@ -22,6 +22,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,9 +50,21 @@ internal fun forecastLine(f: Forecast): String {
     return "About ${creditsText(f.expected)} Credits By $on"
 }
 
-/** A chip's second line: "₹59" or "₹59.50", then " · +50 Matched" while the first load is matched. */
-internal fun quickSub(q: QuickLoad): String =
-    formatMoney(q.price, "₹") + if (q.matched > 0) " · ${matchedLine(q.matched)}" else ""
+/** A chip's price line: whole rupees when there are no paise ("₹59"). */
+internal fun quickPrice(q: QuickLoad): String = formatMoney(q.price, "₹").removeSuffix(".00")
+
+/** A chip's second line: "+50 Matched" while the first load is matched, else none. */
+internal fun quickMatched(q: QuickLoad): String? = if (q.matched > 0) matchedLine(q.matched) else null
+
+/** One caption line that shrinks (down to 8 sp) rather than wrap or clip, so four chips fit at 360 dp. */
+@Composable
+private fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeight.Normal) {
+    var size by remember(text) { mutableStateOf(11f) }
+    Text(
+        text, style = MaterialTheme.typography.labelSmall.copy(fontSize = size.sp, fontWeight = weight), color = color, maxLines = 1, softWrap = false,
+        onTextLayout = { r -> if (r.hasVisualOverflow && size > 8f) size -= 1f },
+    )
+}
 
 /** A spend as the list shows it: the credits with a minus sign. */
 internal fun spendText(credits: Int) = "-${creditsText(credits)}"
@@ -106,14 +121,16 @@ fun QuickLoadChips(chips: List<QuickLoad>, look: CustomLoadLook, enabled: Boolea
             chips.forEach { q ->
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(BorderStroke(1.dp, look.line), RoundedCornerShape(12.dp))
-                        .clickable(enabled = enabled) { onPick(q.credits) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        .clickable(enabled = enabled) { onPick(q.credits) }.padding(vertical = 10.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box1(Modifier.size(48.dp).clip(CircleShape).background(look.button)) {
                         Text(creditsText(q.credits), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = look.buttonText, maxLines = 1, softWrap = false)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(quickSub(q), style = MaterialTheme.typography.labelSmall, color = look.muted, textAlign = TextAlign.Center, maxLines = 2)
+                    ChipLine(quickPrice(q), look.muted)
+                    // line 2 is always reserved, so chips stay one height
+                    Box1(Modifier.height(16.dp)) { quickMatched(q)?.let { ChipLine(it, DeskYellow, FontWeight.Medium) } }
                 }
             }
         }
