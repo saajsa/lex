@@ -50,6 +50,21 @@ class WallTest {
         assertNull(parseCredits(mapOf<String, Any?>("balance" to 1.0)).card)
     }
 
+    @Test fun packAndYearsParseAndSelectionIsOneChoice() {
+        val d = parseCredits(moshi.fromJson("""{"balance":1,"costs":{},"card":{"name":"A","enrolment":"X","years":11},
+            "quick_load":[{"credits":50,"price":59,"matched":50,"pack":null},{"credits":100,"price":118,"matched":0},{"credits":500,"price":590,"matched":0,"pack":"starter"}]}""") as Map<String, Any?>)
+        assertEquals(11, d.card!!.years); assertEquals("11 Years", yearsSlot(11)); assertEquals("1 Year", yearsSlot(1)); assertNull(yearsSlot(null))
+        assertNull(d.quickLoad[0].pack); assertNull(d.quickLoad[1].pack); assertEquals("starter", d.quickLoad[2].pack)
+        val q = d.quickLoad
+        val pack = QuickSel().tap(q[2]); assertEquals(500, pack.ring); assertEquals("starter", pack.pack)
+        assertEquals(pack, pack.typed("", q))                    // the clear a pack tap makes keeps the pack
+        assertEquals(QuickSel(50, null), pack.typed("50", q))      // typing 50 selects the 50 circle, no pack
+        assertEquals(QuickSel(null, null), pack.typed("75", q))    // any other amount: no ring, no pack
+        assertEquals(QuickSel(null, null), QuickSel(50, null).typed("", q))
+        assertEquals("About 7 Credits By 31 Dec", forecastLine(Forecast("2026-12-31", 0, 7, 0)))
+        assertEquals("Load 500 Credits", loadLabel(500)); assertEquals("Load Credits", loadLabel(null))
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)

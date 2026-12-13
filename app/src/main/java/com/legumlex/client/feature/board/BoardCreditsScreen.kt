@@ -176,6 +176,7 @@ fun BoardCreditsScreen() {
     val customAt = remember { intArrayOf(0, 0) }   // list positions of Custom Amount and History
     var preset by remember { mutableStateOf<Preset?>(null) }
     var typed by remember { mutableStateOf("") }
+    var sel by remember { mutableStateOf(QuickSel()) }
     val fill = { n: Int -> preset = Preset(n, (preset?.tap ?: 0) + 1); scope.launch { listState.animateScrollToItem(customAt[0]) }; Unit }
     LazyColumn(
         state = listState,
@@ -201,6 +202,7 @@ fun BoardCreditsScreen() {
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill) }
+            d.forecast?.let { f -> row { Text(forecastLine(f), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground) } }
             row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
@@ -250,18 +252,16 @@ fun BoardCreditsScreen() {
                 }
             }
             if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, typed.toIntOrNull(), enabled = buying == null && pending == null, onPick = fill) }
-            row { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
-            if (d.packs.isEmpty()) row { NoteLine("No packs are on sale just now.") }
-            else row { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, sel.ring, enabled = buying == null && pending == null) { q -> sel = sel.tap(q); if (q.pack == null) fill(q.credits) else preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) } }
             // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
             customAt[0] = pos
             d.creditView.custom?.let { c ->
                 row {
                     CustomLoadRow(
-                        c, DarkLoadLook, preset = preset, onText = { typed = it },
+                        c, DarkLoadLook, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, d.quickLoad) },
+                        pack = sel.pack?.let { k -> d.packs.firstOrNull { it.key == k } }?.let { PackBuy(it.key, it.credits, it.price) },
                         matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
-                    ) { n -> buy("custom", n) }
+                    ) { n -> sel.pack?.let { buy(it) } ?: buy("custom", n) }
                 }
             }
             // REQ-106: the last 10 spends, then See All (the history below)
@@ -332,32 +332,6 @@ private fun HowCreditsWork(terms: List<CreditTerm>) {
     }
 }
 
-/** One pack, as a product card: its name, credits, price with GST, how long it lasts, and a buy symbol. */
-@Composable
-private fun PackCard(p: CreditPack, lasts: String, busy: Boolean, buying: Boolean, onBuy: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        Modifier.width(240.dp).clip(shape).background(Raised).border(1.dp, WallLine, shape).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(p.label, Modifier.weight(1f), color = WallMuted)
-            // The bonus, as the server states it (none when 0).
-            if (p.bonusPct > 0) StatusChip("${p.bonusPct}% bonus", Lex.colors.success)
-        }
-        Text(creditsText(p.credits), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp, color = OffWhite)
-        Text("credits", style = MaterialTheme.typography.labelMedium, color = WallMuted)
-        Spacer(Modifier.height(8.dp))
-        Text("${formatMoney(p.price, "₹")} incl. GST", style = MaterialTheme.typography.titleSmall, color = OffWhite)
-        Text(lasts, style = MaterialTheme.typography.bodySmall, color = WallMuted, minLines = 2)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (buying) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp, color = WallMuted)
-            else IconAction(Icons.Outlined.ShoppingCart, "Buy the ${p.label} pack", { if (!busy) onBuy() }, look = ActionLook.Gold, size = 48.dp)
-        }
-    }
-}
-
 /** "Expiring Next: 10 credits, Trial, 11 Dec 2026", the web's line; "Nothing is about to lapse" when there is no such lot. */
 internal fun nextLapseLine(n: NextLapse?): String {
     n ?: return "Nothing is about to lapse"
@@ -408,45 +382,3 @@ private fun OutcomeBanner(o: PayOutcome, onClose: () -> Unit) {
     }
 }
 
-/**
- * The packs as a carousel that snaps: one card is in focus at the centre (full size, full opacity), the others stand
- * back (smaller, dimmed). It opens on the middle pack. Dots show the place; only the card in focus can be bought.
- */
-@Composable
-private fun PackCarousel(packs: List<CreditPack>, d: CreditsData, buying: String?, pending: Boolean, matched: Boolean, onBuy: (CreditPack) -> Unit) {
-    val cardWidth = 240.dp
-    val pager = rememberPagerState(initialPage = packs.size / 2) { packs.size }
-    val scope = rememberCoroutineScope()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // The carousel runs edge to edge (the page's 16 dp margin is given back), so the side cards show whole.
-        BoxWithConstraints(Modifier.fillMaxWidth().layout { m, c ->
-            val bleed = 16.dp.roundToPx()
-            val w = c.maxWidth + bleed * 2
-            val p = m.measure(c.copy(minWidth = w, maxWidth = w))
-            layout(c.maxWidth, p.height) { p.place(-bleed, 0) }
-        }) {
-            val side = ((maxWidth - cardWidth) / 2).coerceAtLeast(0.dp)
-            HorizontalPager(
-                state = pager, pageSize = androidx.compose.foundation.pager.PageSize.Fixed(cardWidth),
-                contentPadding = PaddingValues(horizontal = side), pageSpacing = 12.dp,
-            ) { page ->
-                val p = packs[page]
-                val away = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-                val focused = page == pager.currentPage
-                Box(Modifier.graphicsLayer { val k = 1f - 0.1f * away; scaleX = k; scaleY = k; alpha = 1f - 0.45f * away }) {
-                    PackCard(
-                        p, p.lasts,
-                        busy = buying != null || pending, buying = buying == p.key,
-                    ) { if (focused) onBuy(p) else scope.launch { pager.animateScrollToPage(page) } }
-                }
-            }
-        }
-        // The matched amount beside the pack in focus: "+500 Matched".
-        if (matched) packs.getOrNull(pager.currentPage)?.let { Text(matchedLine(it.credits), Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            packs.forEachIndexed { i, _ ->
-                Box(Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (i == pager.currentPage) Lex.colors.foreground else Lex.colors.mutedForeground.copy(alpha = 0.4f)))
-            }
-        }
-    }
-}

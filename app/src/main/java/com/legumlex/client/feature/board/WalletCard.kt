@@ -61,13 +61,30 @@ import com.legumlex.client.ui.theme.grain
 // REQ-106: the credits card (web wallet_card.php and wallet_quick.php). Flat dark card with the app's grain; DeskYellow is its only accent.
 internal val Raised = Color(0xFF1D1D1F)    // card and panel surface, a step above WallBg
 internal val Tile = Color(0xFF282829)       // a tile inside a panel
-private val CardMuted = Color(0xFFA8A9AD)
+internal val CardMuted = Color(0xFFA8A9AD)
 
 /** The card's top-right slot (the reference's expiry): "By 31 Dec · 153", the month's end and the expected credits. */
 internal fun forecastSlot(f: Forecast): String {
     val on = BoardDates.parse(f.monthEnd)?.let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}" } ?: f.monthEnd
     return "By $on \u00b7 ${creditsText(f.expected)}"
 }
+
+/** The card's top-right slot: years of practice ("11 Years"), none when the server has no year. */
+internal fun yearsSlot(years: Int?): String? = years?.takeIf { it >= 0 }?.let { "$it ${if (it == 1) "Year" else "Years"}" }
+
+/** The forecast under the card: "About 7 Credits By 31 Dec". */
+internal fun forecastLine(f: Forecast): String = "About ${creditsText(f.expected)} Credits ${forecastSlot(f).substringBefore(" \u00b7")}"
+
+/** What Quick Load has chosen: [ring] the circle, [pack] its pack key (null for 50 and 100, which fill Custom Amount). */
+data class QuickSel(val ring: Int? = null, val pack: String? = null)
+
+/** A circle is tapped: it only selects. */
+internal fun QuickSel.tap(q: QuickLoad) = QuickSel(q.credits, q.pack)
+
+/** Custom Amount changed: a pack is deselected (unless the text is the clear that a pack tap made), and the ring stays only on 50 or 100. */
+internal fun QuickSel.typed(text: String, chips: List<QuickLoad>): QuickSel =
+    if (text.isEmpty() && pack != null) this
+    else QuickSel(text.toIntOrNull()?.takeIf { n -> chips.any { it.pack == null && it.credits == n } }, null)
 
 /** The pill's words: Load N More when the balance falls short, else Load Credits. */
 internal fun pillLabel(f: Forecast?): String = if (f != null && f.shortBy > 0) "Load ${creditsText(f.shortBy)} More" else "Load Credits"
@@ -134,24 +151,20 @@ private fun DrawScope.sparkle(cx: Float, cy: Float, r: Float, color: Color) {
 @Composable
 fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, enabled: Boolean, onLoad: (Int) -> Unit, modifier: Modifier = Modifier) {
     val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
-    val panelW = 44.dp
     Box(modifier.fillMaxWidth().height(188.dp)) {
     Box(Modifier.fillMaxSize().clip(NotchShape(20.dp, 140.dp, 40.dp, 12.dp)).background(Raised).grain()) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             sparkle(size.width * 0.72f, size.height * 0.43f, 9.dp.toPx(), DeskYellow)
             sparkle(size.width * 0.63f, size.height * 0.67f, 5.dp.toPx(), DeskYellow.copy(alpha = 0.4f))
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).width(panelW).height(132.dp).clip(RoundedCornerShape(8.dp)).background(DeskYellow), contentAlignment = Alignment.Center) {
-            LegumMark(size = 22.dp, fillColor = BarBlack)
-        }
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 18.dp, bottom = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(Modifier.fillMaxWidth().padding(end = panelW + 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     LegumMark(size = 20.dp, fillColor = OffWhite)
                     Spacer(Modifier.width(8.dp))
                     Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.1.sp, color = OffWhite, maxLines = 1)
                     Spacer(Modifier.weight(1f))
-                    forecast?.let { ChipLine(forecastSlot(it), CardMuted, start = 12f) }
+                    yearsSlot(card?.years)?.let { ChipLine(it, CardMuted, start = 12f) }
                 }
                 Column {
                     Text("Credit Balance", style = MaterialTheme.typography.bodySmall, color = CardMuted)
@@ -185,8 +198,8 @@ private fun Box1(modifier: Modifier, content: @Composable () -> Unit) =
 /** A dark rounded panel with a title and an optional right-hand action (the reference's Quick Send and Recent Activity). */
 @Composable
 private fun WalletPanel(title: String, action: String? = null, onAction: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Raised).grain().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Raised).grain().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = OffWhite)
             if (action != null) Text(action, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onAction() }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = CardMuted, maxLines = 1)
         }
@@ -196,19 +209,19 @@ private fun WalletPanel(title: String, action: String? = null, onAction: () -> U
 
 /** Quick Load, the reference's Quick Send: a Rs circle per amount, a "+N" badge when matched, the amount, the price. A tap only fills Custom Amount. */
 @Composable
-fun QuickLoadChips(chips: List<QuickLoad>, selected: Int?, enabled: Boolean, onPick: (Int) -> Unit) {
+fun QuickLoadChips(chips: List<QuickLoad>, selected: Int?, enabled: Boolean, onPick: (QuickLoad) -> Unit) {
     if (chips.isEmpty()) return
     WalletPanel("Quick Load") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             chips.forEach { q ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled) { onPick(q.credits) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(56.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled) { onPick(q) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(52.dp)) {
                         val ring = if (q.credits == selected) Modifier.border(2.dp, DeskYellow, CircleShape) else Modifier
-                        Box(Modifier.align(Alignment.Center).size(52.dp).then(ring).padding(if (q.credits == selected) 3.dp else 0.dp).clip(CircleShape).background(OffWhite), contentAlignment = Alignment.Center) {
+                        Box(Modifier.align(Alignment.Center).size(48.dp).then(ring).padding(if (q.credits == selected) 3.dp else 0.dp).clip(CircleShape).background(OffWhite), contentAlignment = Alignment.Center) {
                             Text("\u20b9", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = BarBlack)
                         }
                         if (q.matched > 0) Box(Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(8.dp)).background(DeskYellow).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                            Text("+${creditsText(q.matched)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = BarBlack, maxLines = 1, softWrap = false)
+                            Text("+${creditsText(q.matched)}", fontSize = 10.sp, lineHeight = 12.sp, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = BarBlack, maxLines = 1, softWrap = false)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
