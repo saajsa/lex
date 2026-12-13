@@ -207,7 +207,7 @@ fun PaywallHost(onCredits: () -> Unit) {
         ) {
             if (primary == Primary.Packs) WallPackRows(p.packs, chosen) { chosen = it }
             if (p.action == "buy_credits") view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n), onPaid) } }
-            if (buyer.waiting) TextButton({ buyer.settle() }) { Text("Waiting for your payment. Check Again", color = WallMuted) }
+            if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
         }
     }
 }

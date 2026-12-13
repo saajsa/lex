@@ -70,6 +70,24 @@ internal val WallText = Color(0xFFF2F0EA)
 internal val WallMuted = Color(0xFFA3A19A)
 private val WallDanger = Color(0xFFE59C93)
 
+/**
+ * A button's words on one line (owner: no two-line buttons): labelLarge, shrunk step by step to fit (floor 13 sp), ellipsis only as the last
+ * resort, so three actions fit in a row at 360 dp.
+ */
+@Composable
+fun FitText(text: String, color: Color, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.SemiBold) {
+    val base = MaterialTheme.typography.labelLarge
+    var size by remember(text) { mutableStateOf(base.fontSize) }
+    Text(
+        text, modifier, style = base.copy(fontSize = size, fontWeight = weight), color = color, maxLines = 1, softWrap = false,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        onTextLayout = { r -> if (r.hasVisualOverflow) fitStep(size.value)?.let { size = it.sp } },
+    )
+}
+
+/** The next smaller size to try, 1 sp at a time down to 13 sp; null at the floor (then the ellipsis shows). */
+internal fun fitStep(current: Float): Float? = if (current > 13f) maxOf(13f, current - 1f) else null
+
 /** One button on a wall; the first is the primary (filled), the rest are quiet outlines. All sit in one row. */
 data class WallButton(val label: String, val onClick: () -> Unit)
 
@@ -91,10 +109,7 @@ private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, mod
             .clickable(interactionSource = src, indication = null, enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (busy && primary) "…" else label, Modifier.padding(horizontal = 8.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold, color = if (primary) Color.Black else WallText, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        FitText(if (busy && primary) "…" else label, if (primary) Color.Black else WallText, Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
     }
 }
 
@@ -229,7 +244,7 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
                     .background(if (on) look.button else look.button.copy(alpha = 0.3f))
                     .clickable(interactionSource = src, indication = null, enabled = on) { n?.let(onLoad) },
                 contentAlignment = Alignment.Center,
-            ) { Text(if (busy) "…" else "Load", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = look.buttonText) }
+            ) { FitText(if (busy) "…" else "Load", look.buttonText) }
         }
     }
 }
@@ -295,7 +310,7 @@ fun CounselWall() {
     ) {
         if (offer == null) WallPackRows(packs, chosen) { chosen = it }
         view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
-        if (buyer.waiting) TextButton({ buyer.settle() }) { Text("Waiting for your payment. Check Again", color = WallMuted) }
+        if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }
 

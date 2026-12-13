@@ -105,12 +105,12 @@ class WallTest {
 
     @Test fun litigationWallParses() {
         val w = parseWalls(moshi.fromJson("""{"litigation":{"key":"litigation","title":"Litigation","lines":["Lead","Row"],"info":"More.","state":"none",
-            "actions":[{"key":"ask_advocate","label":"Ask Your Advocate","kind":"enquiry"},{"key":"digital_office","label":"Start A Digital Office Session","kind":"office"},
-            {"key":"book_advocate","label":"Book An Advocate","kind":"booking"},{"key":"x","label":"Odd","kind":"teleport"},{"key":"y","label":"","kind":"enquiry"}]},
+            "actions":[{"key":"ask_advocate","label":"Ask","kind":"enquiry"},{"key":"digital_office","label":"Digital Office","kind":"office"},
+            {"key":"book_advocate","label":"Book","kind":"booking"},{"key":"x","label":"Odd","kind":"teleport"},{"key":"y","label":"","kind":"enquiry"}]},
             "projects":{"key":"projects","title":"Projects","lines":["L"],"info":"","cta":"Subscribe","actions":[],"state":"none"}}"""))
         val l = w["litigation"]!!
         assertEquals(listOf("enquiry", "office", "booking"), l.actions.map { it.kind })
-        assertEquals("Ask Your Advocate", l.actions[0].label)
+        assertEquals(listOf("Ask", "Digital Office", "Book"), l.actions.map { it.label })
         assertEquals("", l.cta)   // no Subscribe for Litigation
         assertEquals("Subscribe", w["projects"]!!.cta); assertTrue(w["projects"]!!.actions.isEmpty())
         assertEquals(EntranceState.Wall, entranceState("litigation", listOf("projects"), setOf("litigation", "projects"), w))
@@ -131,5 +131,12 @@ class WallTest {
         // min(5, ceil(5 x balance / line)): none at 0
         assertEquals(0, wallTokens(0, 50)); assertEquals(1, wallTokens(1, 50)); assertEquals(1, wallTokens(10, 50)); assertEquals(3, wallTokens(25, 50))
         assertEquals(5, wallTokens(50, 50)); assertEquals(5, wallTokens(150, 50))
+    }
+
+    @Test fun buttonTextShrinksToTheFloorThenStops() {
+        assertEquals(13f, fitStep(14f)); assertEquals(13f, fitStep(13.5f)); assertNull(fitStep(13f))
+        var s = 14f; var steps = 0
+        while (true) { s = fitStep(s) ?: break; steps++ }
+        assertEquals(13f, s, 0f); assertEquals(1, steps)
     }
 }
