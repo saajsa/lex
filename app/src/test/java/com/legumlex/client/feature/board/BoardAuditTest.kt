@@ -173,14 +173,16 @@ class BoardAuditTest {
 
     // ---- hand cases
     @Test fun aHandCaseNeverSendsACnr() {
-        val f = handFields(" CS/1/2026 ", "A", "B", "Court", "", LocalDate.of(2026, 11, 14))
+        val f = handFields(" nclt ", " CS/1/2026 ", "A", "B", "Court", "", LocalDate.of(2026, 11, 14))
         assertFalse(f.containsKey("cnr"))
-        assertEquals("CS/1/2026", f["case_no"]); assertEquals("2026-11-14", f["next_date"])
+        assertEquals("CS/1/2026", f["case_no"]); assertEquals("2026-11-14", f["next_date"]); assertEquals("nclt", f["forum"])
     }
 
     @Test fun refusalsOnTheFirstStepGoBackThere() {
-        assertTrue(handFirstStep("duplicate")); assertTrue(handFirstStep("case_no"))
-        assertFalse(handFirstStep("next_date")); assertFalse(handFirstStep("court"))
+        assertEquals(0, handStepFor("forum")); assertEquals(0, handStepFor("add_by_cnr"))
+        assertEquals(1, handStepFor("duplicate")); assertEquals(1, handStepFor("case_no"))
+        assertEquals(2, handStepFor("next_date")); assertEquals(2, handStepFor("court"))
+        assertEquals(listOf("nclt", "nclat", "drt", "drat", "consumer", "rera", "revenue", "supreme_court", "other", "ecourts"), HAND_FORUMS.map { it.first })
     }
 
     @Test fun supersededDatesAreMarkedReplaced() {

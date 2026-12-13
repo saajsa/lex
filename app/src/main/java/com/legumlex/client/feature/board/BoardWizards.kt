@@ -291,12 +291,24 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
 
 // ---- add a case by hand (a case not yet on eCourts, free) ---------------------------
 
-/** The refusal codes whose field is on the first step. */
-internal fun handFirstStep(code: String?): Boolean = code in setOf("case_no", "petitioner", "respondent", "duplicate")
+/** The forums a hand case may be before, as the web's Add By Hand lists them (Board_model::FORUMS); the last is the web's refused choice (courts eCourts covers come by CNR). */
+internal val HAND_FORUMS = listOf(
+    "nclt" to "NCLT", "nclat" to "NCLAT", "drt" to "DRT", "drat" to "DRAT", "consumer" to "Consumer Commission", "rera" to "RERA",
+    "revenue" to "Revenue Or Other Quasi-Judicial Authority", "supreme_court" to "Supreme Court", "other" to "Other Tribunal Or Authority",
+    HAND_FORUM_ON_ECOURTS to "District, Family, MACT, Labour, Sessions Or Magistrate Court, Or A High Court",
+)
+internal const val HAND_FORUM_ON_ECOURTS = "ecourts"
+
+/** The step a refusal's field is on: 0 the forum, 1 the case, 2 the court and date (where it stays). */
+internal fun handStepFor(code: String?): Int = when (code) {
+    "forum", "add_by_cnr" -> 0
+    "case_no", "petitioner", "respondent", "duplicate" -> 1
+    else -> 2
+}
 
 /** The fields the server takes for a hand case; never a CNR (the server refuses one: Add By CNR is the way in for those). */
-internal fun handFields(caseNo: String, pet: String, res: String, court: String, room: String, date: LocalDate?): Map<String, String> = mapOf(
-    "case_no" to caseNo.trim(), "petitioner" to pet.trim(), "respondent" to res.trim(),
+internal fun handFields(forum: String, caseNo: String, pet: String, res: String, court: String, room: String, date: LocalDate?): Map<String, String> = mapOf(
+    "forum" to forum.trim(), "case_no" to caseNo.trim(), "petitioner" to pet.trim(), "respondent" to res.trim(),
     "court" to court.trim(), "room" to room.trim(), "next_date" to date.api(),
 )
 
@@ -306,6 +318,7 @@ fun HandCaseWizard(onClose: () -> Unit, onAdded: (BoardCase) -> Unit) {
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(0) }
+    var forum by rememberSaveable { mutableStateOf("") }
     var caseNo by rememberSaveable { mutableStateOf("") }
     var pet by rememberSaveable { mutableStateOf("") }
     var res by rememberSaveable { mutableStateOf("") }
@@ -318,20 +331,24 @@ fun HandCaseWizard(onClose: () -> Unit, onAdded: (BoardCase) -> Unit) {
 
     WizardDialog(onDismiss = onClose) {
         WizardFrame(
-            title = "Add By Hand", steps = listOf("Case", "Court"), step = step,
-            ready = if (step == 0) caseNo.isNotBlank() && pet.isNotBlank() && res.isNotBlank() else court.isNotBlank() && date != null,
+            title = "Add By Hand", steps = listOf("Forum", "Case", "Court"), step = step,
+            ready = when (step) { 0 -> forum.isNotBlank() && forum != HAND_FORUM_ON_ECOURTS; 1 -> caseNo.isNotBlank() && pet.isNotBlank() && res.isNotBlank(); else -> court.isNotBlank() && date != null },
             saving = saving, saveLabel = "Add To My Diary", error = error, onClose = onClose, onStep = { error = null; step = it },
             onSave = {
                 saving = true; error = null
                 scope.launch {
-                    repo.handAdd(handFields(caseNo, pet, res, court, room, date))
+                    repo.handAdd(handFields(forum, caseNo, pet, res, court, room, date))
                         .onSuccess(onAdded)
-                        .onFailure { error = it.boardMessage(); if (handFirstStep(it.boardCode())) step = 0 }
+                        .onFailure { error = it.boardMessage(); handStepFor(it.boardCode()).let { st -> if (st < 2) step = st } }
                     saving = false
                 }
             },
         ) {
             if (step == 0) {
+                WizardHeading("A Case Before A Tribunal Or Authority", "Add by hand only a case before a tribunal or authority that is not on eCourts. Courts on eCourts are added by CNR.")
+                WizardDropdown("Forum", HAND_FORUMS, forum, placeholder = "Choose The Forum", onSelect = { forum = it })
+                if (forum == HAND_FORUM_ON_ECOURTS) Text("This court is on eCourts. Add it by CNR.", color = Lex.colors.danger.softText, style = MaterialTheme.typography.bodySmall)
+            } else if (step == 1) {
                 WizardHeading("A Case Not Yet On eCourts", "")
                 WizardTextField("Case Number", caseNo, { caseNo = it }, placeholder = "CS/123/2026")
                 WizardTextField("Petitioner", pet, { pet = it })
