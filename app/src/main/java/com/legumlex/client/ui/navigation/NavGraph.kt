@@ -137,14 +137,14 @@ fun LegumNavGraph(navController: NavHostController) {
                 }
             )
         }
-        composable(Route.FirstRun.path) {
+        composable(Route.FirstRun.path, enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = { androidx.compose.animation.ExitTransition.None }) {
             val ctx = LocalContext.current
             com.legumlex.client.feature.auth.ChoiceScreen(onChoose = { side ->
                 com.legumlex.client.feature.auth.SharedSideFlag(ctx).set(side)
                 navController.navigate(Route.SideSplash.build(side.tag)) { popUpTo(Route.FirstRun.path) { inclusive = true } }
             })
         }
-        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType })) { entry ->
+        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = { androidx.compose.animation.ExitTransition.None }) { entry ->
             val ctx = LocalContext.current
             val side = com.legumlex.client.feature.auth.Side.of(entry.arguments?.getString(Route.SideSplash.ARG)) ?: com.legumlex.client.feature.auth.Side.Client
             com.legumlex.client.feature.auth.SideSplashScreen(

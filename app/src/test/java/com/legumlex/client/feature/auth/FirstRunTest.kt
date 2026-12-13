@@ -56,6 +56,13 @@ class FirstRunTest {
         assertEquals(2f, a, 0.0001f); assertTrue(b > 0f && b < 0.01f)
     }
 
+    @Test fun titleTravelsFromItsHalfToTheMiddle() {
+        assertEquals(0.25f, titleCentre(Side.Counsel, 0f), 0.0001f)
+        assertEquals(0.75f, titleCentre(Side.Client, 0f), 0.0001f)
+        assertEquals(0.5f, titleCentre(Side.Counsel, 1f), 0.0001f)
+        assertEquals(0.5f, titleCentre(Side.Client, 1f), 0.0001f)
+    }
+
     @Test fun fourRoutesUnderTheDeskSwitchesOn() {
         val s = DeskSwitches(accountDesk = true, counselDesk = true, signUp = true)
         assertEquals(PetalRoute.GoogleSignIn, firstRunRoute(FirstRunAnswer.Matter, s))

@@ -33,6 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -56,13 +64,40 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // REQ-103 Amendment 6: the choice screen is a versus screen: two equal halves, two pictures. Counsel left (slides down from the top), Client right
-// (slides up from the bottom); a swipe or a tap chooses; the chosen half grows to full width while the other slides out.
+// (slides up from the bottom); a swipe or a tap chooses. The exit has no cross-fade: the chosen half brightens and zooms, the other leaves the way
+// it came, the chosen half widens to full screen over solid black, its title travels up to be the side screen's heading, then the buttons rise.
 
 private const val ENTER_MS = 600
-private const val EXIT_MS = 380
+private const val EXIT_MS = 330
+private const val RISE_MS = 240
+private const val RISE_STAGGER_MS = 60
+private const val KEEP_TOP = 0.87f      // the pictures carry a sparkle mark at the lower right (below 88%): only the top 87% is ever drawn
+private const val SCRIM_DP = 220
+private const val HEADING_BIAS = -0.62f // the heading's vertical place on the side screen (-1 top, 1 bottom)
 
 /** Row weights while the exit runs: the chosen half grows from 1 to 2 while the other shrinks to (nearly) 0; [exit] is 0..1. Both stay above 0 (a weight must be). */
 internal fun exitWeights(exit: Float): Pair<Float, Float> = (1f + exit).coerceAtLeast(0.001f) to (1f - exit).coerceAtLeast(0.001f)
+
+/** Where the travelling title's centre sits, as a fraction of the screen width: the middle of the chosen half, ending at the screen's middle. */
+internal fun titleCentre(side: Side, exit: Float): Float = if (side == Side.Counsel) (1f + exit) / 4f else 1f - (1f + exit) / 4f
+
+@Composable
+private fun versusPainter(side: Side): Painter {
+    val img = ImageBitmap.imageResource(if (side == Side.Client) R.drawable.versus_client else R.drawable.versus_counsel)
+    return remember(img) { BitmapPainter(img, srcSize = IntSize(img.width, (img.height * KEEP_TOP).toInt())) }
+}
+
+/** The big title with its hint under it; on the side screen the hint is kept invisible so the title sits exactly where the choice screen left it. */
+@Composable
+private fun Heading(label: String, hint: String, hintAlpha: Float) {
+    val shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = shadow))
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f * hintAlpha), maxLines = 1)
+    }
+}
+
+private fun Modifier.headingBox() = fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 28.dp)
 
 /** The choice screen. A swipe left picks Counsel, a swipe right picks Client, a tap on a half picks it. */
 @Composable
@@ -84,7 +119,7 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     var drag by remember { mutableStateOf(0f) }
     val (chosenW, otherW) = exitWeights(exit.value)
-    Row(
+    Box(
         Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
             detectHorizontalDragGestures(
                 onDragStart = { drag = 0f },
@@ -93,12 +128,22 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
             ) { _, d -> drag += d }
         },
     ) {
-        Half(Side.Counsel, "Counsel", "Swipe Left", dir = -1f, enter = enter.value, exit = exit.value, picked = picked,
-            modifier = Modifier.weight(if (picked == Side.Client) otherW else if (picked == Side.Counsel) chosenW else 1f)) { pick(Side.Counsel) }
-        // The seam: one thin line between the halves.
-        if (picked == null) Box(Modifier.fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.5f)))
-        Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, picked = picked,
-            modifier = Modifier.weight(if (picked == Side.Counsel) otherW else if (picked == Side.Client) chosenW else 1f)) { pick(Side.Client) }
+        Row(Modifier.fillMaxSize()) {
+            Half(Side.Counsel, "Counsel", "Swipe Left", dir = -1f, enter = enter.value, exit = exit.value, picked = picked,
+                modifier = Modifier.weight(if (picked == Side.Client) otherW else if (picked == Side.Counsel) chosenW else 1f)) { pick(Side.Counsel) }
+            // The seam: one thin line between the halves.
+            if (picked == null) Box(Modifier.fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.5f)))
+            Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, picked = picked,
+                modifier = Modifier.weight(if (picked == Side.Counsel) otherW else if (picked == Side.Client) chosenW else 1f)) { pick(Side.Client) }
+        }
+        // The chosen title leaves its half and travels up (and to the middle) to where the side screen holds its heading.
+        picked?.let { s ->
+            Box(Modifier.headingBox().graphicsLayer { translationX = (titleCentre(s, exit.value) - 0.5f) * size.width }) {
+                Box(Modifier.align(BiasAlignment(0f, 1f + (HEADING_BIAS - 1f) * exit.value))) {
+                    Heading(if (s == Side.Client) "Client" else "Counsel", if (s == Side.Client) "Swipe Right" else "Swipe Left", (1f - exit.value * 3f).coerceAtLeast(0f))
+                }
+            }
+        }
     }
 }
 
@@ -106,42 +151,43 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
 private fun Half(side: Side, label: String, hint: String, dir: Float, enter: Float, exit: Float, picked: Side?, modifier: Modifier, onPick: () -> Unit) {
     val chosen = picked == side
     val other = picked != null && !chosen
-    val pic = if (side == Side.Client) R.drawable.side_splash_client else R.drawable.side_splash_counsel
     Box(
         modifier.fillMaxHeight().clipToBounds().graphicsLayer {
-            // Entrance: Counsel drops in from the top, Client rises from the bottom. Exit: the other half slides out to its own side.
-            translationY = dir * (1f - enter) * size.height
-            translationX = if (other) (if (side == Side.Counsel) -1f else 1f) * exit * size.width else 0f
-            val k = if (chosen) 1f + 0.03f * minOf(1f, exit * 4f) else 1f
-            scaleX = k; scaleY = k
+            // Entrance: Counsel drops in from the top, Client rises from the bottom. Exit: the other half goes back the way it came.
+            translationY = if (other) dir * exit * size.height else dir * (1f - enter) * size.height
         }.clickable(onClick = onPick),
     ) {
-        // The picture fills the half, centred on the desk (Counsel) or the middle (Client).
-        Image(painterResource(pic), null, contentScale = ContentScale.Crop, alignment = Alignment.Center, modifier = Modifier.fillMaxSize())
-        // A soft dark scrim under the label; the chosen half brightens a touch (the scrim lifts).
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(180.dp).background(Color.Black.copy(alpha = if (chosen) 0.35f else 0.55f)))
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
-        }
+        // The picture fills the half, centred on the middle third; the chosen one zooms to 1.04.
+        Image(versusPainter(side), null, contentScale = ContentScale.Crop, alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().graphicsLayer { val k = if (chosen) 1f + 0.04f * exit else 1f; scaleX = k; scaleY = k })
+        // A soft dark scrim under the title; the chosen half brightens a touch (the scrim lifts).
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SCRIM_DP.dp).background(Color.Black.copy(alpha = if (chosen) 0.55f - 0.2f * exit else 0.55f)))
+        if (!chosen || picked == null) Box(Modifier.headingBox(), contentAlignment = Alignment.BottomCenter) { Heading(label, hint, 1f) }
     }
 }
 
 /**
- * A side's splash: its picture full bleed (cropped to fill; its lower third is empty), then one-row buttons: Sign In, the side's second way in
- * (Open An Account, or Register As Counsel), and a small Change Side.
+ * A side's screen: the same picture and heading the choice screen ends on, then the buttons rise from the bottom with a short stagger: Sign In, the
+ * side's second way in (Open An Account, or Register As Counsel), and a small Change Side.
  */
 @Composable
 fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, onChangeSide: () -> Unit) {
-    val pic = if (side == Side.Client) R.drawable.side_splash_client else R.drawable.side_splash_counsel
+    val reduced = rememberReducedMotion()
+    val rise = remember { List(3) { Animatable(if (reduced) 1f else 0f) } }
+    LaunchedEffect(Unit) { if (!reduced) rise.forEachIndexed { i, a -> launch { delay(i * RISE_STAGGER_MS.toLong()); a.animateTo(1f, tween(RISE_MS, easing = FastOutSlowInEasing)) } } }
+    val lift = with(LocalDensity.current) { 300.dp.toPx() }
+    fun Modifier.rises(i: Int) = graphicsLayer { translationY = (1f - rise[i].value) * lift }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // A hair of zoom from the foot hides the picture's thin pale edge at the top.
-        Image(painterResource(pic), null, contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter,
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.015f; scaleY = 1.015f; transformOrigin = TransformOrigin(0.5f, 1f) })
+        Image(versusPainter(side), null, contentScale = ContentScale.Crop, alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.04f; scaleY = 1.04f })
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SCRIM_DP.dp).background(Color.Black.copy(alpha = 0.35f)))
+        Box(Modifier.headingBox()) {
+            Box(Modifier.align(BiasAlignment(0f, HEADING_BIAS))) { Heading(if (side == Side.Client) "Client" else "Counsel", if (side == Side.Client) "Swipe Right" else "Swipe Left", 0f) }
+        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            OneLineButton("Sign In", primary = true, onClick = onSignIn)
-            OneLineButton(if (side == Side.Client) "Open An Account" else "Register As Counsel", primary = false, onClick = onSecondary)
-            OneLineButton("Change Side", primary = null, onClick = onChangeSide)
+            Box(Modifier.rises(0)) { OneLineButton("Sign In", primary = true, onClick = onSignIn) }
+            Box(Modifier.rises(1)) { OneLineButton(if (side == Side.Client) "Open An Account" else "Register As Counsel", primary = false, onClick = onSecondary) }
+            Box(Modifier.rises(2)) { OneLineButton("Change Side", primary = null, onClick = onChangeSide) }
         }
     }
 }
