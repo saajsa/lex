@@ -100,7 +100,7 @@ internal fun quickMatched(q: QuickLoad): String? = if (q.matched > 0) matchedLin
 
 /** One line that shrinks (down to 8 sp) rather than wrap or clip, so four chips fit at 360 dp. */
 @Composable
-private fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeight.Normal, start: Float = 11f, modifier: Modifier = Modifier) {
+internal fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeight.Normal, start: Float = 11f, modifier: Modifier = Modifier) {
     var size by remember(text) { mutableStateOf(start) }
     Text(
         text, modifier, style = MaterialTheme.typography.labelSmall.copy(fontSize = size.sp, fontWeight = weight), color = color, maxLines = 1, softWrap = false,

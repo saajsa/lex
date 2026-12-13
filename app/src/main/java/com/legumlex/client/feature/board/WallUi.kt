@@ -237,26 +237,32 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
                     },
                 )
                 val hint = when {
-                    pack != null -> "${creditsLabel(pack.credits)} for ${formatMoney(pack.price, "₹")}" + if (matched) ", ${matchedLine(pack.credits)}" else ""
                     n != null -> "${creditsLabel(n)} for ${formatMoney(customPrice(c, n), "₹")}" + if (matched) ", ${matchedLine(n)}" else ""
                     else -> "${creditsText(c.min)} to ${creditsText(c.max)} credits"
                 }
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = if (pack == null && text.isNotEmpty() && n == null) look.danger else look.muted)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = if (text.isNotEmpty() && n == null) look.danger else look.muted)
             }
             if (showButton) {
                 val src = remember { MutableInteractionSource() }
                 val x = pack?.credits ?: n
                 val on = enabled && !busy && x != null
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                pack?.let { ChipLine(packSummary(it, matched), look.muted, modifier = Modifier.width(148.dp)) }
                 Box(
                     Modifier.pressScale(src).width(148.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (on) look.button else look.button.copy(alpha = 0.3f))
                         .clickable(interactionSource = src, indication = null, enabled = on) { x?.let(onLoad) },
                     contentAlignment = Alignment.Center,
                 ) { FitText(if (busy) "…" else loadLabel(x), look.buttonText) }
+                }
             }
         }
     }
 }
+
+/** The muted line above the Load button for a chosen pack: "₹2,360 · +2,100 Matched" (the match only while First Load is open). */
+internal fun packSummary(p: PackBuy, matched: Boolean): String =
+    formatMoney(p.price, "₹").removeSuffix(".00") + if (matched) " \u00b7 ${matchedLine(p.credits)}" else ""
 
 /** A pack bought from a Quick Load circle. */
 data class PackBuy(val key: String, val credits: Int, val price: Double)
@@ -340,6 +346,7 @@ fun CounselWall() {
         val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
         LaunchedEffect(preset) { if (preset != null && !preset!!.clear) inView.bringIntoView() }
         view.custom?.let { c -> Box(Modifier.bringIntoViewRequester(inView)) { CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, wallet?.quickLoad.orEmpty()) }, pack = pack?.let { PackBuy(it.key, it.credits, it.price) }, showButton = false, enabled = !busy, busy = buyer.buying == "custom") { } } }
+        pack?.let { ChipLine(packSummary(PackBuy(it.key, it.credits, it.price), view.firstLoadMatched), WallMuted, modifier = Modifier.fillMaxWidth(), start = 13f) }
         if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }

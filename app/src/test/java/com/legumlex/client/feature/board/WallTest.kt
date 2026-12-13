@@ -62,6 +62,7 @@ class WallTest {
         assertEquals(QuickSel(null, null), pack.typed("75", q))    // any other amount: no ring, no pack
         assertEquals(QuickSel(null, null), QuickSel(50, null).typed("", q))
         assertEquals("About 7 Credits By 31 Dec", forecastLine(Forecast("2026-12-31", 0, 7, 0)))
+        assertEquals("\u20b92,360 \u00b7 +2,100 Matched", packSummary(PackBuy("practice", 2100, 2360.0), true)); assertEquals("\u20b9590", packSummary(PackBuy("starter", 500, 590.0), false))
         assertEquals("Load 500 Credits", loadLabel(500)); assertEquals("Load Credits", loadLabel(null))
     }
 
