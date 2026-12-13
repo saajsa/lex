@@ -270,7 +270,7 @@ fun BoardCreditsScreen() {
             if (d.howCreditsWork.isNotEmpty()) row { HowCreditsWork(d.howCreditsWork) }
             // REQ-106 A4: the history opens from See All (or this row when there are no recent spends)
             if (d.recentSpends.isEmpty()) row {
-                LexCard(Modifier.clickable { showHistory = true }) {
+                LexCard(onClick = { showHistory = true }) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("History", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
                         Text("See All", style = MaterialTheme.typography.labelMedium, color = Lex.colors.mutedForeground)

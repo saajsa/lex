@@ -66,6 +66,13 @@ class WallTest {
         assertEquals("Load 500 Credits", loadLabel(500)); assertEquals("Load Credits", loadLabel(null))
     }
 
+    // LexCard is a disabled Surface unless it has onClick: a Modifier.clickable on it never fires (the History row did nothing).
+    @Test fun historyRowOpensTheSheetThroughLexCardOnClick() {
+        val src = java.io.File("src/main/java/com/legumlex/client/feature/board/BoardCreditsScreen.kt").takeIf { it.isFile }?.readText() ?: return
+        assertTrue(src.contains("LexCard(onClick = { showHistory = true })"))
+        assertFalse(src.contains("LexCard(Modifier.clickable"))
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)
