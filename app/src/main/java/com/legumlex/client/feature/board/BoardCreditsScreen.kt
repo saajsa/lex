@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
 import com.legumlex.client.feature.auth.OffWhite
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
@@ -109,6 +110,7 @@ fun BoardCreditsScreen() {
     var historyTotal by remember(historyKey) { mutableStateOf<Int?>(null) }
     var historyDone by remember(historyKey) { mutableStateOf(false) }
     var loadingMore by remember(historyKey) { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var resumes by remember { mutableStateOf(0) }
 
     LaunchedEffect(tick, resumes) {
@@ -173,7 +175,7 @@ fun BoardCreditsScreen() {
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val customAt = remember { intArrayOf(0, 0) }   // list positions of Custom Amount and History
+    val customAt = remember { intArrayOf(0) }   // list position of Custom Amount
     var preset by remember { mutableStateOf<Preset?>(null) }
     var typed by remember { mutableStateOf("") }
     var sel by remember { mutableStateOf(QuickSel()) }
@@ -218,7 +220,7 @@ fun BoardCreditsScreen() {
                 }
             }
             // REQ-106: the last 10 spends, then See All (the history below)
-            if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { scope.launch { listState.animateScrollToItem(customAt[1]) } } }
+            if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }
             // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
             d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
                 row {
@@ -232,7 +234,7 @@ fun BoardCreditsScreen() {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Eyebrow("About Credits", Modifier.weight(1f))
+                            SectionLabel("About Credits", Modifier.weight(1f))
                             // The long explanation lives behind the "i".
                             InfoTip(
                                 CREDITS_NOTE,
@@ -266,37 +268,59 @@ fun BoardCreditsScreen() {
             }
             // REQ-052: How Credits Work, before Buy Credits as on the web; hidden when the server does not send it.
             if (d.howCreditsWork.isNotEmpty()) row { HowCreditsWork(d.howCreditsWork) }
-            customAt[1] = pos
-            item { Eyebrow("History", modifier = Modifier.padding(start = 4.dp)) }
-            if (d.history.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }
-            else {
-                val rows = d.history + extra
-                val hasMore = !historyDone && (historyTotal?.let { rows.size < it } ?: (d.history.size >= 60))
-                itemsIndexed(rows, key = { i, h -> "h$i-${h.whenAt}-${h.label}" }) { i, h ->
-                    val shape = RoundedCornerShape(12.dp)
-                    // The next page is read when the last row on show is reached.
-                    if (i == rows.lastIndex && hasMore && !loadingMore) LaunchedEffect(rows.size) {
-                        loadingMore = true
-                        repo.creditsHistory(50, rows.size)
-                            .onSuccess { pg -> historyTotal = pg.total; if (pg.items.isEmpty()) historyDone = true else extra = extra + pg.items }
-                            .onFailure { historyDone = true }
-                        loadingMore = false
-                    }
-                    Column(Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape)) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(h.label.ifBlank { h.kind }, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-                                Text(BoardDates.parse(h.whenAt)?.let { BoardDates.long(it) } ?: h.whenAt.take(10), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-                            }
-                            StatusChip((if (h.delta > 0) "+" else "") + creditsText(h.delta), if (h.delta > 0) Lex.colors.success else Lex.colors.neutral)
-                        }
+            // REQ-106 A4: the history opens from See All (or this row when there are no recent spends)
+            if (d.recentSpends.isEmpty()) row {
+                LexCard(Modifier.clickable { showHistory = true }) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("History", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                        Text("See All", style = MaterialTheme.typography.labelMedium, color = Lex.colors.mutedForeground)
                     }
                 }
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
+    if (showHistory) HistorySheet(data?.history.orEmpty(), extra, historyTotal, historyDone, loadingMore, { showHistory = false }) {
+        loadingMore = true
+        repo.creditsHistory(50, (data?.history.orEmpty() + extra).size)
+            .onSuccess { pg -> historyTotal = pg.total; if (pg.items.isEmpty()) historyDone = true else extra = extra + pg.items }
+            .onFailure { historyDone = true }
+        loadingMore = false
+    }
 }
+
+/** The full ledger (purchases, refunds, spends) in a sheet, paged as the old inline History was. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun HistorySheet(first: List<LedgerRow>, extra: List<LedgerRow>, total: Int?, done: Boolean, loading: Boolean, onClose: () -> Unit, loadMore: suspend () -> Unit) {
+    val rows = first + extra
+    val hasMore = !done && (total?.let { rows.size < it } ?: (first.size >= 60))
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Lex.colors.background) {
+        Text("History", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (rows.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }
+            itemsIndexed(rows, key = { i, h -> "h$i-${h.whenAt}-${h.label}" }) { i, h ->
+                val shape = RoundedCornerShape(12.dp)
+                // The next page is read when the last row on show is reached.
+                if (i == rows.lastIndex && hasMore && !loading) LaunchedEffect(rows.size) { loadMore() }
+                Column(Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape)) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(h.label.ifBlank { h.kind }, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                            Text(BoardDates.parse(h.whenAt)?.let { BoardDates.long(it) } ?: h.whenAt.take(10), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+                        }
+                        StatusChip((if (h.delta > 0) "+" else "") + creditsText(h.delta), if (h.delta > 0) Lex.colors.success else Lex.colors.neutral)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A section label: Title Case, normal weight and tracking (the page title style is the app's own). */
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = Lex.colors.secondaryForeground)
 
 /** The app's icon for a How Credits Work point (the server's Keenicons name is for the web only). */
 internal fun creditTermIcon(key: String): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
@@ -311,20 +335,18 @@ internal fun creditTermIcon(key: String): androidx.compose.ui.graphics.vector.Im
 @Composable
 private fun HowCreditsWork(terms: List<CreditTerm>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Eyebrow("How Credits Work", modifier = Modifier.padding(start = 4.dp))
+        SectionLabel("How Credits Work", Modifier.padding(start = 4.dp))
         LexCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 terms.forEach { t ->
-                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(
                             Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Lex.colors.muted)
                                 .border(1.dp, Lex.colors.border, androidx.compose.foundation.shape.CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { androidx.compose.material3.Icon(creditTermIcon(t.key), null, tint = Lex.colors.foreground, modifier = Modifier.size(20.dp)) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(t.title, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-                            Text(t.text, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                        }
+                        Text(t.title, Modifier.weight(1f).align(Alignment.CenterVertically), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                        InfoTip(t.text, Modifier.align(Alignment.CenterVertically), label = "About ${t.title}")
                     }
                 }
             }
