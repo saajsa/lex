@@ -8,6 +8,24 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.Icon
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import com.legumlex.client.feature.auth.BarBlack
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,14 +59,21 @@ import com.legumlex.client.ui.theme.Display
 import com.legumlex.client.ui.theme.grain
 
 // REQ-106: the credits card (web wallet_card.php and wallet_quick.php). Flat dark card with the app's grain; DeskYellow is its only accent.
-private val CardInk = Color(0xFF141415)
+internal val Raised = Color(0xFF1D1D1F)    // card and panel surface, a step above WallBg
+internal val Tile = Color(0xFF282829)       // a tile inside a panel
 private val CardMuted = Color(0xFFA8A9AD)
 
-/** "About 1,240 Credits By 31 Dec": the forecast as the web words it. */
-internal fun forecastLine(f: Forecast): String {
+/** The card's top-right slot (the reference's expiry): "By 31 Dec · 153", the month's end and the expected credits. */
+internal fun forecastSlot(f: Forecast): String {
     val on = BoardDates.parse(f.monthEnd)?.let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}" } ?: f.monthEnd
-    return "About ${creditsText(f.expected)} Credits By $on"
+    return "By $on \u00b7 ${creditsText(f.expected)}"
 }
+
+/** The pill's words: Load N More when the balance falls short, else Load Credits. */
+internal fun pillLabel(f: Forecast?): String = if (f != null && f.shortBy > 0) "Load ${creditsText(f.shortBy)} More" else "Load Credits"
+
+/** A spend as the list shows it: the credits with a minus sign. */
+internal fun spendText(credits: Int) = "\u2212${creditsText(credits)}"
 
 /** A chip's price line: whole rupees when there are no paise ("₹59"). */
 internal fun quickPrice(q: QuickLoad): String = formatMoney(q.price, "₹").removeSuffix(".00")
@@ -56,53 +81,99 @@ internal fun quickPrice(q: QuickLoad): String = formatMoney(q.price, "₹").remo
 /** A chip's second line: "+50 Matched" while the first load is matched, else none. */
 internal fun quickMatched(q: QuickLoad): String? = if (q.matched > 0) matchedLine(q.matched) else null
 
-/** One caption line that shrinks (down to 8 sp) rather than wrap or clip, so four chips fit at 360 dp. */
+/** One line that shrinks (down to 8 sp) rather than wrap or clip, so four chips fit at 360 dp. */
 @Composable
-private fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeight.Normal) {
-    var size by remember(text) { mutableStateOf(11f) }
+private fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeight.Normal, start: Float = 11f, modifier: Modifier = Modifier) {
+    var size by remember(text) { mutableStateOf(start) }
     Text(
-        text, style = MaterialTheme.typography.labelSmall.copy(fontSize = size.sp, fontWeight = weight), color = color, maxLines = 1, softWrap = false,
+        text, modifier, style = MaterialTheme.typography.labelSmall.copy(fontSize = size.sp, fontWeight = weight), color = color, maxLines = 1, softWrap = false,
         onTextLayout = { r -> if (r.hasVisualOverflow && size > 8f) size -= 1f },
     )
 }
 
-/** A spend as the list shows it: the credits with a minus sign. */
-internal fun spendText(credits: Int) = "-${creditsText(credits)}"
 
-@Composable
-fun WalletCard(balance: Int, card: WalletCard?, low: Boolean, modifier: Modifier = Modifier) {
-    val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.fillMaxWidth().heightIn(min = 196.dp).clip(shape).background(CardInk).border(1.dp, Color.White.copy(alpha = 0.08f), shape).grain().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LegumMark(size = 24.dp, fillColor = DeskYellow)
-            Spacer(Modifier.width(10.dp))
-            Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.1.sp, color = OffWhite, maxLines = 1)
+
+/**
+ * The card's outline: a rounded rectangle with a concave notch cut from the bottom-right corner (the page shows through it), as the reference
+ * card. [rc] rounds the notch's three corners.
+ */
+private class NotchShape(private val radius: Dp, private val notchW: Dp, private val notchH: Dp, private val rc: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { radius.toPx() }; val c = with(density) { rc.toPx() }
+        val nw = with(density) { notchW.toPx() }; val nh = with(density) { notchH.toPx() }
+        val w = size.width; val h = size.height
+        val p = Path().apply {
+            moveTo(r, 0f); lineTo(w - r, 0f); arcTo(Rect(w - 2 * r, 0f, w, 2 * r), -90f, 90f, false)
+            lineTo(w, h - nh - c); arcTo(Rect(w - 2 * c, h - nh - c, w, h - nh + c), 0f, 90f, false)   // the notch's top-right corner, convex
+            lineTo(w - nw + c, h - nh)
+            arcTo(Rect(w - nw, h - nh, w - nw + 2 * c, h - nh + 2 * c), -90f, -90f, false)             // its inner corner, concave
+            lineTo(w - nw, h - c); arcTo(Rect(w - nw - 2 * c, h - 2 * c, w - nw, h), 0f, 90f, false)
+            lineTo(r, h); arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+            lineTo(0f, r); arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
+            close()
         }
-        Column {
-            Text("Credit Balance", style = MaterialTheme.typography.labelMedium, color = CardMuted)
-            Text(creditsText(shown), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, lineHeight = 48.sp, color = if (low) DeskYellow else OffWhite, maxLines = 1)
-        }
-        if (card != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (card.enrolment.isNotBlank()) Text(card.enrolment, style = MaterialTheme.typography.bodyMedium, letterSpacing = 1.4.sp, color = OffWhite, maxLines = 1)
-            if (card.name.isNotBlank()) Text(card.name.uppercase(), style = MaterialTheme.typography.bodySmall, letterSpacing = 0.6.sp, color = CardMuted, maxLines = 1)
-        }
+        return Outline.Generic(p)
     }
 }
 
-/** The forecast line, and "Load N More" (pre-fills Custom Amount) when the balance falls short. */
+/** A four-point sparkle with concave sides. */
+private fun DrawScope.sparkle(cx: Float, cy: Float, r: Float, color: Color) {
+    val k = r * 0.16f
+    val p = Path().apply {
+        moveTo(cx, cy - r); quadraticTo(cx + k, cy - k, cx + r, cy); quadraticTo(cx + k, cy + k, cx, cy + r)
+        quadraticTo(cx - k, cy + k, cx - r, cy); quadraticTo(cx - k, cy - k, cx, cy - r); close()
+    }
+    drawPath(p, color)
+}
+
+/**
+ * The credits card, copied from the owner's reference: the mark and wordmark top left, the forecast in the expiry slot, Credit Balance, the
+ * enrolment where the card number sits and the name; a tall DeskYellow panel with the mark, two sparkles, and a notch holding the pill that
+ * loads credits ([onLoad]: scrolls to Custom Amount, pre-filled with Load N More's figure).
+ */
 @Composable
-fun ForecastLine(f: Forecast, look: CustomLoadLook, enabled: Boolean, onLoad: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(forecastLine(f), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.text)
-        if (f.shortBy > 0) {
-            val shape = RoundedCornerShape(8.dp)
-            Box1(Modifier.heightIn(min = 40.dp).clip(shape).border(1.dp, look.line, shape).clickable(enabled = enabled) { onLoad(f.shortBy) }.padding(horizontal = 14.dp)) {
-                FitText("Load ${creditsText(f.shortBy)} More", look.text, weight = FontWeight.Medium)
+fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, enabled: Boolean, onLoad: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
+    val panelW = 44.dp
+    Box(modifier.fillMaxWidth().height(188.dp)) {
+    Box(Modifier.fillMaxSize().clip(NotchShape(20.dp, 140.dp, 40.dp, 12.dp)).background(Raised).grain()) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            sparkle(size.width * 0.72f, size.height * 0.43f, 9.dp.toPx(), DeskYellow)
+            sparkle(size.width * 0.63f, size.height * 0.67f, 5.dp.toPx(), DeskYellow.copy(alpha = 0.4f))
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).width(panelW).height(132.dp).clip(RoundedCornerShape(8.dp)).background(DeskYellow), contentAlignment = Alignment.Center) {
+            LegumMark(size = 22.dp, fillColor = BarBlack)
+        }
+        Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 18.dp, bottom = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(end = panelW + 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LegumMark(size = 20.dp, fillColor = OffWhite)
+                    Spacer(Modifier.width(8.dp))
+                    Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.1.sp, color = OffWhite, maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                    forecast?.let { ChipLine(forecastSlot(it), CardMuted, start = 12f) }
+                }
+                Column {
+                    Text("Credit Balance", style = MaterialTheme.typography.bodySmall, color = CardMuted)
+                    Text(creditsText(shown), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium, color = if (low) DeskYellow else OffWhite, maxLines = 1)
+                }
             }
+            if (card != null) Column(Modifier.padding(end = 156.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (card.enrolment.isNotBlank()) Text(card.enrolment, fontSize = 13.sp, letterSpacing = 2.sp, color = CardMuted, maxLines = 1)
+                if (card.name.isNotBlank()) Text(card.name, style = MaterialTheme.typography.bodyMedium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+        // the pill sits in the notch, outside the card's clip
+        val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).width(132.dp).height(32.dp).pressScale(src)
+                .clip(RoundedCornerShape(16.dp)).background(DeskYellow)
+                .clickable(interactionSource = src, indication = null, enabled = enabled) { onLoad(forecast?.shortBy ?: 0) }.padding(start = 4.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box1(Modifier.size(24.dp).clip(CircleShape).background(BarBlack)) { Icon(Icons.Outlined.Add, null, tint = OffWhite, modifier = Modifier.size(16.dp)) }
+            ChipLine(pillLabel(forecast), BarBlack, FontWeight.SemiBold, start = 13f)
         }
     }
 }
@@ -111,26 +182,60 @@ fun ForecastLine(f: Forecast, look: CustomLoadLook, enabled: Boolean, onLoad: (I
 private fun Box1(modifier: Modifier, content: @Composable () -> Unit) =
     androidx.compose.foundation.layout.Box(modifier, contentAlignment = Alignment.Center) { content() }
 
-/** Quick Load: round chips; a tap only fills Custom Amount (nothing is paid). */
+/** A dark rounded panel with a title and an optional right-hand action (the reference's Quick Send and Recent Activity). */
 @Composable
-fun QuickLoadChips(chips: List<QuickLoad>, look: CustomLoadLook, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun WalletPanel(title: String, action: String? = null, onAction: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Raised).grain().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = OffWhite)
+            if (action != null) Text(action, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onAction() }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = CardMuted, maxLines = 1)
+        }
+        content()
+    }
+}
+
+/** Quick Load, the reference's Quick Send: a Rs circle per amount, a "+N" badge when matched, the amount, the price. A tap only fills Custom Amount. */
+@Composable
+fun QuickLoadChips(chips: List<QuickLoad>, selected: Int?, enabled: Boolean, onPick: (Int) -> Unit) {
     if (chips.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Quick Load", style = MaterialTheme.typography.titleSmall, color = look.text)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    WalletPanel("Quick Load") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             chips.forEach { q ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(BorderStroke(1.dp, look.line), RoundedCornerShape(12.dp))
-                        .clickable(enabled = enabled) { onPick(q.credits) }.padding(vertical = 10.dp, horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box1(Modifier.size(48.dp).clip(CircleShape).background(look.button)) {
-                        Text(creditsText(q.credits), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = look.buttonText, maxLines = 1, softWrap = false)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled) { onPick(q.credits) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(56.dp)) {
+                        val ring = if (q.credits == selected) Modifier.border(2.dp, DeskYellow, CircleShape) else Modifier
+                        Box(Modifier.align(Alignment.Center).size(52.dp).then(ring).padding(if (q.credits == selected) 3.dp else 0.dp).clip(CircleShape).background(OffWhite), contentAlignment = Alignment.Center) {
+                            Text("\u20b9", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = BarBlack)
+                        }
+                        if (q.matched > 0) Box(Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(8.dp)).background(DeskYellow).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                            Text("+${creditsText(q.matched)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = BarBlack, maxLines = 1, softWrap = false)
+                        }
                     }
                     Spacer(Modifier.height(6.dp))
-                    ChipLine(quickPrice(q), look.muted)
-                    // line 2 is always reserved, so chips stay one height
-                    Box1(Modifier.height(16.dp)) { quickMatched(q)?.let { ChipLine(it, DeskYellow, FontWeight.Medium) } }
+                    Text(creditsText(q.credits), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = OffWhite, maxLines = 1)
+                    ChipLine(quickPrice(q), CardMuted)
+                }
+            }
+        }
+    }
+}
+
+/** Recent Spends, the reference's Recent Activity: a round glyph, the label and date, and the credits with a minus sign. */
+@Composable
+fun RecentSpends(spends: List<RecentSpend>, onSeeAll: () -> Unit) {
+    if (spends.isEmpty()) return
+    WalletPanel("Recent Spends", "See All", onSeeAll) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            spends.take(10).forEach { r ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tile).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box1(Modifier.size(40.dp).clip(CircleShape).background(Raised)) {
+                        Icon(if (r.caseId != null) Icons.Outlined.AccountBalance else Icons.Outlined.Description, null, tint = OffWhite, modifier = Modifier.size(20.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(r.label, style = MaterialTheme.typography.bodyMedium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(BoardDates.show(r.date, BoardDates.today()), style = MaterialTheme.typography.bodySmall, color = CardMuted)
+                    }
+                    Text(spendText(r.credits), style = MaterialTheme.typography.titleSmall, color = OffWhite, textAlign = TextAlign.End)
                 }
             }
         }

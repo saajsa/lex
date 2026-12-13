@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.legumlex.client.feature.auth.OffWhite
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -175,7 +176,6 @@ fun BoardCreditsScreen() {
     val customAt = remember { intArrayOf(0, 0) }   // list positions of Custom Amount and History
     var preset by remember { mutableStateOf<Preset?>(null) }
     val fill = { n: Int -> preset = Preset(n, (preset?.tap ?: 0) + 1); scope.launch { listState.animateScrollToItem(customAt[0]) }; Unit }
-    val look = CustomLoadLook(Lex.colors.foreground, Lex.colors.secondaryForeground, Lex.colors.border, Lex.colors.danger.softText, Lex.colors.primary, Lex.colors.primaryForeground)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
@@ -199,8 +199,7 @@ fun BoardCreditsScreen() {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            row { WalletCard(d.balance, d.card, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted) }
-            d.forecast?.let { f -> row { ForecastLine(f, look, enabled = buying == null && pending == null, onLoad = fill) } }
+            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill) }
             row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
@@ -250,7 +249,7 @@ fun BoardCreditsScreen() {
                 }
             }
             if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, look, enabled = buying == null && pending == null, onPick = fill) }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, preset?.credits?.takeIf { it > 0 }, enabled = buying == null && pending == null, onPick = fill) }
             row { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
             if (d.packs.isEmpty()) row { NoteLine("No packs are on sale just now.") }
             else row { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
@@ -259,34 +258,13 @@ fun BoardCreditsScreen() {
             d.creditView.custom?.let { c ->
                 row {
                     CustomLoadRow(
-                        c, look, preset = preset,
+                        c, DarkLoadLook, preset = preset,
                         matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
                     ) { n -> buy("custom", n) }
                 }
             }
-            // REQ-106: the last 10 spends, one line each, then See All (the history below)
-            if (d.recentSpends.isNotEmpty()) {
-                row {
-                    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow("Recent Spends", Modifier.weight(1f))
-                        TextButton({ scope.launch { listState.animateScrollToItem(customAt[1]) } }) { Text("See All", maxLines = 1) }
-                    }
-                }
-                row {
-                    LexCard {
-                        d.recentSpends.take(10).forEachIndexed { i, r ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Lex.colors.border))
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(r.label, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text(BoardDates.show(r.date, BoardDates.today()), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                                }
-                                Text(spendText(r.credits), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-                            }
-                        }
-                    }
-                }
-            }
+            // REQ-106: the last 10 spends, then See All (the history below)
+            if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends) { scope.launch { listState.animateScrollToItem(customAt[1]) } } }
             customAt[1] = pos
             item { Eyebrow("History", modifier = Modifier.padding(start = 4.dp)) }
             if (d.history.isEmpty()) item { LexCard { LexEmpty("No Movements Yet", "Your credits and what they were used for appear here.") } }
@@ -356,24 +334,24 @@ private fun HowCreditsWork(terms: List<CreditTerm>) {
 /** One pack, as a product card: its name, credits, price with GST, how long it lasts, and a buy symbol. */
 @Composable
 private fun PackCard(p: CreditPack, lasts: String, busy: Boolean, buying: Boolean, onBuy: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.width(240.dp).clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(16.dp),
+        Modifier.width(240.dp).clip(shape).background(Raised).border(1.dp, WallLine, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(p.label, Modifier.weight(1f), color = Lex.colors.secondaryForeground)
+            Eyebrow(p.label, Modifier.weight(1f), color = WallMuted)
             // The bonus, as the server states it (none when 0).
             if (p.bonusPct > 0) StatusChip("${p.bonusPct}% bonus", Lex.colors.success)
         }
-        Text(creditsText(p.credits), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp, color = Lex.colors.foreground)
-        Text("credits", style = MaterialTheme.typography.labelMedium, color = Lex.colors.mutedForeground)
+        Text(creditsText(p.credits), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp, color = OffWhite)
+        Text("credits", style = MaterialTheme.typography.labelMedium, color = WallMuted)
         Spacer(Modifier.height(8.dp))
-        Text("${formatMoney(p.price, "₹")} incl. GST", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-        Text(lasts, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, minLines = 2)
+        Text("${formatMoney(p.price, "₹")} incl. GST", style = MaterialTheme.typography.titleSmall, color = OffWhite)
+        Text(lasts, style = MaterialTheme.typography.bodySmall, color = WallMuted, minLines = 2)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (buying) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
+            if (buying) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp, color = WallMuted)
             else IconAction(Icons.Outlined.ShoppingCart, "Buy the ${p.label} pack", { if (!busy) onBuy() }, look = ActionLook.Gold, size = 48.dp)
         }
     }

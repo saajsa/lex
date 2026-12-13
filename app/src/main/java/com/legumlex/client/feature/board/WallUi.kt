@@ -215,10 +215,10 @@ internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDa
  */
 @Composable
 fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, preset: Preset? = null, onLoad: (Int) -> Unit) {
-    var text by remember(preset) { mutableStateOf(preset?.credits?.toString().orEmpty()) }
+    var text by remember(preset) { mutableStateOf(preset?.credits?.takeIf { it > 0 }?.toString().orEmpty()) }
     val n = customCredits(text, c)
-    val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Custom Amount", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.text)
             InfoTip("Load any whole number of credits from ${creditsText(c.min)} to ${creditsText(c.max)}, at ${formatMoney(c.perCredit, "₹")} a credit, GST included.", label = "About a custom amount")
@@ -312,13 +312,12 @@ fun CounselWall() {
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
-                WalletCard(d.balance, d.card, low = true)
-                d.forecast?.let { f -> Spacer(Modifier.height(12.dp)); ForecastLine(f, DarkLoadLook, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
+                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = !busy, onLoad = { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) })
             }
         },
     ) {
         if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
-        wallet?.let { QuickLoadChips(it.quickLoad, DarkLoadLook, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
+        wallet?.let { QuickLoadChips(it.quickLoad, preset?.credits?.takeIf { n -> n > 0 }, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
         WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it }
         // a Quick Load tap or Load N More brings the filled Custom Amount into view
         val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -331,11 +330,11 @@ fun CounselWall() {
 /** The packs as choosable rows on a wall or paywall drawer (the chosen one, else the first, is what the primary buys). */
 @Composable
 fun WallPackRows(packs: List<PaywallPack>, chosen: String?, matched: Boolean = false, onChoose: (String) -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(16.dp)
     packs.forEach { k ->
         val on = (chosen ?: packs.firstOrNull()?.key) == k.key
         Row(
-            Modifier.fillMaxWidth().clip(shape).border(1.dp, if (on) WallText else WallLine, shape)
+            Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, if (on) WallText else WallLine, shape)
                 .clickable { onChoose(k.key) }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

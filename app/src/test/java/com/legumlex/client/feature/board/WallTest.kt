@@ -44,8 +44,8 @@ class WallTest {
             "recent_spends":[{"label":"State v. Rao","case_id":null,"date":"2026-12-10","credits":3}],
             "forecast":{"month_end":"2026-12-31","spent":400,"expected":1240,"short_by":50}}""") as Map<String, Any?>)
         assertEquals("", d.card!!.enrolment); assertEquals(2, d.quickLoad.size); assertEquals(50, d.quickLoad[0].matched)
-        assertNull(d.recentSpends[0].caseId); assertEquals("-3", spendText(d.recentSpends[0].credits))
-        assertEquals("About 1,240 Credits By 31 Dec", forecastLine(d.forecast!!)); assertEquals(50, d.forecast!!.shortBy)
+        assertNull(d.recentSpends[0].caseId); assertEquals("\u22123", spendText(d.recentSpends[0].credits))
+        assertEquals("By 31 Dec \u00b7 1,240", forecastSlot(d.forecast!!)); assertEquals("Load 50 More", pillLabel(d.forecast)); assertEquals("Load Credits", pillLabel(null)); assertEquals(50, d.forecast!!.shortBy)
         assertEquals("+50 Matched", quickMatched(d.quickLoad[0])); assertNull(quickMatched(d.quickLoad[1])); assertEquals("\u20b959", quickPrice(QuickLoad(50, 59.0, 0))); assertEquals("\u20b91,100.50", quickPrice(d.quickLoad[1]))
         assertNull(parseCredits(mapOf<String, Any?>("balance" to 1.0)).card)
     }
