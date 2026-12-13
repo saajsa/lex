@@ -175,6 +175,7 @@ fun BoardCreditsScreen() {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val customAt = remember { intArrayOf(0, 0) }   // list positions of Custom Amount and History
     var preset by remember { mutableStateOf<Preset?>(null) }
+    var typed by remember { mutableStateOf("") }
     val fill = { n: Int -> preset = Preset(n, (preset?.tap ?: 0) + 1); scope.launch { listState.animateScrollToItem(customAt[0]) }; Unit }
     LazyColumn(
         state = listState,
@@ -249,7 +250,7 @@ fun BoardCreditsScreen() {
                 }
             }
             if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, preset?.credits?.takeIf { it > 0 }, enabled = buying == null && pending == null, onPick = fill) }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, typed.toIntOrNull(), enabled = buying == null && pending == null, onPick = fill) }
             row { Eyebrow("Buy Credits", modifier = Modifier.padding(start = 4.dp)) }
             if (d.packs.isEmpty()) row { NoteLine("No packs are on sale just now.") }
             else row { PackCarousel(d.packs, d, buying, pending != null, d.firstLoadMatched) { buy(it.key) } }
@@ -258,7 +259,7 @@ fun BoardCreditsScreen() {
             d.creditView.custom?.let { c ->
                 row {
                     CustomLoadRow(
-                        c, DarkLoadLook, preset = preset,
+                        c, DarkLoadLook, preset = preset, onText = { typed = it },
                         matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
                     ) { n -> buy("custom", n) }
                 }

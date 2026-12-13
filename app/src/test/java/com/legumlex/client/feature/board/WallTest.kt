@@ -63,7 +63,7 @@ class WallTest {
         val a = PaywallPack("a", "A", 500, 590.0, ""); val b = PaywallPack("b", "B", 2100, 2360.0, "")
         assertEquals("b", wallPick(listOf(a, b), "b")!!.key)
         assertEquals("a", wallPick(listOf(a, b), null)!!.key)
-        assertNull(wallPick(emptyList(), null))
+        assertNull(wallPick(emptyList(), null)); assertNull(wallPick(listOf(a, b), ""))
     }
 
     private val walls = parseWalls(moshi.fromJson("""{"projects":{"title":"Projects","lines":["Lead line","Row one","Row two"],"info":"Longer.","cta":"Subscribe","state":"none"},

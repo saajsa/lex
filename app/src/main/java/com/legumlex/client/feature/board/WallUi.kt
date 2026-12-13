@@ -201,7 +201,7 @@ fun WallBody(
 }
 
 /** REQ-106: a Quick Load tap fills the Custom Amount; [tap] makes a second tap of the same amount count as new. */
-data class Preset(val credits: Int, val tap: Int)
+data class Preset(val credits: Int, val tap: Int, val clear: Boolean = false)
 
 /** The colours a [CustomLoadRow] draws with: the dark wall's, or the light Credits screen's. */
 data class CustomLoadLook(val text: Color, val muted: Color, val line: Color, val danger: Color, val button: Color, val buttonText: Color)
@@ -214,8 +214,9 @@ internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDa
  * custom_out_of_range, its message naming min and max).
  */
 @Composable
-fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, preset: Preset? = null, onLoad: (Int) -> Unit) {
+fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, preset: Preset? = null, onText: (String) -> Unit = {}, onLoad: (Int) -> Unit) {
     var text by remember(preset) { mutableStateOf(preset?.credits?.takeIf { it > 0 }?.toString().orEmpty()) }
+    LaunchedEffect(text) { onText(text) }
     val n = customCredits(text, c)
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, look.line, shape).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
@@ -254,7 +255,8 @@ fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: B
 }
 
 /** The pack the primary action buys: the chosen pack, else the first. Null when there is nothing to buy. */
-internal fun wallPick(packs: List<PaywallPack>, chosen: String?): PaywallPack? = packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
+/** [chosen] "" means a Quick Load amount or a typed amount is the choice, so no pack is. */
+internal fun wallPick(packs: List<PaywallPack>, chosen: String?): PaywallPack? = if (chosen == "") null else packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
 
 /** The web's First Load Matched (wall.php, credits.php): the first load is matched once, so a load of N credits adds N. */
 internal const val FIRST_LOAD_INFO = "Your first load of credits is matched once: load any pack or amount and we add the same number."
@@ -291,6 +293,7 @@ fun CounselWall() {
     var balance by remember { mutableStateOf<Int?>(null) }
     var wallet by remember { mutableStateOf<CreditsData?>(null) }
     var preset by remember { mutableStateOf<Preset?>(null) }
+    var typed by remember { mutableStateOf("") }   // what Custom Amount holds: the one choice besides a pack
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
@@ -307,22 +310,22 @@ fun CounselWall() {
         title = "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = emptyList(), info = view.paywall?.message.orEmpty(),
-        buttons = listOfNotNull(pick?.let { p -> WallButton("Load Credits") { buyer.buy(p) { tick++ } } }),
+        buttons = listOfNotNull((pick ?: view.custom?.let { c -> customCredits(typed, c)?.let { customPack(c, it) } })?.let { p -> WallButton("Load Credits") { buyer.buy(p) { tick++ } } }),
         busy = busy, note = buyer.note, art = null,
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
-                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = !busy, onLoad = { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) })
+                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = !busy, onLoad = { n -> preset = Preset(n, (preset?.tap ?: 0) + 1); if (n > 0) chosen = "" })
             }
         },
     ) {
         if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
-        wallet?.let { QuickLoadChips(it.quickLoad, preset?.credits?.takeIf { n -> n > 0 }, !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) } }
-        WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it }
+        wallet?.let { QuickLoadChips(it.quickLoad, typed.toIntOrNull(), !busy) { n -> preset = Preset(n, (preset?.tap ?: 0) + 1); chosen = "" } }
+        WallPackRows(packs, chosen, matched = view.firstLoadMatched) { chosen = it; preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) }
         // a Quick Load tap or Load N More brings the filled Custom Amount into view
         val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        LaunchedEffect(preset) { if (preset != null) inView.bringIntoView() }
-        view.custom?.let { c -> Box(Modifier.bringIntoViewRequester(inView)) { CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } } }
+        LaunchedEffect(preset) { if (preset != null && !preset!!.clear) inView.bringIntoView() }
+        view.custom?.let { c -> Box(Modifier.bringIntoViewRequester(inView)) { CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, onText = { t -> typed = t; if (t.isNotEmpty()) chosen = "" }, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
     } }
 }
