@@ -63,10 +63,10 @@ internal fun rememberLexBlink(): State<Float> {
 @Composable
 internal fun SharedLexBlink(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLexBlink provides rememberLexBlink(), content = content)
 
-/** The disc itself: yellow, ">" and the cursor, whose alpha is read from [blink] only when drawing. */
+/** The disc itself (round on sign-in; the mark elsewhere is a rounded square): yellow, ">" and the cursor, whose alpha is read from [blink] only when drawing. */
 @Composable
-fun LexDisc(size: Dp, modifier: Modifier = Modifier, blink: () -> Float) {
-    Box(modifier.size(size).clip(CircleShape).background(DeskYellow), contentAlignment = Alignment.Center) {
+fun LexDisc(size: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = CircleShape, blink: () -> Float) {
+    Box(modifier.size(size).clip(shape).background(DeskYellow), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(">", style = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.367f).sp, color = Color.Black))
             Spacer(Modifier.width(2.dp))
@@ -75,12 +75,12 @@ fun LexDisc(size: Dp, modifier: Modifier = Modifier, blink: () -> Float) {
     }
 }
 
-/** The mark at [size]: the disc, with the "AI" badge when it is large enough not to crowd it. */
+/** The mark at [size]: a rounded square (22% radius) of the disc's look, with the "AI" badge when it is large enough not to crowd it. */
 @Composable
 fun LexMark(size: Dp, modifier: Modifier = Modifier, badge: Boolean = size >= 36.dp) {
     val clock = LocalLexBlink.current ?: rememberLexBlink()
     Box(modifier) {
-        LexDisc(size, blink = { clock.value })
+        LexDisc(size, shape = RoundedCornerShape(size * 0.22f), blink = { clock.value })
         if (badge) Box(
             Modifier.align(Alignment.TopEnd).offset(x = size * 0.13f, y = -size * 0.07f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF151513)).padding(horizontal = size * 0.1f),
         ) { Text("AI", color = Color.White, fontSize = (size.value * 0.2f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp) }

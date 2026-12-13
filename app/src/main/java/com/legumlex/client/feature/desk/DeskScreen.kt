@@ -378,7 +378,7 @@ private fun mimesFor(types: List<String>): Array<String> = types.mapNotNull {
 @Composable
 internal fun Head(onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.legumlex.client.ui.components.LexMark(38.dp)
+        com.legumlex.client.ui.components.LexMark(38.dp, badge = false)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Lex Intelligence", style = body(16.5f, weight = FontWeight.SemiBold).copy(lineHeight = 20.sp))
