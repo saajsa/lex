@@ -57,6 +57,6 @@ fun ClientWallScreen(ws: String, onBack: () -> Unit, onEnquiry: () -> Unit = {},
     }
     WallScreen(
         title = w.title, lead = w.lines.firstOrNull().orEmpty(), rows = w.lines.drop(1), info = w.info,
-        buttons = buttons, busy = busy, note = if (w.requested) "Request Sent" else note, art = wallArtFor(ws), onBack = onBack,
+        buttons = buttons, busy = busy, note = if (w.requested) "Request Sent" else note, art = wallArtFor(ws),
     )
 }

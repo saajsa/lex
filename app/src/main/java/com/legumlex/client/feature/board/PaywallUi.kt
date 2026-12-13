@@ -142,12 +142,15 @@ fun PaywallCard(
                 TextButton({ buyer.settle() }) { Text("Check Again", color = Lex.colors.foreground) }
             }
         }
-        when (primary) {
-            is Primary.Open -> LegumPrimaryButton(primary.label, { if (!openOnWeb(context, primary.url)) buyer.note = NO_BROWSER_NOTE })
-            Primary.Credits -> LegumPrimaryButton("Buy Credits", onCredits)
-            else -> Unit
+        // REQ-103 Amendment 2: the primary and Not Now share one row, primary first; alone, a button is full width
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (primary) {
+                is Primary.Open -> LegumPrimaryButton(primary.label, { if (!openOnWeb(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
+                Primary.Credits -> LegumPrimaryButton("Buy Credits", onCredits, Modifier.weight(1f))
+                else -> Unit
+            }
+            onClose?.let { LegumSecondaryButton("Not Now", it, Modifier.weight(1f)) }
         }
-        onClose?.let { LegumSecondaryButton("Not Now", it) }
     }
 }
 

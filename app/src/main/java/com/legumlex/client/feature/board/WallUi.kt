@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +69,7 @@ internal val WallText = Color(0xFFF2F0EA)
 internal val WallMuted = Color(0xFFA3A19A)
 private val WallDanger = Color(0xFFE59C93)
 
-/** One button on a wall; the first is the primary (filled), the rest are quiet outlines. */
+/** One button on a wall; the first is the primary (filled), the rest are quiet outlines. All sit in one row. */
 data class WallButton(val label: String, val onClick: () -> Unit)
 
 /** A tiny press: the button sinks to 97 % while held. */
@@ -80,15 +81,20 @@ internal fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
 }
 
 @Composable
-private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, onClick: () -> Unit) {
+private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.fillMaxWidth().pressScale(src).heightIn(min = 52.dp).clip(shape)
+        modifier.pressScale(src).heightIn(min = 52.dp).clip(shape)
             .then(if (primary) Modifier.background(if (busy) WallText.copy(alpha = 0.5f) else WallText) else Modifier.border(1.dp, WallLine, shape))
             .clickable(interactionSource = src, indication = null, enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(if (busy && primary) "…" else label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (primary) Color.Black else WallText) }
+    ) {
+        Text(
+            if (busy && primary) "…" else label, Modifier.padding(horizontal = 8.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold, color = if (primary) Color.Black else WallText, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }
 
 /**
@@ -98,13 +104,12 @@ private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, onC
 @Composable
 fun WallScreen(
     title: String, lead: String, rows: List<String>, info: String, buttons: List<WallButton>, busy: Boolean, note: String?,
-    art: WallArtKind?, onBack: (() -> Unit)? = null, artFill: Float = 0f,
+    art: WallArtKind?, artFill: Float = 0f,
     header: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.fillMaxSize().background(WallBg)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            onBack?.let { TextButton(it, Modifier.padding(start = 0.dp)) { Text("Back", color = WallMuted) } }
             art?.let { WallArt(it, WallText.copy(alpha = 0.88f), Modifier.padding(vertical = 8.dp), height = 184.dp, fill = artFill) }
             Spacer(Modifier.height(16.dp))
             Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = WallText)
@@ -132,8 +137,9 @@ fun WallScreen(
             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
             Spacer(Modifier.height(20.dp))
             note?.let { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = WallText) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                buttons.forEachIndexed { i, b -> WallActionButton(b.label, primary = i == 0, busy = busy, onClick = b.onClick) }
+            // Amendment 2: several actions share one row (primary first, equal widths, labels wrap to two lines); one action is full width
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                buttons.forEachIndexed { i, b -> WallActionButton(b.label, primary = i == 0, busy = busy, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = b.onClick) }
             }
         }
     }
