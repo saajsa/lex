@@ -203,7 +203,7 @@ fun PaywallHost(onCredits: () -> Unit) {
             title = p.title, lead = p.line, rows = emptyList(), info = p.message.takeIf { it != p.line }.orEmpty(),
             buttons = listOfNotNull(first, WallButton("Not Now", close)), busy = busy, note = buyer.note,
             art = if (p.action == "buy_credits") WallArtKind.Credits else WallArtKind.Registry,
-            artFill = if (p.balance != null && (p.cost ?: 0) > 0) wallFill(p.balance, p.cost!!) else 0f,
+            artBalance = p.balance ?: 0, artBelow = p.cost?.takeIf { it > 0 } ?: view.wallBelow,
         ) {
             if (primary == Primary.Packs) WallPackRows(p.packs, chosen) { chosen = it }
             if (p.action == "buy_credits") view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n), onPaid) } }

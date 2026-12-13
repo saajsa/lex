@@ -98,7 +98,7 @@ class WallTest {
     }
 
     @Test fun meterLevel() {
-        assertEquals(0f, wallFill(0, 50), 0f); assertEquals(0.5f, wallFill(25, 50), 0f); assertEquals(1f, wallFill(80, 50), 0f)
+        assertEquals(0f, meterFill(0, 50), 0f); assertEquals(0.5f, meterFill(50, 50), 0f); assertEquals(1f, meterFill(150, 50), 0f)
     }
 
     // ---- REQ-103 Amendment 1: Litigation wall ----
@@ -128,7 +128,8 @@ class WallTest {
     }
 
     @Test fun trayTokensFollowTheBalance() {
-        assertEquals(0, wallTokens(wallFill(0, 50))); assertEquals(3, wallTokens(wallFill(25, 50)))
-        assertEquals(1, wallTokens(wallFill(10, 50))); assertEquals(5, wallTokens(wallFill(50, 50))); assertEquals(5, wallTokens(wallFill(500, 50)))
+        // min(5, ceil(5 x balance / line)): none at 0
+        assertEquals(0, wallTokens(0, 50)); assertEquals(1, wallTokens(1, 50)); assertEquals(1, wallTokens(10, 50)); assertEquals(3, wallTokens(25, 50))
+        assertEquals(5, wallTokens(50, 50)); assertEquals(5, wallTokens(150, 50))
     }
 }

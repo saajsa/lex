@@ -143,13 +143,13 @@ fun WallDrawer(onDismiss: (() -> Unit)?, content: @Composable ColumnScope.() -> 
 @Composable
 fun WallBody(
     title: String, lead: String, rows: List<String>, info: String, buttons: List<WallButton>, busy: Boolean, note: String?,
-    art: WallArtKind?, artFill: Float = 0f,
+    art: WallArtKind?, artBalance: Int = 0, artBelow: Int = 50,
     header: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(12.dp)
     run {
         Column(Modifier.fillMaxWidth()) {
-            art?.let { WallArt(it, WallText.copy(alpha = 0.88f), height = 152.dp, fill = artFill) }
+            art?.let { WallArt(it, dark = true, height = 168.dp, balance = artBalance, below = artBelow) }
             Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = WallText)
             if (lead.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(lead, style = MaterialTheme.typography.bodyLarge, color = WallMuted) }
@@ -245,8 +245,6 @@ internal fun wallPick(offer: OnboardingOffer?, packs: List<PaywallPack>, chosen:
 /** The custom load as a pack for the buyer (checkout pack `custom` with `credits`). */
 internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
 
-/** The meter's level on the credits wall: the balance over the line it opens at, 0..1. */
-internal fun wallFill(balance: Int, below: Int): Float = if (below <= 0) 1f else (balance.toFloat() / below).coerceIn(0f, 1f)
 
 /**
  * The Counsel credit wall (REQ-103): a drawer over the Counsel workspace while the balance is under the line (Amendment 3). It cannot be
@@ -282,7 +280,7 @@ fun CounselWall() {
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = rows, info = view.paywall?.message.orEmpty(),
         buttons = listOfNotNull(pick?.let { p -> WallButton(wallAction(offer)) { buyer.buy(p) { tick++ } } }),
-        busy = busy, note = buyer.note, art = WallArtKind.Credits, artFill = wallFill(balance ?: 0, view.wallBelow),
+        busy = busy, note = buyer.note, art = WallArtKind.Credits, artBalance = balance ?: 0, artBelow = view.wallBelow,
         header = {
             balance?.let { b ->
                 // the total tweens when a purchase lands
