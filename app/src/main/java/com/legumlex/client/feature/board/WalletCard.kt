@@ -129,16 +129,16 @@ internal fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeigh
  * The card's outline: a rounded rectangle with a concave notch cut from the bottom-right corner (the page shows through it), as the reference
  * card. [rc] rounds the notch's three corners.
  */
-private class NotchShape(private val radius: Dp, private val notchW: Dp, private val notchH: Dp, private val rc: Dp) : Shape {
+private class NotchShape(private val radius: Dp, private val notchW: Dp, private val notchH: Dp, private val rc: Dp, private val concave: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val r = with(density) { radius.toPx() }; val c = with(density) { rc.toPx() }
+        val r = with(density) { radius.toPx() }; val c = with(density) { rc.toPx() }; val cc = with(density) { concave.toPx() }
         val nw = with(density) { notchW.toPx() }; val nh = with(density) { notchH.toPx() }
         val w = size.width; val h = size.height
         val p = Path().apply {
             moveTo(r, 0f); lineTo(w - r, 0f); arcTo(Rect(w - 2 * r, 0f, w, 2 * r), -90f, 90f, false)
             lineTo(w, h - nh - c); arcTo(Rect(w - 2 * c, h - nh - c, w, h - nh + c), 0f, 90f, false)   // the notch's top-right corner, convex
-            lineTo(w - nw + c, h - nh)
-            arcTo(Rect(w - nw, h - nh, w - nw + 2 * c, h - nh + 2 * c), -90f, -90f, false)             // its inner corner, concave
+            lineTo(w - nw + cc, h - nh)
+            arcTo(Rect(w - nw, h - nh, w - nw + 2 * cc, h - nh + 2 * cc), -90f, -90f, false)          // its inner corner, a concave fillet as large as the card radius
             lineTo(w - nw, h - c); arcTo(Rect(w - nw - 2 * c, h - 2 * c, w - nw, h), 0f, 90f, false)
             lineTo(r, h); arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
             lineTo(0f, r); arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
@@ -148,6 +148,21 @@ private class NotchShape(private val radius: Dp, private val notchW: Dp, private
     }
 }
 
+/** A four-point sparkle with concave sides. */
+private fun DrawScope.sparkle(cx: Float, cy: Float, r: Float, color: Color) {
+    val k = r * 0.16f
+    val p = Path().apply {
+        moveTo(cx, cy - r); quadraticTo(cx + k, cy - k, cx + r, cy); quadraticTo(cx + k, cy + k, cx, cy + r)
+        quadraticTo(cx - k, cy + k, cx - r, cy); quadraticTo(cx - k, cy - k, cx, cy - r); close()
+    }
+    drawPath(p, color)
+}
+
+// the pill's size; the notch is the pill plus an even 6 dp above and left, and the pill sits flush on the card's right and bottom edges
+private val PILL_W = 132.dp
+private val PILL_H = 32.dp
+private val NOTCH_GAP = 6.dp
+
 /**
  * The credits card, copied from the owner's reference: the mark and wordmark top left, the forecast in the expiry slot, Credit Balance, the
  * enrolment where the card number sits and the name; a tall DeskYellow panel with the mark, two sparkles, and a notch holding the pill that
@@ -156,7 +171,7 @@ private class NotchShape(private val radius: Dp, private val notchW: Dp, private
 @Composable
 fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, enabled: Boolean, onLoad: (Int) -> Unit, modifier: Modifier = Modifier, shadow: Boolean = false) {
     val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
-    val shape = NotchShape(20.dp, 140.dp, 40.dp, 12.dp)
+    val shape = NotchShape(20.dp, PILL_W + NOTCH_GAP, PILL_H + NOTCH_GAP, 12.dp, 20.dp)
     val soft = OffWhite.copy(alpha = 0.6f)
     // ID-1 proportions (1.586:1); one neutral, a tone shift from the top-left
     Box(modifier.fillMaxWidth().aspectRatio(1.586f)) {
@@ -165,6 +180,10 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
             .clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1E1E20), Color(0xFF161617)))).grain()
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            sparkle(size.width * 0.72f, size.height * 0.43f, 9.dp.toPx(), DeskYellow)
+            sparkle(size.width * 0.63f, size.height * 0.67f, 5.dp.toPx(), DeskYellow.copy(alpha = 0.4f))
+        }
         Column(Modifier.fillMaxSize().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LegumMark(size = 18.dp, fillColor = OffWhite)
@@ -188,7 +207,7 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
                 Text(gaugeCaption(f), fontSize = 12.sp, color = soft, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            if (card != null) Column(Modifier.padding(end = 156.dp)) {
+            if (card != null) Column(Modifier.padding(end = PILL_W + NOTCH_GAP + 16.dp)) {
                 if (card.enrolment.isNotBlank()) Text(card.enrolment, fontSize = 13.sp, letterSpacing = 0.52.sp, color = soft, maxLines = 1)
                 if (card.name.isNotBlank()) Text(card.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -197,7 +216,7 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
         // the pill sits in the notch, outside the card's clip
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).width(132.dp).height(32.dp).pressScale(src)
+            Modifier.align(Alignment.BottomEnd).width(PILL_W).height(PILL_H).pressScale(src)
                 .clip(RoundedCornerShape(16.dp)).background(DeskYellow)
                 .clickable(interactionSource = src, indication = null, enabled = enabled) { onLoad(forecast?.shortBy ?: 0) }.padding(start = 4.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
