@@ -131,21 +131,31 @@ internal fun ChipLine(text: String, color: Color, weight: FontWeight = FontWeigh
  */
 private class NotchShape(private val radius: Dp, private val notchW: Dp, private val notchH: Dp, private val rc: Dp, private val concave: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val r = with(density) { radius.toPx() }; val c = with(density) { rc.toPx() }; val cc = with(density) { concave.toPx() }
-        val nw = with(density) { notchW.toPx() }; val nh = with(density) { notchH.toPx() }
-        val w = size.width; val h = size.height
-        val p = Path().apply {
-            moveTo(r, 0f); lineTo(w - r, 0f); arcTo(Rect(w - 2 * r, 0f, w, 2 * r), -90f, 90f, false)
-            lineTo(w, h - nh - c); arcTo(Rect(w - 2 * c, h - nh - c, w, h - nh + c), 0f, 90f, false)   // the notch's top-right corner, convex
-            lineTo(w - nw + cc, h - nh)
-            arcTo(Rect(w - nw, h - nh, w - nw + 2 * cc, h - nh + 2 * cc), -90f, -90f, false)          // its inner corner, a concave fillet as large as the card radius
-            lineTo(w - nw, h - c); arcTo(Rect(w - nw - 2 * c, h - 2 * c, w - nw, h), 0f, 90f, false)
-            lineTo(r, h); arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
-            lineTo(0f, r); arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-            close()
-        }
+        val p = Path()
+        buildNotch(size.width, size.height, with(density) { radius.toPx() }, with(density) { notchW.toPx() }, with(density) { notchH.toPx() },
+            with(density) { rc.toPx() }, with(density) { concave.toPx() },
+            { x, y -> p.moveTo(x, y) }, { x, y -> p.lineTo(x, y) }, { l, t, r, b, s, sw -> p.arcTo(Rect(l, t, r, b), s, sw, false) })
+        p.close()
         return Outline.Generic(p)
     }
+}
+
+/**
+ * The outline as moves, lines and arcs (clockwise from the top-left; arcs are rect, start angle, sweep). The notch is a rect at the bottom-right
+ * of [nw] x [nh]: its top edge is horizontal at h - nh, meeting the card's right edge in a convex fillet [c]; its left edge is vertical down to the
+ * bottom with a convex fillet [c]; its inner top-left corner is a concave fillet [cc]. Nothing of the card is left beside the pill.
+ */
+internal fun buildNotch(
+    w: Float, h: Float, r: Float, nw: Float, nh: Float, c: Float, cc: Float,
+    move: (Float, Float) -> Unit, line: (Float, Float) -> Unit, arc: (Float, Float, Float, Float, Float, Float) -> Unit,
+) {
+    move(r, 0f); line(w - r, 0f); arc(w - 2 * r, 0f, w, 2 * r, -90f, 90f)                       // top-right corner
+    line(w, h - nh - c); arc(w - 2 * c, h - nh - 2 * c, w, h - nh, 0f, 90f)                      // right edge ends at the notch top, convex
+    line(w - nw + cc, h - nh)                                                                     // the notch top, horizontal
+    arc(w - nw, h - nh, w - nw + 2 * cc, h - nh + 2 * cc, -90f, -90f)                            // inner corner, concave
+    line(w - nw, h - c); arc(w - nw - 2 * c, h - 2 * c, w - nw, h, 0f, 90f)                      // the notch's left edge to the bottom, convex
+    line(r, h); arc(0f, h - 2 * r, 2 * r, h, 90f, 90f)                                           // bottom-left corner
+    line(0f, r); arc(0f, 0f, 2 * r, 2 * r, 180f, 90f)                                            // top-left corner
 }
 
 /** A four-point sparkle with concave sides. */

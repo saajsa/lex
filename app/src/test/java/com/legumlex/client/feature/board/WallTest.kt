@@ -80,6 +80,24 @@ class WallTest {
         assertEquals("Short By 50 For 31 Dec", gaugeCaption(f)); assertEquals("Covers 31 Dec", gaugeCaption(f.copy(shortBy = 0)))
     }
 
+    // The card outline is one closed chain: every arc starts where the previous segment ended, and the notch's top edge is horizontal.
+    @Test fun notchOutlineIsContinuousAndItsTopIsLevel() {
+        for ((w, h) in listOf(328f * 2.625f to 207f * 2.625f, 360f to 227f)) {
+            val nw = 138f; val nh = 38f
+            var px = 0f; var py = 0f; var first = true; var topY = -1f; val topYs = mutableListOf<Float>()
+            fun at(x: Float, y: Float) { if (!first) { assertEquals("x", px, x, 0.01f); assertEquals("y", py, y, 0.01f) } }
+            buildNotch(w, h, 20f, nw, nh, 12f, 20f, { x, y -> px = x; py = y; first = false }, { x, y -> if (py == y && y == h - nh) topYs.add(y); px = x; py = y }) { l, t, r, b, s0, sw ->
+                val cx = (l + r) / 2; val cy = (t + b) / 2; val rx = (r - l) / 2; val ry = (b - t) / 2
+                fun pt(a: Double) = (cx + rx * Math.cos(Math.toRadians(a))).toFloat() to (cy + ry * Math.sin(Math.toRadians(a))).toFloat()
+                val st = pt(s0.toDouble()); val en = pt((s0 + sw).toDouble())
+                at(st.first, st.second); px = en.first; py = en.second
+            }
+            assertEquals(1, topYs.size)                      // the one horizontal run at y = h - nh
+            assertEquals(h - nh, topYs[0], 0.01f)
+            assertEquals(20f, px, 0.01f); assertEquals(0f, py, 0.01f)   // the chain ends where it began (r, 0)
+        }
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)
