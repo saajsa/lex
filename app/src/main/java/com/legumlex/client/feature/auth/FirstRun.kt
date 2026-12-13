@@ -46,11 +46,15 @@ class SharedSideFlag(context: Context) : SideFlag {
 /** Where a launch with no stored sign-in starts: the remembered side's splash, or null for the choice screen. A signed-in device ignores the flag (and leaves it). */
 fun launchSide(flag: SideFlag, signedIn: Boolean): Side? = if (signedIn) null else flag.side()
 
-/** Swipe left chooses Counsel, swipe right chooses Client (the owner's rule); a short drag chooses nothing. [dx] is the total horizontal drag in px. */
-fun swipeSide(dx: Float, threshold: Float): Side? = when {
-    dx <= -threshold -> Side.Counsel
-    dx >= threshold -> Side.Client
-    else -> null
+/**
+ * Where a horizontal drag ends: past 30% of the width, or a fling in the same direction, commits; anything else returns the seam to the centre (null).
+ * Left chooses Counsel, right chooses Client (the owner's rule). [dx] and [velocity] are in px and px/s, [width] the screen's.
+ */
+fun dragVerdict(dx: Float, velocity: Float, width: Float, flingPx: Float): Side? {
+    if (width <= 0f || dx == 0f) return null
+    val far = kotlin.math.abs(dx) >= 0.3f * width
+    val flung = kotlin.math.abs(velocity) >= flingPx && (velocity < 0f) == (dx < 0f)
+    return if (far || flung) (if (dx < 0f) Side.Counsel else Side.Client) else null
 }
 
 /** The side splash's second button: Open An Account for a client, Register As Counsel for counsel; both ride the orb petals' routes. */

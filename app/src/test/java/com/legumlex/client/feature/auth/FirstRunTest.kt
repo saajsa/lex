@@ -38,11 +38,13 @@ class FirstRunTest {
         assertEquals(Side.Counsel, Side.of("counsel")); assertEquals(Side.Client, Side.of("client")); assertNull(Side.of("x")); assertNull(Side.of(null))
     }
 
-    @Test fun swipeLeftIsCounselRightIsClientShortIsNothing() {
-        assertEquals(Side.Counsel, swipeSide(-120f, 64f))
-        assertEquals(Side.Client, swipeSide(120f, 64f))
-        assertEquals(Side.Counsel, swipeSide(-64f, 64f))
-        assertNull(swipeSide(30f, 64f)); assertNull(swipeSide(-30f, 64f)); assertNull(swipeSide(0f, 64f))
+    @Test fun dragCommitsPastThirtyPercentOrOnAFlingElseReturns() {
+        assertEquals(Side.Counsel, dragVerdict(-330f, 0f, 1000f, 2000f))
+        assertEquals(Side.Client, dragVerdict(300f, 0f, 1000f, 2000f))
+        assertNull(dragVerdict(-299f, 0f, 1000f, 2000f))
+        assertEquals(Side.Client, dragVerdict(80f, 2500f, 1000f, 2000f))
+        assertNull(dragVerdict(80f, -2500f, 1000f, 2000f)) // a fling against the drag returns
+        assertNull(dragVerdict(0f, 0f, 1000f, 2000f))
     }
 
     @Test fun secondaryButtonPerSide() {
@@ -50,17 +52,12 @@ class FirstRunTest {
         assertEquals(FirstRunAnswer.Counsel, sideSecondary(Side.Counsel))
     }
 
-    @Test fun exitWeightsGrowTheChosenHalfAndShrinkTheOther() {
-        assertEquals(1f to 1f, exitWeights(0f))
-        val (a, b) = exitWeights(1f)
-        assertEquals(2f, a, 0.0001f); assertTrue(b > 0f && b < 0.01f)
-    }
-
-    @Test fun titleTravelsFromItsHalfToTheMiddle() {
-        assertEquals(0.25f, titleCentre(Side.Counsel, 0f), 0.0001f)
-        assertEquals(0.75f, titleCentre(Side.Client, 0f), 0.0001f)
+    @Test fun titleSitsInTheMiddleOfItsWidthWhereverTheSeamIs() {
+        assertEquals(0.25f, titleCentre(Side.Counsel, 0.5f), 0.0001f)
+        assertEquals(0.75f, titleCentre(Side.Client, 0.5f), 0.0001f)
+        assertEquals(0.4f, titleCentre(Side.Counsel, 0.8f), 0.0001f)
         assertEquals(0.5f, titleCentre(Side.Counsel, 1f), 0.0001f)
-        assertEquals(0.5f, titleCentre(Side.Client, 1f), 0.0001f)
+        assertEquals(0.5f, titleCentre(Side.Client, 0f), 0.0001f)
     }
 
     @Test fun fourRoutesUnderTheDeskSwitchesOn() {
