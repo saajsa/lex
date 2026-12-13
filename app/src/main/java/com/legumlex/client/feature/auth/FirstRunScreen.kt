@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.R
+import com.legumlex.client.feature.board.Cormorant
+import com.legumlex.client.ui.theme.Display
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Path
@@ -111,12 +113,16 @@ private const val DRIFT_MS = 12000
 private const val RISE_MS = 240
 private const val RISE_STAGGER_MS = 60
 private const val KEEP_TOP = 0.87f      // the pictures carry a sparkle mark at the lower right (below 88%): only the top 87% is ever drawn, filled to the edges
-private val BRASS = Color(0xFFC8A04A)   // the seam and the rule over each title: the only accent on these screens (the client app has no yellow of its own)
+// The workspace chooser's own colours (WorkspaceChoice.kt): ink, paper, gold, mute and hairline. Gold is the seam, the rule and the markers.
+private val GOLD = Color(0xFFF5C518)
+private val PAPER = Color(0xFFF4F3EF)
+private val MUTE = Color(0xFF6B6A65)
+private val RULE = Color(0xFFDCD9D2)
 private const val TITLE_START_DP = 48   // the choice title's foot above the bottom inset
-private const val TITLE_SP = 38f
+private const val TITLE_SP = 40f
 private const val SIDE_FOCUS = 0.1f    // the side photo's vertical focus (-1 top, 1 bottom): the subject sits above the cut
 private const val FADE_DP = 96          // the photo fades into the light panel over this height
-private const val PANEL_FRACTION = 0.30f // the choice screen's panel, of the screen height
+private const val PANEL_DP = 120        // the choice panel above the bottom inset: 16 air, rule 2 + 12, title 42, 8, hint 16, 24 margin
 
 private var nudged = false              // the teaching nudge runs once per launch
 
@@ -127,15 +133,6 @@ internal fun textureShow(exit: Float): Float = 1f - ((exit - 2f / 3f) * 3f).coer
 internal fun titleCentre(side: Side, split: Float): Float = if (side == Side.Counsel) split / 2f else 1f - (1f - split) / 2f
 
 private val ease = FastOutSlowInEasing
-
-/** Fraunces, SemiBold at its largest optical size and softest (the app's chamber serif, see ahc/theme/Type.kt), for the two titles. */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private val FrauncesSemi = FontFamily(
-    Font(
-        R.font.fraunces, FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(600), FontVariation.Setting("opsz", 144f), FontVariation.Setting("SOFT", 100f)),
-    ),
-)
 
 @Composable
 private fun versusPainter(side: Side): Painter {
@@ -188,25 +185,28 @@ private fun Picture(side: Side, bias: Float = 0f, scale: () -> Float) {
 @Composable
 private fun BrandTop() {
     Box(Modifier.fillMaxWidth().fillMaxHeight(0.24f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
+    // As the landing page's footer writes it: capitals, Bold, tracked .06em, the name at 0.64 of the mark's height, 12dp from the mark.
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        LegumMark(size = 24.dp, fillColor = Color.White)
-        Spacer(Modifier.width(8.dp))
-        Text("Legum Lex", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+        LegumMark(size = 28.dp, fillColor = Color.White)
+        Spacer(Modifier.width(12.dp))
+        Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.1.sp, color = Color.White, maxLines = 1)
     }
 }
 
-/** The short brass rule that hangs a title off the seam's colour. */
+/** The short gold rule that hangs a title off the seam's colour. */
 @Composable
-private fun Rule(alpha: Float = 1f) = Box(Modifier.width(24.dp).height(2.dp).background(BRASS.copy(alpha = alpha)))
+private fun Rule(alpha: Float = 1f) = Box(Modifier.width(24.dp).height(2.dp).background(GOLD.copy(alpha = alpha)))
 
+/** A title as the workspace chooser sets its name line: Cormorant Garamond Medium. */
 @Composable
 private fun Title(text: String, size: Float, color: Color, alpha: Float = 1f, modifier: Modifier = Modifier) =
-    Text(text, fontFamily = FrauncesSemi, fontSize = size.sp, lineHeight = (size + 4f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp,
+    Text(text, fontFamily = Cormorant, fontSize = size.sp, lineHeight = (size + 2f).sp, fontWeight = FontWeight.Medium,
         color = color.copy(alpha = color.alpha * alpha), maxLines = 1, softWrap = false, modifier = modifier)
 
+/** The chooser's eyebrow: Barlow Condensed Bold, 11sp, tracked 2.4sp, capitals. */
 @Composable
 private fun Hint(text: String, color: Color, alpha: Float = 1f) =
-    Text(text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = color.copy(alpha = color.alpha * alpha), maxLines = 1)
+    Text(text.uppercase(), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 2.4.sp, color = color.copy(alpha = color.alpha * alpha), maxLines = 1)
 
 /**
  * The choice screen. Dragging moves the seam (left widens Counsel, right widens Client; the other picture is pushed, not squashed); past 30% of the
@@ -241,16 +241,16 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
     }
     val density = LocalDensity.current
     val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val seamTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp + 24.dp + 12.dp
+    val seamTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp + 28.dp + 12.dp
     val measurer = rememberTextMeasurer()
-    val ink = Lex.colors.foreground
+    val ink = OrbInk
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val screenW = with(density) { maxWidth.toPx() }
         val screenH = with(density) { maxHeight.toPx() }
         val flingPx = with(density) { 800.dp.toPx() }
         // 'Counsel' keeps 24dp from each edge of its half: 38sp, stepping down to 32sp if it must.
         val titleSp = remember(screenW) {
-            val w = measurer.measure(AnnotatedString("Counsel"), TextStyle(fontFamily = FrauncesSemi, fontWeight = FontWeight.SemiBold, fontSize = TITLE_SP.sp, letterSpacing = (-0.5).sp)).size.width
+            val w = measurer.measure(AnnotatedString("Counsel"), TextStyle(fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = TITLE_SP.sp)).size.width
             (TITLE_SP * (screenW / 2f - 2 * 24.dp.value * density.density) / w).coerceIn(32f, TITLE_SP)
         }
         // The one teaching nudge: the seam slides 24dp and back, once per launch.
@@ -285,13 +285,13 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
             Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, drift = drift.value, picked = picked, titleSp = titleSp,
                 widthPx = screenW - counselW, screenW = screenW, screenH = screenH, cut = cut, reduced = reduced, modifier = Modifier.align(Alignment.CenterEnd)) { pick(Side.Client) }
             // The seam: a 1dp brass rule, the only accent; it starts below the brand.
-            if (picked == null) Box(Modifier.offset { IntOffset(counselW.roundToInt(), 0) }.fillMaxHeight().width(1.dp).padding(top = seamTop).background(BRASS))
+            if (picked == null) Box(Modifier.offset { IntOffset(counselW.roundToInt(), 0) }.fillMaxHeight().width(1.dp).padding(top = seamTop).background(GOLD))
             BrandTop()
             // The chosen title leaves the choice panel and travels up into the side panel, shrinking to the size of its tag chip (ink on the light panel throughout).
             picked?.let { s ->
                 Title(if (s == Side.Client) "Client" else "Counsel", titleSp, ink, modifier = Modifier.align(Alignment.TopStart).graphicsLayer {
                     val e = exit.value
-                    val sc = lerp(1f, 12f / titleSp, e)
+                    val sc = lerp(1f, 11f / titleSp, e)
                     val endCx = (24 + 10).dp.toPx() + size.width * sc / 2f
                     val cx = (1f - e) * titleCentre(s, split) * screenW + e * endCx
                     val cy0 = screenH - (nav + TITLE_START_DP.dp.toPx()) - size.height / 2f
@@ -325,8 +325,8 @@ private fun Half(
     val chosen = picked == side
     val other = picked != null && !chosen
     val density = LocalDensity.current
-    val panel = Lex.colors.background
-    val panelH = with(density) { (screenH * PANEL_FRACTION).toDp() }
+    val panel = PAPER
+    val panelH = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + PANEL_DP.dp
     Box(
         modifier.width(with(density) { widthPx.coerceAtLeast(0f).toDp() }).fillMaxHeight().clipToBounds().graphicsLayer {
             // Entrance: Counsel drops in from the top, Client rises from the bottom. Exit: the other half goes back the way it came.
@@ -349,7 +349,7 @@ private fun Half(
         // The AI texture of the sign-in screen, in white, centred on the seam (it rides with it); the photo fades into the panel under it.
         AiTexture(Modifier.fillMaxSize(), heightDp = with(density) { screenH.toDp().value }, hubYDp = with(density) { (screenH / 2f).toDp().value }, show = textureShow(exit),
             reduced = reduced, ink = Color.White, widthDp = with(density) { screenW.toDp().value }, lineHub = true,
-            shiftPx = { (if (side == Side.Counsel) widthPx else 0f) - screenW / 2f }, gain = 3.5f, cap = 0.5f)
+            shiftPx = { (if (side == Side.Counsel) widthPx else 0f) - screenW / 2f }, gain = 1.5f, cap = 0.25f)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = panelH).height(FADE_DP.dp).background(Brush.verticalGradient(listOf(Color.Transparent, panel))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelH).background(panel))
         // The chosen half's panel rises into the side screen's panel with its diagonal cut.
@@ -359,9 +359,9 @@ private fun Half(
             Column(horizontalAlignment = Alignment.Start) {
                 Rule(alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
                 Spacer(Modifier.height(12.dp))
-                Title(label, titleSp, Lex.colors.foreground, alpha = if (chosen) 0f else 1f)
+                Title(label, titleSp, OrbInk, alpha = if (chosen) 0f else 1f)
                 Spacer(Modifier.height(8.dp))
-                Hint(hint, Lex.colors.secondaryForeground, alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
+                Hint(hint, MUTE, alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
             }
         }
         if (other) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * exit)))
@@ -382,8 +382,8 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
     val lift = with(density) { 400.dp.toPx() }
     fun Modifier.rises(i: Int) = graphicsLayer { translationY = (1f - rise[i].value) * lift }
     val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val panel = Lex.colors.background
-    val ink = Lex.colors.foreground
+    val panel = PAPER
+    val ink = OrbInk
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
         val cut = sideCut(w, h, nav, density.density)
@@ -391,29 +391,29 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
         SidePanel(cut, w, h, 0f, 1f, panel, Modifier.fillMaxSize())
         BrandTop()
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 24.dp, end = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
-            Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(Lex.colors.secondary).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(SideCopy.tag(side), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
+            Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(RULE).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(SideCopy.tag(side).uppercase(), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.4.sp, color = ink, maxLines = 1)
             }
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.rises(0)) { Title(SideCopy.heading(side), 32f, ink) }
+            Box(Modifier.rises(0)) { Title(SideCopy.heading(side), 34f, ink) }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.rises(1), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SideCopy.benefits(side).forEach { line ->
                     Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).background(BRASS))
+                        Box(Modifier.size(6.dp).background(GOLD))
                         Spacer(Modifier.width(12.dp))
-                        Text(line, fontSize = 15.sp, color = Lex.colors.secondaryForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(line, fontSize = 15.sp, color = MUTE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.rises(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OneLineButton("Sign In", OrbInk, Color.White, Modifier.weight(1f), onSignIn)
-                OneLineButton(SideCopy.second(side), Lex.colors.secondary, ink, Modifier.weight(1f), onSecondary)
+                OneLineButton("Sign In", OrbInk, PAPER, null, Modifier.weight(1f), onSignIn)
+                OneLineButton(SideCopy.second(side), Color.White, ink, RULE, Modifier.weight(1f), onSecondary)
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(36.dp).rises(3).clickable(onClick = onChangeSide), contentAlignment = Alignment.Center) {
-                Text("Change Side", fontSize = 14.sp, color = Lex.colors.mutedForeground, maxLines = 1)
+                Text("Change Side", fontSize = 14.sp, color = MUTE, maxLines = 1)
             }
         }
     }
@@ -421,9 +421,9 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
 
 /** A one-row button: 15 sp, stepping to 13 sp to fit, then an ellipsis; 52dp tall, 12dp radius. */
 @Composable
-private fun OneLineButton(text: String, fill: Color, textColor: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun OneLineButton(text: String, fill: Color, textColor: Color, border: Color?, modifier: Modifier, onClick: () -> Unit) {
     var size by remember(text) { mutableStateOf(15) }
-    Box(modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(fill).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(fill).then(if (border != null) Modifier.border(1.dp, border, RoundedCornerShape(12.dp)) else Modifier).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Text(text, fontSize = size.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, color = textColor,
             onTextLayout = { r -> if (r.hasVisualOverflow && size > 13) size = 13 })
     }
