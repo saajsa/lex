@@ -24,25 +24,37 @@ fun firstRunPetal(a: FirstRunAnswer): Petal? = when (a) {
 /** Where an answer leads under the server's switches: the petal's route, or null (plain sign-in; also when a switch has shut that petal). */
 fun firstRunRoute(a: FirstRunAnswer, s: DeskSwitches): PetalRoute? = firstRunPetal(a)?.let { petalRoute(it, s) }
 
-/** The device-local flag, behind an interface so tests can fake it. Nothing but this one flag is kept. */
-interface FirstRunFlag {
-    fun seen(): Boolean
-    fun markSeen()
-    fun reset()
+/** The two sides of the app (REQ-103 A5): the Counsel workspace, or the client's portal. */
+enum class Side(val tag: String) { Counsel("counsel"), Client("client");
+    companion object { fun of(tag: String?) = values().firstOrNull { it.tag == tag } }
 }
 
-class SharedFirstRunFlag(context: Context) : FirstRunFlag {
+/** The device-local flag: the side this device chose (counsel | client), or none. Behind an interface so tests can fake it. Nothing else is kept. */
+interface SideFlag {
+    fun side(): Side?
+    fun set(s: Side)
+    fun clear()
+}
+
+class SharedSideFlag(context: Context) : SideFlag {
     private val p = context.applicationContext.getSharedPreferences("first_run", Context.MODE_PRIVATE)
-    override fun seen() = p.getBoolean("seen", false)
-    override fun markSeen() = p.edit().putBoolean("seen", true).apply()
-    override fun reset() = p.edit().remove("seen").apply()
+    override fun side() = Side.of(p.getString("side", null))
+    override fun set(s: Side) = p.edit().putString("side", s.tag).apply()
+    override fun clear() = p.edit().remove("side").apply()
 }
 
-/** The first run shows only to a device with no stored sign-in that has not seen it; a signed-in device counts it seen for good. */
-fun firstRunDue(flag: FirstRunFlag, signedIn: Boolean): Boolean {
-    if (signedIn) { flag.markSeen(); return false }
-    return !flag.seen()
+/** Where a launch with no stored sign-in starts: the remembered side's splash, or null for the choice screen. A signed-in device ignores the flag (and leaves it). */
+fun launchSide(flag: SideFlag, signedIn: Boolean): Side? = if (signedIn) null else flag.side()
+
+/** Swipe left chooses Counsel, swipe right chooses Client (the owner's rule); a short drag chooses nothing. [dx] is the total horizontal drag in px. */
+fun swipeSide(dx: Float, threshold: Float): Side? = when {
+    dx <= -threshold -> Side.Counsel
+    dx >= threshold -> Side.Client
+    else -> null
 }
+
+/** The side splash's second button: Open An Account for a client, Register As Counsel for counsel; both ride the orb petals' routes. */
+fun sideSecondary(side: Side): FirstRunAnswer = if (side == Side.Client) FirstRunAnswer.Account else FirstRunAnswer.Counsel
 
 /** An answer waiting for the sign-in screen to pick up once its switches are read (in memory only; nothing personal). */
 object FirstRunHandoff {

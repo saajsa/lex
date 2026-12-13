@@ -127,8 +127,9 @@ fun LegumNavGraph(navController: NavHostController) {
                         // A client's workspaces are asked at every opening: more than one means choosing.
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
                         // REQ-103 W4: a device with no sign-in that has never seen the first run starts there.
-                        val firstRun = com.legumlex.client.feature.auth.firstRunDue(com.legumlex.client.feature.auth.SharedFirstRunFlag(context), signedIn)
-                        val to = when { !signedIn -> if (firstRun) Route.FirstRun.path else Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        // REQ-103 A5: no sign-in: the remembered side's splash, or the choice screen.
+                        val side = com.legumlex.client.feature.auth.launchSide(com.legumlex.client.feature.auth.SharedSideFlag(context), signedIn)
+                        val to = when { !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
                         }
@@ -137,18 +138,33 @@ fun LegumNavGraph(navController: NavHostController) {
             )
         }
         composable(Route.FirstRun.path) {
-            com.legumlex.client.feature.auth.FirstRunScreen(onAnswer = { a ->
-                com.legumlex.client.feature.auth.FirstRunHandoff.pending = a
-                navController.navigate(Route.Login.path) { popUpTo(Route.FirstRun.path) { inclusive = true } }
+            val ctx = LocalContext.current
+            com.legumlex.client.feature.auth.ChoiceScreen(onChoose = { side ->
+                com.legumlex.client.feature.auth.SharedSideFlag(ctx).set(side)
+                navController.navigate(Route.SideSplash.build(side.tag)) { popUpTo(Route.FirstRun.path) { inclusive = true } }
             })
+        }
+        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType })) { entry ->
+            val ctx = LocalContext.current
+            val side = com.legumlex.client.feature.auth.Side.of(entry.arguments?.getString(Route.SideSplash.ARG)) ?: com.legumlex.client.feature.auth.Side.Client
+            com.legumlex.client.feature.auth.SideSplashScreen(
+                side,
+                onSignIn = { navController.navigate(Route.Login.path) { popUpTo(Route.SideSplash.path) { inclusive = true } } },
+                onSecondary = {
+                    com.legumlex.client.feature.auth.FirstRunHandoff.pending = com.legumlex.client.feature.auth.sideSecondary(side)
+                    navController.navigate(Route.Login.path) { popUpTo(Route.SideSplash.path) { inclusive = true } }
+                },
+                onChangeSide = {
+                    com.legumlex.client.feature.auth.SharedSideFlag(ctx).clear()
+                    navController.navigate(Route.FirstRun.path) { popUpTo(Route.SideSplash.path) { inclusive = true } }
+                },
+            )
         }
         composable(Route.Login.path) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
             LoginScreen(
                 onLoginSuccess = {
-                    // REQ-103 W4: signed in once, the first run never shows again.
-                    com.legumlex.client.feature.auth.SharedFirstRunFlag(loginContext).markSeen()
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))

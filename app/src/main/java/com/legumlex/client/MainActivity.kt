@@ -151,7 +151,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         com.legumlex.client.data.auth.SessionEvents.ended.collect {
             auth.forget()
             val here = navController.currentDestination?.route
-            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.FirstRun.path, Route.Register.path, Route.CounselRegister.path, Route.CounselForm.path, Route.Choose.path, Route.AddCounsel.path)) {
+            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.FirstRun.path, Route.SideSplash.path, Route.Register.path, Route.CounselRegister.path, Route.CounselForm.path, Route.Choose.path, Route.AddCounsel.path)) {
                 navController.navigate(Route.Login.path) {
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
@@ -226,7 +226,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     }
     // Back at the front: a workspace added or removed meanwhile is noticed (a note), and the Counsel one gone moves to the Portal.
     LaunchedEffect(resumes) {
-        if (!lead && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && currentRoute != Route.Splash.path && currentRoute != Route.Login.path && currentRoute != Route.FirstRun.path)
+        if (!lead && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && currentRoute != Route.Splash.path && currentRoute != Route.Login.path && currentRoute != Route.FirstRun.path && currentRoute != Route.SideSplash.path)
             com.legumlex.client.feature.workspace.syncWorkspaces(context)
     }
     // The opening could not learn the workspaces (no answer in time): ask again once the app is up, and ask where to go if there is a choice.
@@ -287,7 +287,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // A counsel-only account whose workspace is paused: the paused screen and Sign Out, as on the web (not the Client Portal).
     val wsList by com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.collectAsState()
     val serverPaused by com.legumlex.client.feature.board.BoardHub.paused.collectAsState()
-    val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path && currentRoute != Route.FirstRun.path
+    val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path && currentRoute != Route.FirstRun.path && currentRoute != Route.SideSplash.path
 
     // REQ-103: the Counsel credit wall is a drawer over the workspace that cannot be closed (Amendment 3; the header, with the chooser and Sign Out, stays above it); a pending, paused or suspended
     // counsel is exempt on the server and never gets `wall`.
@@ -428,7 +428,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         // sign-in draw edge to edge, under the status bar, and grain their
         // own paper (the splash has none).
         val door = currentRoute == Route.CounselRegister.path
-        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.FirstRun.path || currentRoute == Route.Choose.path || door || orderViewer
+        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.FirstRun.path || currentRoute == Route.SideSplash.path || currentRoute == Route.Choose.path || door || orderViewer
         // Fixed colours under the bars in either theme: the splash is black
         // (light icons); sign-in is white at the top (dark status icons) and
         // black at the foot (light navigation icons). The theme's own
@@ -442,7 +442,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             val bars = androidx.core.view.WindowCompat.getInsetsController(window, shellView)
             // 3-button navigation draws its own pale scrim under the bar; the Counsel page colour should show instead.
             if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = !counsel
-            val splash = currentRoute == Route.Splash.path
+            val splash = currentRoute == Route.Splash.path || currentRoute == Route.SideSplash.path
             val login  = currentRoute == Route.Choose.path
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
             bars.isAppearanceLightStatusBars = if (splash || door || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark

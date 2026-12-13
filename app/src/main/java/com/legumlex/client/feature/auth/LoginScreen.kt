@@ -303,7 +303,7 @@ fun LoginScreen(
                             }
                         }
                     }
-            val shown = if (BuildConfig.DEBUG) entries + ("Replay First Run" to { SharedFirstRunFlag(context).reset(); onReplayFirstRun() }) else entries
+            val shown = if (BuildConfig.DEBUG) entries + ("Replay First Run" to { SharedSideFlag(context).clear(); onReplayFirstRun() }) else entries
             if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(spacing.s3))
                 DebugChip(items = shown, enabled = !isLoading)
