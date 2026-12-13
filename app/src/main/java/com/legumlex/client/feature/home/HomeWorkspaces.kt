@@ -103,12 +103,12 @@ internal fun WorkspaceEntrances(
 ) {
     val tiles = listOf(
         Entrance(Workspace.Litigation, "Litigation", "Your matter, your cases with us",
-            "Your matters before a court: hearings, orders and notices.", if ("litigation" in ws.offered) onLitigation else null),
+            "Your matters before a court: hearings, orders and notices.", if (entranceActive("litigation", ws.offered, ws.available)) onLitigation else null),
         Entrance(Workspace.Projects, "Projects", "Your work with us",
-            "Work we run for you, and its tasks.", if ("projects" in ws.offered) onProjects else null),
+            "Work we run for you, and its tasks.", if (entranceActive("projects", ws.offered, ws.available)) onProjects else null),
         Entrance(Workspace.Registry, "Registry", "Your agreements with us",
-            "Your agreements and their deadlines.", if ("registry" in ws.offered) onRegistry else null),
-    ).filter { com.legumlex.client.feature.workspace.WorkspaceSwitches.on(it.workspace.name.lowercase(), ws.available) }  // REQ-100: a switched-off workspace has no tile
+            "Your agreements and their deadlines.", if (entranceActive("registry", ws.offered, ws.available)) onRegistry else null),
+    )  // REQ-100 A4: all three always show; one the platform has switched off, or not offered to this client, is inactive
     val pager = rememberPagerState { tiles.size }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
@@ -276,3 +276,7 @@ fun fitTitleSize(current: Float, textWidth: Float, available: Float, min: Float)
     if (textWidth <= 0f || available <= 0f || textWidth <= available) return current
     return maxOf(min, current * available / textWidth * 0.995f)
 }
+
+/** REQ-100 A4: a card is tappable only when the workspace is offered to this client AND on (`available` null, an older server, lets offered decide). */
+fun entranceActive(key: String, offered: Collection<String>, available: Set<String>?): Boolean =
+    key in offered && com.legumlex.client.feature.workspace.WorkspaceSwitches.on(key, available)
