@@ -289,7 +289,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val serverPaused by com.legumlex.client.feature.board.BoardHub.paused.collectAsState()
     val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
 
-    // REQ-103: the Counsel credit wall replaces the whole workspace (the header, with the chooser and Sign Out, stays); a pending, paused or suspended
+    // REQ-103: the Counsel credit wall is a drawer over the workspace that cannot be closed (Amendment 3; the header, with the chooser and Sign Out, stays above it); a pending, paused or suspended
     // counsel is exempt on the server and never gets `wall`.
     val wallFlag by com.legumlex.client.feature.board.BoardHub.wallFlag.collectAsState()
     val creditView by com.legumlex.client.feature.board.BoardHub.view.collectAsState()
@@ -464,7 +464,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {
-                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { if (walled) com.legumlex.client.feature.board.CounselWall() else LegumNavGraph(navController) }
+                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController); if (walled) com.legumlex.client.feature.board.CounselWall() }
                 }
             }
             // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.

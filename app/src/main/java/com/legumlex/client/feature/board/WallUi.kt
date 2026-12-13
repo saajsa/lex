@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,20 +99,58 @@ private fun WallActionButton(label: String, primary: Boolean, busy: Boolean, mod
 }
 
 /**
- * The shared wall screen. [art] is its illustration ([artFill] the credits meter's level). [buttons] empty draws no button ([note] then says
- * why, e.g. Request Sent). [header] sits under the lead (the counsel's balance); [content] sits under the plan card.
+ * REQ-103 Amendment 3: the one drawer every wall and paywall opens in (a pop-up on the web, a drawer on the phone), dark, with the walls'
+ * look. [onDismiss] given: a bottom sheet that swipe, a tap outside and back close. [onDismiss] null (the Counsel credit wall): a drawer
+ * drawn inside the page, under the app's header (so the workspace chooser and Sign Out stay reachable), that nothing closes: its scrim
+ * swallows taps and back is consumed. It rises once on entry.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun WallDrawer(onDismiss: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp).navigationBarsPadding(), content = content)
+    }
+    if (onDismiss != null) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = WallBg, contentColor = WallText, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+            dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = WallMuted.copy(alpha = 0.5f)) },
+        ) { body() }
+        return
+    }
+    androidx.activity.compose.BackHandler {}   // back is consumed: the wall stays until credits are loaded
+    val reduced = reducedMotion()
+    val rise = remember { androidx.compose.animation.core.Animatable(if (reduced) 0f else 1f) }
+    LaunchedEffect(Unit) { if (!reduced) rise.animateTo(0f, tween(420, easing = WallEase)) }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * (1f - rise.value)))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {})
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(top = 48.dp).fillMaxWidth()
+                .graphicsLayer { translationY = size.height * rise.value }
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(WallBg),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp).size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(WallMuted.copy(alpha = 0.3f)))
+            body()
+        }
+    }
+}
+
+/**
+ * What a wall says, inside [WallDrawer]. [art] is its illustration ([artFill] the credits meter's level). [buttons] empty draws no button
+ * ([note] then says why, e.g. Request Sent). [header] sits under the lead (the counsel's balance); [content] sits under the plan card.
  */
 @Composable
-fun WallScreen(
+fun WallBody(
     title: String, lead: String, rows: List<String>, info: String, buttons: List<WallButton>, busy: Boolean, note: String?,
     art: WallArtKind?, artFill: Float = 0f,
     header: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxSize().background(WallBg)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            art?.let { WallArt(it, WallText.copy(alpha = 0.88f), Modifier.padding(vertical = 8.dp), height = 184.dp, fill = artFill) }
-            Spacer(Modifier.height(16.dp))
+    run {
+        Column(Modifier.fillMaxWidth()) {
+            art?.let { WallArt(it, WallText.copy(alpha = 0.88f), height = 152.dp, fill = artFill) }
+            Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = WallText)
             if (lead.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(lead, style = MaterialTheme.typography.bodyLarge, color = WallMuted) }
             header()
@@ -210,8 +249,8 @@ internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom L
 internal fun wallFill(balance: Int, below: Int): Float = if (below <= 0) 1f else (balance.toFloat() / below).coerceIn(0f, 1f)
 
 /**
- * The Counsel credit wall (REQ-103): shown in place of the whole workspace while the balance is under the line. It cannot be dismissed; the header
- * (workspace chooser, sign-out) stays. Buying goes through the credits checkout; once the payment settles the view is read again and the wall goes.
+ * The Counsel credit wall (REQ-103): a drawer over the Counsel workspace while the balance is under the line (Amendment 3). It cannot be
+ * dismissed; the header (workspace chooser, sign-out) stays above it. Buying goes through the credits checkout; once the payment settles the view is read again and the wall goes.
  */
 @Composable
 fun CounselWall() {
@@ -238,7 +277,7 @@ fun CounselWall() {
         "We add ${creditsLabel(offer.bonus)} on top", "You start with ${creditsLabel(offer.total)}",
     ) else emptyList()
     val busy = buyer.buying != null || buyer.waiting
-    WallScreen(
+    WallDrawer(null) { WallBody(
         title = if (offer != null) wallAction(offer) else "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = rows, info = view.paywall?.message.orEmpty(),
@@ -256,22 +295,29 @@ fun CounselWall() {
             }
         },
     ) {
-        if (offer == null) packs.forEach { k ->
-            val on = (chosen ?: packs.firstOrNull()?.key) == k.key
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, if (on) WallText else WallLine, RoundedCornerShape(8.dp))
-                    .clickable { chosen = k.key }.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) WallText else WallMuted, modifier = Modifier.size(18.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = WallText)
-                    Text("${formatMoney(k.perCredit, "₹")} a credit", style = MaterialTheme.typography.bodySmall, color = WallMuted)
-                }
-                Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = WallText)
-            }
-        }
+        if (offer == null) WallPackRows(packs, chosen) { chosen = it }
         view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n)) { tick++ } } }
         if (buyer.waiting) TextButton({ buyer.settle() }) { Text("Waiting for your payment. Check Again", color = WallMuted) }
+    } }
+}
+
+/** The packs as choosable rows on a wall or paywall drawer (the chosen one, else the first, is what the primary buys). */
+@Composable
+fun WallPackRows(packs: List<PaywallPack>, chosen: String?, onChoose: (String) -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    packs.forEach { k ->
+        val on = (chosen ?: packs.firstOrNull()?.key) == k.key
+        Row(
+            Modifier.fillMaxWidth().clip(shape).border(1.dp, if (on) WallText else WallLine, shape)
+                .clickable { onChoose(k.key) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) WallText else WallMuted, modifier = Modifier.size(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = WallText)
+                Text("${formatMoney(k.perCredit, "₹")} a credit", style = MaterialTheme.typography.bodySmall, color = WallMuted)
+            }
+            Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = WallText)
+        }
     }
 }

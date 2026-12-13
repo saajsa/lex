@@ -277,7 +277,6 @@ fun LegumNavGraph(navController: NavHostController) {
                 onOpenLitigation   = { navController.navigate(Route.Matters.path) },
                 onOpenProjects     = { navController.navigate(Route.Projects.path) },
                 onOpenRegistry     = { navController.navigate(Route.Registry.path) },
-                onOpenWall         = { navController.navigate(Route.Wall.build(it)) },
                 onOpenConsultations = { navController.navigateTab(Route.Consultations.path) },
                 onOpenCalendar     = { navController.navigate(Route.Calendar.path) },
                 onOpenInvoice      = { id -> navController.navigate(Route.InvoiceDetail.build(id)) },
@@ -806,15 +805,6 @@ fun LegumNavGraph(navController: NavHostController) {
             VaultScreen(onBack = { navController.popBackStack() })
         }
 
-        // REQ-103: the wall of a closed workspace, drawn from dashboard/workspaces `walls`.
-        composable(Route.Wall.path, arguments = listOf(navArgument(Route.Wall.ARG) { type = NavType.StringType })) { entry ->
-            com.legumlex.client.feature.home.ClientWallScreen(
-                entry.arguments?.getString(Route.Wall.ARG).orEmpty(), onBack = { navController.popBackStack() },
-                onEnquiry = { navController.navigate(Route.NewConsultation.build()) },
-                onOffice = { navController.navigate(Route.DigitalOffice.path) { launchSingleTop = true } },
-                onBooking = { navController.navigateTab(Route.Consultations.path) },
-            )
-        }
         // --- Projects & Tasks ---
         composable(Route.Projects.path) {
             com.legumlex.client.feature.workspace.WorkspaceGate("projects", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) {

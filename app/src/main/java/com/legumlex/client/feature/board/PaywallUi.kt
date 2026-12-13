@@ -184,23 +184,31 @@ fun PaywallHost(onCredits: () -> Unit) {
     val buyer = rememberPaywallBuyer()
     val r = req ?: return
     val close = { buyer.leave(); PaywallBus.dismiss() }
-    ModalBottomSheet(
-        onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lex.colors.card,
-    ) {
-        // REQ-103: the sheet carries the walls' illustration, small: tokens for credits, the sealed sheet for an invoice or a plan
-        val p = r.paywall
-        WallArt(
-            if (p.action == "buy_credits") WallArtKind.Credits else WallArtKind.Registry, Lex.colors.foreground,
-            Modifier.padding(horizontal = 20.dp), height = 120.dp,
-            fill = if (p.balance != null && (p.cost ?: 0) > 0) wallFill(p.balance, p.cost!!) else 0f,
-        )
-        PaywallCard(
-            r.paywall, buyer,
-            onPaid = { PaywallBus.dismiss(); r.resume?.invoke() },
-            onCredits = { close(); onCredits() },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp).navigationBarsPadding(),
-            onClose = close,
-        )
+    // REQ-103 Amendment 3: the same drawer as the walls (one component): illustration, title, line, (i), packs or Custom Amount, one row of actions
+    val context = LocalContext.current
+    val view by BoardHub.view.collectAsState()
+    var chosen by remember(r) { mutableStateOf<String?>(null) }
+    val p = r.paywall
+    val primary = primaryOf(p, WorkspaceSwitches.on("registry"))
+    val onPaid = { PaywallBus.dismiss(); r.resume?.invoke(); Unit }
+    val busy = buyer.buying != null || buyer.waiting
+    val first: WallButton? = when (primary) {
+        Primary.Packs -> p.packs.firstOrNull { it.key == chosen }.let { it ?: p.packs.firstOrNull() }?.let { k -> WallButton("Buy ${k.label}") { buyer.buy(k, onPaid) } }
+        is Primary.Open -> WallButton(primary.label) { if (!openOnWeb(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
+        Primary.Credits -> WallButton("Buy Credits") { close(); onCredits() }
+        Primary.None -> null
+    }
+    WallDrawer(close) {
+        WallBody(
+            title = p.title, lead = p.line, rows = emptyList(), info = p.message.takeIf { it != p.line }.orEmpty(),
+            buttons = listOfNotNull(first, WallButton("Not Now", close)), busy = busy, note = buyer.note,
+            art = if (p.action == "buy_credits") WallArtKind.Credits else WallArtKind.Registry,
+            artFill = if (p.balance != null && (p.cost ?: 0) > 0) wallFill(p.balance, p.cost!!) else 0f,
+        ) {
+            if (primary == Primary.Packs) WallPackRows(p.packs, chosen) { chosen = it }
+            if (p.action == "buy_credits") view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n), onPaid) } }
+            if (buyer.waiting) TextButton({ buyer.settle() }) { Text("Waiting for your payment. Check Again", color = WallMuted) }
+        }
     }
 }
 

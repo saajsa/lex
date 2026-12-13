@@ -129,7 +129,6 @@ fun HomeScreen(
     onOpenLitigation: () -> Unit = {},
     onOpenProjects: () -> Unit = {},
     onOpenRegistry: () -> Unit = {},
-    onOpenWall: (String) -> Unit = {},
     onOpenConsultations: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
     onOpenInvoice: (String) -> Unit = {},
@@ -177,6 +176,9 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel()
     val state by vm.state.collectAsState()
     val isRefreshing by vm.isRefreshing.collectAsState()
+    // REQ-103 Amendment 3: a closed card's wall opens as a drawer over Home (no route)
+    var wallKey by remember { mutableStateOf<String?>(null) }
+    val onOpenWall: (String) -> Unit = { wallKey = it }
 
     // Waitroom (cabin queue) — banner + action sheet. The VM polls every 15s
     // and the home banner sits in the sticky slot above the scrollable area.
@@ -292,6 +294,16 @@ fun HomeScreen(
             },
             onDismiss = { openWaitroomRow = null },
         )
+    }
+
+    val walls = (state as? HomeUiState.Ready)?.data?.workspaces?.walls.orEmpty()
+    wallKey?.let { k ->
+        walls[k]?.let { w ->
+            ClientWallDrawer(
+                k, w, onDismiss = { wallKey = null }, onRequested = vm::refresh,
+                onEnquiry = onAskNew, onOffice = onOpenDigitalOffice, onBooking = onOpenConsultations,
+            )
+        } ?: LaunchedEffect(k) { wallKey = null }   // the wall went (Home read again): nothing to show
     }
 }
 
