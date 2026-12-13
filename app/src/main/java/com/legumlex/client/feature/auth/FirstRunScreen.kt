@@ -118,6 +118,9 @@ private const val HEADING_SP = 40f
 
 private var nudged = false              // the teaching nudge runs once per launch
 
+/** The texture's strength through the exit: full until the last third, then fading to nothing, so the side screen settles clean. */
+internal fun textureShow(exit: Float): Float = 1f - ((exit - 2f / 3f) * 3f).coerceIn(0f, 1f)
+
 /** Where the travelling title's centre sits, as a fraction of the screen width, when Counsel holds [split] of it: the middle of the chosen half. */
 internal fun titleCentre(side: Side, split: Float): Float = if (side == Side.Counsel) split / 2f else 1f - (1f - split) / 2f
 
@@ -245,6 +248,7 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val screenW = with(density) { maxWidth.toPx() }
+        val screenH = with(density) { maxHeight.toPx() }
         val flingPx = with(density) { 800.dp.toPx() }
         // 'Counsel' keeps 24dp from each edge of its half: 38sp, stepping down to 32sp if it must.
         val titleSp = remember(screenW) {
@@ -278,9 +282,9 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
             ),
         ) {
             Half(Side.Counsel, "Counsel", "Swipe Left", dir = -1f, enter = enter.value, exit = exit.value, drift = drift.value, picked = picked, titleSp = titleSp,
-                widthPx = counselW, halfPx = screenW / 2f, modifier = Modifier.align(Alignment.CenterStart)) { pick(Side.Counsel) }
+                widthPx = counselW, screenW = screenW, screenH = screenH, reduced = reduced, modifier = Modifier.align(Alignment.CenterStart)) { pick(Side.Counsel) }
             Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, drift = drift.value, picked = picked, titleSp = titleSp,
-                widthPx = screenW - counselW, halfPx = screenW / 2f, modifier = Modifier.align(Alignment.CenterEnd)) { pick(Side.Client) }
+                widthPx = screenW - counselW, screenW = screenW, screenH = screenH, reduced = reduced, modifier = Modifier.align(Alignment.CenterEnd)) { pick(Side.Client) }
             // The seam: a 1dp brass rule, the only accent; it starts below the brand.
             if (picked == null) Box(Modifier.offset { IntOffset(counselW.roundToInt(), 0) }.fillMaxHeight().width(1.dp).padding(top = seamTop).background(BRASS))
             BrandTop()
@@ -309,7 +313,7 @@ private fun androidx.compose.ui.unit.Dp.toPx(density: androidx.compose.ui.unit.D
 @Composable
 private fun Half(
     side: Side, label: String, hint: String, dir: Float, enter: Float, exit: Float, drift: Float, picked: Side?, titleSp: Float,
-    widthPx: Float, halfPx: Float, modifier: Modifier, onPick: () -> Unit,
+    widthPx: Float, screenW: Float, screenH: Float, reduced: Boolean, modifier: Modifier, onPick: () -> Unit,
 ) {
     val chosen = picked == side
     val other = picked != null && !chosen
@@ -323,7 +327,7 @@ private fun Half(
         // The picture keeps its own size and is anchored to the seam: a narrower half is pushed off the edge, never squashed; a wider one shows more.
         Box(
             Modifier.align(if (side == Side.Counsel) Alignment.CenterEnd else Alignment.CenterStart)
-                .requiredWidth(with(density) { maxOf(halfPx, widthPx).toDp() }).fillMaxHeight(),
+                .requiredWidth(with(density) { maxOf(screenW / 2f, widthPx).toDp() }).fillMaxHeight(),
         ) {
             // Settles from 1.06 to 1.0 on entrance, drifts to 1.03 once; the chosen one ends at the side screen's 1.04.
             Picture(side) {
@@ -331,6 +335,10 @@ private fun Half(
                 if (chosen) lerp(base, 1.04f, exit) else base
             }
         }
+        // The AI texture of the sign-in screen, in white, centred on the seam (it rides with it) and fading out through the exit's last third.
+        AiTexture(Modifier.fillMaxSize(), heightDp = with(density) { screenH.toDp().value }, hubYDp = with(density) { (screenH / 2f).toDp().value }, show = textureShow(exit),
+            reduced = reduced, ink = Color.White, widthDp = with(density) { screenW.toDp().value }, lineHub = true,
+            shiftPx = { (if (side == Side.Counsel) widthPx else 0f) - screenW / 2f }, gain = 3.5f, cap = 0.5f)
         // The chosen half brightens a touch (its scrim lifts); the other dims to 40% as it leaves.
         BottomScrim(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = if (chosen) 1f - 0.25f * exit else 1f })
         if (other) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * exit)))

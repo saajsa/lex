@@ -60,6 +60,11 @@ class FirstRunTest {
         assertEquals(0.5f, titleCentre(Side.Client, 0f), 0.0001f)
     }
 
+    @Test fun textureHoldsThenFadesThroughTheExitsLastThird() {
+        assertEquals(1f, textureShow(0f), 0.0001f); assertEquals(1f, textureShow(2f / 3f), 0.0001f)
+        assertEquals(0.5f, textureShow(5f / 6f), 0.0001f); assertEquals(0f, textureShow(1f), 0.0001f)
+    }
+
     @Test fun fourRoutesUnderTheDeskSwitchesOn() {
         val s = DeskSwitches(accountDesk = true, counselDesk = true, signUp = true)
         assertEquals(PetalRoute.GoogleSignIn, firstRunRoute(FirstRunAnswer.Matter, s))

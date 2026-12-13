@@ -50,7 +50,9 @@ private fun distToSegment(px: Float, py: Float, x1: Float, y1: Float, x2: Float,
     return hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 }
 
-fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET_HUB_R, seed: Long = NET_SEED): AiNetwork {
+/** With [line], the hub is the vertical line x = [hubX] (the versus seam), not a point: density, clearance and fades follow the distance to that line, and there are no spokes. */
+fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET_HUB_R, seed: Long = NET_SEED, line: Boolean = false): AiNetwork {
+    fun d(x: Float, y: Float) = if (line) Math.abs(x - hubX) else hypot(x - hubX, y - hubY)
     val rnd = Random(seed)
     val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
     // Dart throwing: a seeded candidate is kept if it is off the button, clear of the others by the spacing for its distance, and (thinning
@@ -58,7 +60,7 @@ fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET
     repeat(3000) {
         if (xs.size >= 150) return@repeat
         val x = rnd.nextFloat() * w; val y = 6f + rnd.nextFloat() * (h - 6f - 12f)
-        val r = hypot(x - hubX, y - hubY)
+        val r = d(x, y)
         val keep = rnd.nextFloat() < lerp(1f, 0.35f, (r - NET_NEAR) / 200f)
         if (!keep || r < hubR + NET_HUB_CLEAR) return@repeat
         val gap = netSpacing(r)
@@ -70,7 +72,7 @@ fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET
     val nodeAlpha = FloatArray(n); val nodeSize = FloatArray(n); val twPeriod = IntArray(n); val twPhase = FloatArray(n)
     val periods = intArrayOf(2, 3, 4)
     for (i in 0 until n) {
-        val r = hypot(nx[i] - hubX, ny[i] - hubY)
+        val r = d(nx[i], ny[i])
         val near = 1f - ((r - 60f) / (NET_NEAR + 140f)).coerceIn(0f, 1f)
         nodeAlpha[i] = lerp(0.10f, 0.16f, near) * fade(ny[i], h)
         nodeSize[i] = lerp(1.6f, 2.4f, near)
@@ -83,17 +85,17 @@ fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET
     val seen = HashSet<Long>()
     fun edgeAlphaAt(x1: Float, y1: Float, x2: Float, y2: Float): Float {
         val mx = (x1 + x2) / 2f; val my = (y1 + y2) / 2f
-        val r = hypot(mx - hubX, my - hubY)
+        val r = d(mx, my)
         return lerp(0.09f, 0.06f, (r - NET_NEAR) / 180f) * fade(my, h)
     }
     for (i in 0 until n) {
-        val r = hypot(nx[i] - hubX, ny[i] - hubY)
+        val r = d(nx[i], ny[i])
         val order = (0 until n).filter { it != i }.sortedBy { hypot(nx[it] - nx[i], ny[it] - ny[i]) }
         var made = 0
         for (j in order) {
             if (made >= (if (r < NET_NEAR) 3 else 2)) break
             if (hypot(nx[j] - nx[i], ny[j] - ny[i]) > NET_MAX_EDGE) break
-            if (distToSegment(hubX, hubY, nx[i], ny[i], nx[j], ny[j]) < hubR + 4f) continue
+            if (!line && distToSegment(hubX, hubY, nx[i], ny[i], nx[j], ny[j]) < hubR + 4f) continue
             val key = minOf(i, j).toLong() * 100000L + maxOf(i, j)
             made++
             if (!seen.add(key)) continue
@@ -101,7 +103,7 @@ fun buildNetwork(w: Float, h: Float, hubX: Float, hubY: Float, hubR: Float = NET
         }
     }
     // Spokes: a few dots round the button, well apart in angle, each joined to the button's outer ring, so the button reads as the hub.
-    val near = (0 until n).filter { hypot(nx[it] - hubX, ny[it] - hubY) < hubR + 70f }.sortedBy { hypot(nx[it] - hubX, ny[it] - hubY) }
+    val near = if (line) emptyList() else (0 until n).filter { hypot(nx[it] - hubX, ny[it] - hubY) < hubR + 70f }.sortedBy { hypot(nx[it] - hubX, ny[it] - hubY) }
     val taken = ArrayList<Double>()
     for (i in near) {
         if (taken.size >= 5) break

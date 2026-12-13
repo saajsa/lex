@@ -105,12 +105,19 @@ class AiNetworkTest {
 
     @Test fun itDrawsInOneCanvasDrivenByOneTransitionAndIsDimmedWithTheArc() {
         val src = java.io.File("src/main/java/com/legumlex/client/feature/auth/LoginScreen.kt").takeIf { it.isFile }?.readText() ?: return
-        val tex = src.substringAfter("private fun AiTexture(").substringBefore("/** How the arc is left")
+        val tex = java.io.File("src/main/java/com/legumlex/client/feature/auth/AiTexture.kt").readText()
         assertEquals(1, Regex("rememberInfiniteTransition").findAll(tex).count())
-        assertTrue(tex.contains("drawWithCache") && tex.contains("buildNetwork("))
+        assertTrue(tex.contains("drawBehind") && tex.contains("buildNetwork("))
         assertTrue(tex.contains("if (reduced) null else"))
         // Behind the orb, hidden with the chat, dimmed while the arc is open.
         assertTrue(src.contains("if (chat) 0f else if (arcOpen) 0.25f else 1f"))
         assertTrue(src.indexOf("AiTexture(Modifier.matchParentSize()") < src.indexOf("LexOrb(enabled = !isLoading"))
+    }
+
+    @Test fun lineHubKeepsTheSeamClearAndHasNoSpokes() {
+        val n = buildNetwork(390f, 800f, 195f, 400f, 0f, line = true)
+        assertTrue(n.nodes > 40)
+        for (i in 0 until n.nodes) assertTrue(Math.abs(n.nx[i] - 195f) >= 16f)
+        for (e in 0 until n.edges) assertFalse(n.spoke[e])
     }
 }

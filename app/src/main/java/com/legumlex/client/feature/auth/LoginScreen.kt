@@ -315,7 +315,7 @@ fun LoginScreen(
             // it goes while the chat is open and its place stays. The date and maxim stay at the foot.
             // The AI texture fills the space round the orb (below the chip and the squares, above the date), behind the orb, its ripple and the arc.
             if (!demo) Box(Modifier.fillMaxWidth()) {
-                AiTexture(Modifier.matchParentSize(), belowDp = with(density) { belowPx.toDp().value }, show = texAlpha, reduced = still)
+                AiTexture(Modifier.matchParentSize(), heightDp = ORB_GAP + ORB_BOX + with(density) { belowPx.toDp().value }, hubYDp = ORB_GAP + ORB_BOX / 2f, show = texAlpha, reduced = still, ink = PrimaryText)
                 Column {
                     // The first-time hint sits in the band above the button, centred on it, with a pointer down to it; not while the arc is open.
                     Box(Modifier.fillMaxWidth().height(ORB_GAP.dp), contentAlignment = Alignment.BottomCenter) {
@@ -605,46 +605,6 @@ private fun DipButton(
         border = hairline?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
         modifier = Modifier.size(DipButton).semantics { contentDescription = label },
     ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = glyph) }
-}
-
-/**
- * The AI texture: faint dots joined by hairlines, densest near the orb (the layout is AiNetwork's, built once per size and cached), drawn in one canvas
- * behind the orb. [belowDp] is how far the empty space runs below this box, down to the date. Ink only, flat. A few dots twinkle slowly, driven by one
- * infinite transition read only when drawing (no recomposition, no per-frame allocation); still with [reduced] motion. [show] scales it all (0 hides it).
- */
-@Composable
-private fun AiTexture(modifier: Modifier, belowDp: Float, show: Float, reduced: Boolean) {
-    val ink = PrimaryText
-    val seconds = if (reduced) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "net").animateFloat(
-        0f, NET_MASTER_S.toFloat(),
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(NET_MASTER_S * 1000, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "net-t",
-    )
-    val bleed = 16f
-    Box(modifier.drawWithCache {
-        val d = density
-        val wDp = size.width / d + 2 * bleed
-        val hDp = ORB_GAP + ORB_BOX + belowDp
-        val net = buildNetwork(wDp, hDp, wDp / 2f, ORB_GAP + ORB_BOX / 2f)
-        // Lines in five alpha steps, each one path: five draws a frame, however many lines.
-        val steps = 5
-        val paths = Array(steps) { androidx.compose.ui.graphics.Path() }
-        val any = BooleanArray(steps)
-        for (e in 0 until net.edges) {
-            val s = ((net.edgeAlpha[e] / 0.10f) * steps).toInt().coerceIn(0, steps - 1)
-            paths[s].moveTo((net.ex[4 * e] - bleed) * d, net.ex[4 * e + 1] * d); paths[s].lineTo((net.ex[4 * e + 2] - bleed) * d, net.ex[4 * e + 3] * d); any[s] = true
-        }
-        onDrawBehind {
-            val a = show
-            if (a <= 0.004f) return@onDrawBehind
-            val t = seconds?.value ?: 0f
-            for (s in 0 until steps) if (any[s]) drawPath(paths[s], ink.copy(alpha = (s + 0.5f) / steps * 0.10f * a), style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()))
-            for (i in 0 until net.nodes) {
-                val m = twinkle(t, net.twPeriod[i], net.twPhase[i], reduced)
-                drawCircle(ink.copy(alpha = (net.nodeAlpha[i] * m * a).coerceAtMost(0.3f)), net.nodeSize[i] * d / 2f, androidx.compose.ui.geometry.Offset((net.nx[i] - bleed) * d, net.ny[i] * d))
-            }
-        }
-    })
 }
 
 /** How the arc is left: a petal chosen (it pulses, the others fold, then the hand-off), or dismissed (all fold back). */
