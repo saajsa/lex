@@ -238,4 +238,11 @@ class WallTest {
         while (true) { s = fitStep(s) ?: break; steps++ }
         assertEquals(13f, s, 0f); assertEquals(1, steps)
     }
+
+    @Test fun notLoadedReasonDropsARepeatOfTheTitle() {
+        val t = "Payment Not Completed"
+        assertNull(depositReasonLine(t, "Payment not completed."))
+        assertEquals("Card declined.", depositReasonLine(t, "Payment not completed. Card declined."))
+        assertEquals("Card declined.", depositReasonLine(t, "Card declined."))
+    }
 }

@@ -281,15 +281,6 @@ internal const val FIRST_LOAD_INFO = "Your first load of credits is matched once
 /** The matched amount shown beside a selected pack or a typed amount: "+500 Matched". */
 internal fun matchedLine(credits: Int) = "+${creditsText(credits)} Matched"
 
-/** The one-line "First Load Matched" title with its Information icon. */
-@Composable
-fun FirstLoadMatchedLine(color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("First Load Matched", style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
-        InfoTip(FIRST_LOAD_INFO, label = "About First Load Matched")
-    }
-}
-
 /** The custom load as a pack for the buyer (checkout pack `custom` with `credits`). */
 internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
 
@@ -331,8 +322,8 @@ fun CounselWall() {
             }
         },
     ) {
-        if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
-        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true) { q -> open(DepositSeed(q.credits, q.pack)) } }
+        if (view.firstLoadMatched) OfferRow(null)
+        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true, fg = WallText, muted = WallMuted) { q -> open(DepositSeed(q.credits, q.pack)) } }
     } }
     val d = wallet; val seed = deposit
     if (seed != null && d != null && view.custom != null) {

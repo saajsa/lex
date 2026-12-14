@@ -83,10 +83,11 @@ fun PageHeader(
     title: String,
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    plainEyebrow: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Eyebrow(eyebrow)
+            if (plainEyebrow) Text(eyebrow, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = Lex.colors.mutedForeground) else Eyebrow(eyebrow)
             Spacer(Modifier.height(4.dp))
             // The page's own heading, in the reference's heavy condensed capitals,
             // so the body reads apart from the brand header above it.

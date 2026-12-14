@@ -183,7 +183,7 @@ fun BoardCreditsScreen() {
     ) {
         var pos = 0
         fun LazyListScope.row(content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) { pos++; item(content = content) }
-        row { PageHeader(eyebrow = "Counsel", title = "Credits") }
+        row { PageHeader(eyebrow = "Counsel", title = "Credits", plainEyebrow = true) }
         outcome?.let { o -> row { OutcomeBanner(o) { outcome = null } } }
         if (pending != null && !settling) row {
             PendingBanner(if (notCompleted) FAILED_NOTE else PENDING_NOTE, { scope.launch { checkPending() } }) { store.clear(); pending = null; notCompleted = false }
@@ -201,19 +201,9 @@ fun BoardCreditsScreen() {
         } else {
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
-            if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
             if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, null, enabled = buying == null && pending == null) { q -> if (d.creditView.custom != null) deposit = DepositSeed(q.credits, q.pack) } }
             // REQ-106: the last 10 spends, then See All (the history below)
             if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }
-            // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
-            d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
-                row {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 4.dp)) {
-                        Text("${creditsText(ph.credits)} Credits A Case, Once Per Hearing", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                        InfoTip("A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.", label = "About the check price")
-                    }
-                }
-            }
             row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
@@ -223,6 +213,15 @@ fun BoardCreditsScreen() {
                             InfoTip(
                                 CREDITS_NOTE,
                                 label = "What credits pay for",
+                            )
+                        }
+                        if (d.firstLoadMatched) AboutRow("First Load Matched", FIRST_LOAD_INFO, "About First Load Matched")
+                        // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
+                        d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
+                            AboutRow(
+                                "${creditsText(ph.credits)} Credits A Case, Once Per Hearing",
+                                "A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.",
+                                "About the check price",
                             )
                         }
                         val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
@@ -310,6 +309,14 @@ private fun HistorySheet(first: List<LedgerRow>, extra: List<LedgerRow>, total: 
 }
 
 /** A section label: Title Case, normal weight and tracking (the page title style is the app's own). */
+@Composable
+private fun AboutRow(text: String, tip: String, label: String) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Lex.colors.foreground)
+        InfoTip(tip, label = label)
+    }
+}
+
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = Lex.colors.secondaryForeground)
