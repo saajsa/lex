@@ -99,8 +99,9 @@ fun AppHeader(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Lex.colors.foreground)
                     }
                 }
-                if (counsel) {
-                    if (cardName != null && initials != null) ProfileCard(cardName, initials, avatarUrl, onProfile)
+                if (counsel && cardName != null && initials != null) {
+                    // Counsel off Home: the greeting group; Home keeps the mark and word mark below.
+                    ProfileCard(cardName, initials, avatarUrl, onProfile)
                     Spacer(Modifier.weight(1f))
                 } else {
                 LegumMark(size = 24.dp, fillColor = Lex.colors.foreground)
@@ -186,25 +187,31 @@ fun AppHeader(
     }
 }
 
-/** REQ-107: the left-hand profile card: avatar (photo, else initials) 32 dp + short name, in a quiet pill; opens Profile. */
+/** REQ-107 A1: round avatar 40 dp (photo, else initials) and a two-line greeting over the short name; no pill; opens Profile. */
 @Composable
 private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onClick: () -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-    Row(
-        Modifier.height(40.dp).widthIn(max = 180.dp).clip(shape).background(Lex.colors.muted).border(1.dp, Lex.colors.border, shape)
-            .clickable(onClick = onClick).padding(start = 4.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Lex.colors.background), contentAlignment = Alignment.Center) {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    Row(Modifier.height(48.dp).widthIn(max = 220.dp).clip(CircleShape).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Lex.colors.muted), contentAlignment = Alignment.Center) {
             Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
             if (avatarUrl != null) coil.compose.AsyncImage(
                 model = avatarUrl, contentDescription = "Your profile",
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(32.dp).clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape),
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(greeting(hour), fontSize = 12.sp, lineHeight = 14.sp, color = Lex.colors.mutedForeground, maxLines = 1)
+            Text(name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
+}
+
+/** The greeting for a local hour of day (0 to 23). */
+internal fun greeting(hour: Int): String = when {
+    hour < 12 -> "Good Morning"
+    hour < 17 -> "Good Afternoon"
+    else -> "Good Evening"
 }
 
 /** The card's short name: the first name, or "Adv. X" when the name starts with a title. */
