@@ -35,7 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.legumlex.client.ui.components.LegumSecondaryButton
 import com.legumlex.client.ui.components.LexCard
 import com.legumlex.client.ui.components.LexEmpty
-import com.legumlex.client.ui.components.PageHeader
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.legumlex.client.ui.theme.Lex
 
 // REQ-038 038.1: counsel alerts (the morning digest, a moved date), as pushes and as the Alerts list (GET board/alerts).
@@ -114,10 +119,10 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
     LazyColumn(
         // Alerts on top, Need Your Eye below: each scrolls on its own, half the height each (Alerts takes it all when nothing needs an eye).
         Modifier.fillMaxWidth().weight(1f),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (eye.isEmpty()) clearance else 8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { PageHeader(eyebrow = "Counsel", title = "Alerts") }
+        item { Text("Alerts", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground) }
         item { com.legumlex.client.push.NotificationsOffRow() }
         val list = items
         when {
@@ -138,16 +143,32 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
             }
         }
     }
+    // The Calendar's dark sheet, edge to edge down to the bottom bar.
     Column(
         Modifier.fillMaxWidth().then(if (eye.isEmpty()) Modifier else Modifier.weight(1f))
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = clearance),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SheetBlack)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = clearance),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (eye.isEmpty()) {
-            Text("Needs Your Eye", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-            Text("Nothing Needs Your Eye", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            NeedsEyeCard(eye, today, onKeep = { answering = it to DateAnswer.KeepMine }, onAccept = { answering = it to DateAnswer.EcourtsRight })
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Need Your Eye", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            if (eye.isNotEmpty()) Text(eye.size.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+        if (eye.isEmpty()) Text("Nothing Needs Your Eye", style = MaterialTheme.typography.bodySmall, color = Color(0xFFA3A19A))
+        else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            eye.forEach { c ->
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            androidx.compose.ui.text.buildAnnotatedString { if (c.heading.isNotBlank()) append(c.heading + "  ·  "); append(partiesText("", "", c.title, c.cnr, Color(0xFFA3A19A))) },
+                            style = MaterialTheme.typography.titleSmall, color = Color.White,
+                        )
+                        Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6D4CF))
+                    }
+                    IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Light)
+                    IconAction(Icons.Outlined.EventAvailable, "Keep my date", { answering = c to DateAnswer.KeepMine }, look = ActionLook.OnDark)
+                }
+            }
         }
     }
     }
