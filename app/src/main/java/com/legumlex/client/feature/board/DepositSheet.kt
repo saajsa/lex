@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.board
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -184,6 +185,9 @@ fun OfferRow(matched: Int?) {
 /** The coupon's big figure: "+N", "+0" when nothing is typed. */
 internal fun couponFigure(matched: Int): String = "+${creditsText(matched)}"
 
+/** "You Get T Credits" (typed plus matched), or null when no amount is typed. */
+internal fun couponTotal(amount: Int?, matched: Int): String? = amount?.let { "You Get ${creditsText(it + matched)} Credits" }
+
 /** A rectangle with a semicircle cut from the middle of the left and right edges. */
 private class CouponShape(private val corner: androidx.compose.ui.unit.Dp, private val notch: androidx.compose.ui.unit.Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -199,7 +203,7 @@ private class CouponShape(private val corner: androidx.compose.ui.unit.Dp, priva
 
 /** The applied first-load coupon: flat yellow ticket, live matched figure, "Applied" stamp. */
 @Composable
-fun AppliedCoupon(matched: Int, reduced: Boolean) {
+fun AppliedCoupon(matched: Int, amount: Int?, reduced: Boolean) {
     val shape = CouponShape(12.dp, 10.dp)
     val ink = BarBlack
     val settle = remember { Animatable(if (reduced) 1f else 0f) }
@@ -208,7 +212,7 @@ fun AppliedCoupon(matched: Int, reduced: Boolean) {
     LaunchedEffect(reduced) { if (!reduced) stamp.animateTo(1f, tween(160)) }
     val shown by androidx.compose.animation.core.animateIntAsState(matched, if (reduced) tween(0) else tween(300), label = "couponFigure")
     Row(
-        Modifier.fillMaxWidth().height(104.dp)
+        Modifier.fillMaxWidth().heightIn(min = 104.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)
             .graphicsLayer { val k = 0.96f + 0.04f * settle.value; scaleX = k; scaleY = k; alpha = settle.value }
             .clip(shape).background(DeskYellow),
     ) {
@@ -220,17 +224,23 @@ fun AppliedCoupon(matched: Int, reduced: Boolean) {
             Text("FIRST LOAD", Modifier.graphicsLayer { rotationZ = -90f }.wrapContentWidth(unbounded = true), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 letterSpacing = 2.sp, color = ink, maxLines = 1, softWrap = false)
         }
-        Row(Modifier.weight(1f).fillMaxHeight().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(couponFigure(shown), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"), color = if (matched > 0) ink else ink.copy(alpha = 0.4f), maxLines = 1)
-                Text("Matched", fontSize = 13.sp, color = ink, maxLines = 1)
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.Center) {
+                Text("Double Credits On Your First Load", Modifier.padding(end = 72.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(couponFigure(shown), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"), color = if (matched > 0) ink else ink.copy(alpha = 0.4f), maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Matched", Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = ink, maxLines = 1)
+                }
+                couponTotal(amount, matched)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1) }
             }
-            Row(Modifier.graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k }.clip(RoundedCornerShape(6.dp)).background(ink).padding(horizontal = 8.dp, vertical = 4.dp),
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp)
+                .graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k }.clip(RoundedCornerShape(4.dp)).background(ink).padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = DeskYellow)
+                Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = DeskYellow)
                 Spacer(Modifier.width(4.dp))
-                Text("Applied", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DeskYellow, maxLines = 1)
+                Text("Applied", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DeskYellow, maxLines = 1)
             }
         }
     }
@@ -314,7 +324,7 @@ private fun AmountView(
                 Icon(Icons.Outlined.Close, null, tint = OffWhite)
             }
         }
-        if (firstLoad) AppliedCoupon(matched, reduced)
+        if (firstLoad) AppliedCoupon(matched, amount, reduced)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (text.isEmpty() && pack == null) "0" else creditsText(pack?.credits ?: text.toIntOrNull() ?: 0), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 64.sp, lineHeight = 68.sp,
