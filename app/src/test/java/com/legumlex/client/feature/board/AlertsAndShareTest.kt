@@ -46,4 +46,9 @@ class AlertsAndShareTest {
         assertEquals("From the server", repo.shareText(c.copy(shareText = "")).getOrThrow()); assertEquals(listOf("boardCaseShare"), calls)
         assertEquals("No link and no note of yours goes with it.", SHARE_NOTE)
     }
+
+    @Test fun eyeTabArg() {
+        assertTrue(isEyeTab("eye"))
+        assertTrue(!isEyeTab("alerts") && !isEyeTab(null))
+    }
 }

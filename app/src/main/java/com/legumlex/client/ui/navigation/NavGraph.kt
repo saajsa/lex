@@ -482,8 +482,12 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.workspace.WorkspaceGate("registry", { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } }) { com.legumlex.client.feature.registry.RegistryAgreementScreen() }
         }
         // --- The advocate's Counsel workspace (Today is Home; Credits; the case and the sheet) ---
-        composable(Route.BoardAlerts.path, deepLinks = listOf(navDeepLink { uriPattern = com.legumlex.client.feature.board.COUNSEL_ALERTS_LINK })) {
-            com.legumlex.client.feature.board.BoardAlertsScreen(onOpen = { t ->
+        composable(
+            Route.BoardAlerts.path + "?tab={tab}",
+            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "alerts" }),
+            deepLinks = listOf(navDeepLink { uriPattern = com.legumlex.client.feature.board.COUNSEL_ALERTS_LINK }),
+        ) { entry ->
+            com.legumlex.client.feature.board.BoardAlertsScreen(startOnEye = com.legumlex.client.feature.board.isEyeTab(entry.arguments?.getString("tab")), onOpen = { t ->
                 when (t) {
                     com.legumlex.client.feature.board.AlertTarget.Today -> navController.navigateTab(Route.CounselCalendar.path)
                     is com.legumlex.client.feature.board.AlertTarget.Case -> navController.navigate(Route.BoardCase.build(t.id))
@@ -497,7 +501,7 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.board.CounselCalendarScreen(
                 onCredits = { navController.navigateTab(Route.BoardCredits.path) },
                 onOpenCase = { id -> navController.navigate(Route.BoardCase.build(id)) },
-                onAlerts = { navController.navigate(Route.BoardAlerts.path) { launchSingleTop = true } },
+                onAlerts = { navController.navigate(Route.BoardAlerts.path + "?tab=eye") { launchSingleTop = true } },
             )
         }
         composable(Route.BoardCases.path) {

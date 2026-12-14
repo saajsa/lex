@@ -97,9 +97,12 @@ const val COUNSEL_ALERTS_LINK = "legumlex://counsel/alerts"
 /** A counsel alert push (data workspace=counsel with an alert_id): posted under that tag so one alert never shows twice. */
 internal fun isCounselAlert(data: Map<String, String>): Boolean = data["workspace"] == "counsel" && !data["alert_id"].isNullOrBlank()
 
+/** The route's tab arg: "eye" starts on Need Your Eye. */
+internal fun isEyeTab(arg: String?): Boolean = arg == "eye"
+
 /** The bell's list: newest first, each opening where it points. */
 @Composable
-fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
+fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     var items by remember { mutableStateOf<List<BoardAlert>?>(null) }
@@ -114,21 +117,44 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
         repo.alerts().onSuccess { items = it; error = null; repo.markAlertsRead().onSuccess { n -> BoardHub.setAlertsUnread(n) } }.onFailure { error = it.boardMessage() }
     }
 
+    var onEye by remember { mutableStateOf(startOnEye) }
     val clearance = com.legumlex.client.ui.navigation.LocalCounselClearance.current
-    Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
     LazyColumn(
-        // Alerts on top, Need Your Eye below: each scrolls on its own, half the height each (Alerts takes it all when nothing needs an eye).
-        Modifier.fillMaxWidth().weight(1f),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().background(Lex.colors.background),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + clearance),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text("Alerts", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground) }
+        item {
+            com.legumlex.client.ui.components.SegmentedToggle(
+                listOf(false to "Alerts", true to "Need Your Eye"), onEye, { onEye = it },
+                Modifier.fillMaxWidth(), fill = true, dotted = if (eye.isNotEmpty()) setOf(true) else emptySet(),
+            )
+        }
+        if (onEye) {
+            if (eye.isEmpty()) item { Text("Nothing Needs Your Eye", Modifier.fillMaxWidth().padding(24.dp), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            else uniqueItems(eye, { it.id }) { c ->
+                LexCard {
+                  androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            androidx.compose.ui.text.buildAnnotatedString { if (c.heading.isNotBlank()) append(c.heading + "  ·  "); append(partiesText("", "", c.title, c.cnr, Lex.colors.mutedForeground)) },
+                            style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground,
+                        )
+                        Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+                    }
+                    IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Ink)
+                    IconAction(Icons.Outlined.EventAvailable, "Keep my date", { answering = c to DateAnswer.KeepMine }, look = ActionLook.Outline)
+                  }
+                }
+            }
+        } else {
         item { com.legumlex.client.push.NotificationsOffRow() }
         val list = items
         when {
             error != null && list == null -> item { LexCard { LexEmpty("Alerts Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { tick++ }) }) } }
             list == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) } }
-            list.isEmpty() -> item { LexCard { LexEmpty("No Alerts Yet", "The morning list and any moved date will show here.", icon = Icons.Outlined.NotificationsNone) } }
+            list.isEmpty() -> item { Text("No Alerts", Modifier.fillMaxWidth().padding(24.dp), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             else -> uniqueItems(list, { it.id }) { a ->
                 LexCard(onClick = { onOpen(alertTarget(a.route)) }) {
                   androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -141,36 +167,8 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
                   }
                 }
             }
-        }
     }
-    // The Calendar's dark sheet, edge to edge down to the bottom bar.
-    Column(
-        Modifier.fillMaxWidth().then(if (eye.isEmpty()) Modifier else Modifier.weight(1f))
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SheetBlack)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = clearance),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Need Your Eye", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
-            if (eye.isNotEmpty()) Text(eye.size.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
-        if (eye.isEmpty()) Text("Nothing Needs Your Eye", style = MaterialTheme.typography.bodySmall, color = Color(0xFFA3A19A))
-        else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            eye.forEach { c ->
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            androidx.compose.ui.text.buildAnnotatedString { if (c.heading.isNotBlank()) append(c.heading + "  ·  "); append(partiesText("", "", c.title, c.cnr, Color(0xFFA3A19A))) },
-                            style = MaterialTheme.typography.titleSmall, color = Color.White,
-                        )
-                        Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6D4CF))
-                    }
-                    IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Light)
-                    IconAction(Icons.Outlined.EventAvailable, "Keep my date", { answering = c to DateAnswer.KeepMine }, look = ActionLook.OnDark)
-                }
-            }
-        }
-    }
     }
     answering?.let { (c, a) ->
         DateAnswerDialog(c, a, today, onClose = { answering = null }, onDone = {

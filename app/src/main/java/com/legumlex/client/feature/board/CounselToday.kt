@@ -157,7 +157,7 @@ internal val OnScreenTooltip = object : androidx.compose.ui.window.PopupPosition
 }
 
 /** What a button does, by symbol; a long-press names it (TooltipBox), and a screen reader reads it. */
-enum class ActionLook { Gold, Outline, OnDark, Ink, Light }
+enum class ActionLook { Gold, Outline, OnDark, Ink }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,7 +170,6 @@ fun IconAction(icon: ImageVector, name: String, onClick: () -> Unit, modifier: M
         ActionLook.Gold -> { bg = CounselGold; fg = Ink; line = null }
         ActionLook.Outline -> { bg = Color.Transparent; fg = Lex.colors.foreground; line = Lex.colors.input }
         ActionLook.Ink -> { bg = Color.Black; fg = Color.White; line = null }
-        ActionLook.Light -> { bg = Color.White; fg = Color.Black; line = null }
         ActionLook.OnDark -> { bg = Color.Transparent; fg = Lex.colors.primaryForeground; line = Lex.colors.primaryForeground.copy(alpha = 0.45f) }
     }
     TooltipBox(

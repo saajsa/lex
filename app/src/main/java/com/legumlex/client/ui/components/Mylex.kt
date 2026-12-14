@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -292,6 +293,8 @@ fun <T> SegmentedToggle(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    fill: Boolean = false,
+    dotted: Set<T> = emptySet(),
 ) {
     Row(
         modifier
@@ -303,17 +306,22 @@ fun <T> SegmentedToggle(
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Lex.colors.input))
             val on = value == selected
             Box(
-                Modifier
+                (if (fill) Modifier.weight(1f) else Modifier)
                     .background(if (on) Lex.colors.muted else Lex.colors.card)
                     .clickable { onSelect(value) }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (on) Lex.colors.foreground else Lex.colors.secondaryForeground,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (on) Lex.colors.foreground else Lex.colors.secondaryForeground,
+                    )
+                    // A 6dp red dot: this option has something waiting.
+                    if (value in dotted) Box(Modifier.padding(start = 6.dp).size(6.dp).clip(CircleShape).background(Color(0xFFA3261B)))
+                }
             }
         }
     }
