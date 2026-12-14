@@ -216,8 +216,10 @@ fun AppliedCoupon(matched: Int, amount: Int?, reduced: Boolean) {
     Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
         Box(Modifier.width(44.dp).fillMaxHeight().drawBehind {
             val x = size.width; val inset = 12.dp.toPx()
-            drawLine(ink.copy(alpha = 0.35f), Offset(x, inset), Offset(x, size.height - inset), 1.dp.toPx(),
-                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+            val cy = size.height / 2; val clear = (28 + 4).dp.toPx() // stamp radius + 4dp gap
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            drawLine(ink.copy(alpha = 0.35f), Offset(x, inset), Offset(x, cy - clear), 1.dp.toPx(), pathEffect = dash)
+            drawLine(ink.copy(alpha = 0.35f), Offset(x, cy + clear), Offset(x, size.height - inset), 1.dp.toPx(), pathEffect = dash)
         })
         // Three full-width rows (labels 20dp, figures 40dp at 36sp, captions 16dp); each row's left and right compete only with each other.
         val total = couponTotal(amount, matched)
