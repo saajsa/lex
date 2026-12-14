@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -178,6 +181,61 @@ fun OfferRow(matched: Int?) {
     }
 }
 
+/** The coupon's big figure: "+N", "+0" when nothing is typed. */
+internal fun couponFigure(matched: Int): String = "+${creditsText(matched)}"
+
+/** A rectangle with a semicircle cut from the middle of the left and right edges. */
+private class CouponShape(private val corner: androidx.compose.ui.unit.Dp, private val notch: androidx.compose.ui.unit.Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val c = with(density) { corner.toPx() }; val r = with(density) { notch.toPx() }
+        val body = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(c))) }
+        val holes = Path().apply {
+            addOval(Rect(-r, size.height / 2 - r, r, size.height / 2 + r))
+            addOval(Rect(size.width - r, size.height / 2 - r, size.width + r, size.height / 2 + r))
+        }
+        return Outline.Generic(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, body, holes))
+    }
+}
+
+/** The applied first-load coupon: flat yellow ticket, live matched figure, "Applied" stamp. */
+@Composable
+fun AppliedCoupon(matched: Int, reduced: Boolean) {
+    val shape = CouponShape(12.dp, 10.dp)
+    val ink = BarBlack
+    val settle = remember { Animatable(if (reduced) 1f else 0f) }
+    val stamp = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reduced) { if (!reduced) { settle.animateTo(1f, tween(200)); } }
+    LaunchedEffect(reduced) { if (!reduced) stamp.animateTo(1f, tween(160)) }
+    val shown by androidx.compose.animation.core.animateIntAsState(matched, if (reduced) tween(0) else tween(300), label = "couponFigure")
+    Row(
+        Modifier.fillMaxWidth().height(104.dp)
+            .graphicsLayer { val k = 0.96f + 0.04f * settle.value; scaleX = k; scaleY = k; alpha = settle.value }
+            .clip(shape).background(DeskYellow),
+    ) {
+        Box(Modifier.width(48.dp).fillMaxHeight().drawBehind {
+            val x = size.width; val inset = 12.dp.toPx()
+            drawLine(ink.copy(alpha = 0.35f), Offset(x, inset), Offset(x, size.height - inset), 1.dp.toPx(),
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        }, contentAlignment = Alignment.Center) {
+            Text("FIRST LOAD", Modifier.graphicsLayer { rotationZ = -90f }.wrapContentWidth(unbounded = true), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                letterSpacing = 2.sp, color = ink, maxLines = 1, softWrap = false)
+        }
+        Row(Modifier.weight(1f).fillMaxHeight().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text(couponFigure(shown), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"), color = if (matched > 0) ink else ink.copy(alpha = 0.4f), maxLines = 1)
+                Text("Matched", fontSize = 13.sp, color = ink, maxLines = 1)
+            }
+            Row(Modifier.graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k }.clip(RoundedCornerShape(6.dp)).background(ink).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = DeskYellow)
+                Spacer(Modifier.width(4.dp))
+                Text("Applied", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DeskYellow, maxLines = 1)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DepositSheet(
@@ -256,7 +314,7 @@ private fun AmountView(
                 Icon(Icons.Outlined.Close, null, tint = OffWhite)
             }
         }
-        if (firstLoad) OfferRow(matched)
+        if (firstLoad) AppliedCoupon(matched, reduced)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (text.isEmpty() && pack == null) "0" else creditsText(pack?.credits ?: text.toIntOrNull() ?: 0), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 64.sp, lineHeight = 68.sp,
@@ -264,8 +322,7 @@ private fun AmountView(
                 Text(" credits", Modifier.padding(bottom = 12.dp), fontSize = 15.sp, color = Soft, maxLines = 1)
             }
             Text(price?.let { depositPrice(it) } ?: "\u2014", fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = if (price != null) OffWhite else Soft)
-            if (matched > 0 && amount != null) Text(matchedLine(matched), fontSize = 14.sp, lineHeight = 20.sp, color = OffWhite)
-            else Text("${creditsText(c.min)} to ${creditsText(c.max)} credits", fontSize = 14.sp, lineHeight = 20.sp, color = if (outOfRange) DeskYellow else Soft)
+            if (!(matched > 0 && amount != null)) Text("${creditsText(c.min)} to ${creditsText(c.max)} credits", fontSize = 14.sp, lineHeight = 20.sp, color = if (outOfRange) DeskYellow else Soft)
         }
         if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             quick.forEach { q ->
