@@ -217,10 +217,7 @@ private fun AmountView(
         }
         if (firstLoad) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DeskYellow).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("First Load Matched", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BarBlack)
-                    Text("We match your first load, credit for credit", fontSize = 13.sp, color = BarBlack.copy(alpha = 0.8f))
-                }
+                Text("First Load Matched", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BarBlack)
                 if (matched > 0) Text("+${creditsText(matched)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BarBlack, maxLines = 1)
             }
         }
