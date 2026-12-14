@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.legumlex.client.ui.theme.Lex
 import com.legumlex.client.ui.theme.Zinc300
 import com.legumlex.client.ui.theme.Zinc400
 import com.legumlex.client.ui.theme.Zinc950
@@ -106,12 +107,14 @@ private sealed interface SheetState {
 fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhead: (String) -> Unit = {}) {
     val context = LocalContext.current
     var day by remember { mutableStateOf(date) }
-    var picking by remember { mutableStateOf(false) }
+    var counts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var format by remember { mutableStateOf<BoardFormat?>(null) }
     val repo = remember { BoardRepository(context) }
     var state by remember { mutableStateOf<SheetState>(SheetState.Loading) }
     var tick by remember { mutableStateOf(0) }
 
+    val chosen = BoardDates.parse(day) ?: BoardDates.today()
+    LaunchedEffect(weekStart(chosen)) { repo.days(weekStart(chosen), 7).onSuccess { counts = it } }
     LaunchedEffect(day) { repo.day(day).onSuccess { format = it.format } }
 
     LaunchedEffect(day, tick) {
@@ -151,7 +154,11 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
         containerColor = Zinc950,
     ) { inner ->
       Column(Modifier.fillMaxSize().padding(inner)) {
-        DayBar(day, onDay = { day = it }, onPick = { picking = true }, showFormatTip = true, format = format)
+        // REQ-108: the Calendar's week row (tap a date, swipe for another week) in place of the arrows and the date picker.
+        Box(Modifier.fillMaxWidth().background(Lex.colors.background).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            WeekRow(chosen, BoardDates.today(), counts, onPick = { day = BoardDates.api(it) }, onSwipe = { day = BoardDates.api(shiftWeek(chosen, it)) })
+        }
+        FormatLine(format)
         val inner = PaddingValues(0.dp)
         when (val s = state) {
             SheetState.Loading -> Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.Center) {
@@ -192,45 +199,17 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
         }
       }
     }
-    if (picking) {
-        val start = BoardDates.parse(day) ?: BoardDates.today()
-        val ps = rememberDatePickerState(initialSelectedDateMillis = start.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    ps.selectedDateMillis?.let { day = BoardDates.api(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate()) }
-                    picking = false
-                }) { Text("Show") }
-            },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-        ) { DatePicker(state = ps) }
-    }
 }
 
-/** Previous day, a calendar, next day, back to today; and where the cause-list format is changed (on the web). */
+/** Where the cause-list format is changed (on the web), and the format itself on its own line. */
 @Composable
-private fun DayBar(day: String, onDay: (String) -> Unit, onPick: () -> Unit, showFormatTip: Boolean, format: BoardFormat?) {
-    val d = BoardDates.parse(day) ?: BoardDates.today()
-    val today = BoardDates.today()
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onDay(BoardDates.api(d.minusDays(1))) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous Day", tint = Color.White) }
-            IconButton(onClick = onPick) { Icon(Icons.Outlined.CalendarMonth, "Pick A Day", tint = Color.White) }
-            IconButton(onClick = { onDay(BoardDates.api(d.plusDays(1))) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next Day", tint = Color.White) }
-            if (d != today) {
-                IconButton(onClick = { onDay(BoardDates.api(today)) }) { Icon(Icons.Outlined.Today, "Back To Today", tint = Color.White) }
-            }
-            Spacer(Modifier.weight(1f))
-            if (showFormatTip) com.legumlex.client.feature.board.InfoTip(
-                "This is the cause list in your own format. To change the format, open Cause List on the web and choose Change Format: www.legumlex.com/board/format",
-                label = "About Your Format",
-            )
-        }
-        // The format, on its own line so it never wraps against the day buttons.
-        if (showFormatTip && format != null && format.summary.isNotBlank()) {
-            Text(format.summary, style = MaterialTheme.typography.labelMedium, color = Zinc300, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
-        }
+private fun FormatLine(format: BoardFormat?) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(format?.summary.orEmpty(), style = MaterialTheme.typography.labelMedium, color = Zinc300, modifier = Modifier.weight(1f))
+        com.legumlex.client.feature.board.InfoTip(
+            "This is the cause list in your own format. To change the format, open Cause List on the web and choose Change Format: www.legumlex.com/board/format",
+            label = "About Your Format",
+        )
     }
 }
 

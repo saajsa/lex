@@ -186,7 +186,7 @@ fun IconAction(icon: ImageVector, name: String, onClick: () -> Unit, modifier: M
 }
 
 @Composable
-fun CounselCalendarScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit) {
+fun CounselCalendarScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit, onAlerts: () -> Unit = {}) {
     val vm: CounselTodayViewModel = viewModel()
     val state by vm.state.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
@@ -204,13 +204,13 @@ fun CounselCalendarScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit) {
                 )
             }
         }
-        is TodayState.Ready -> CalendarPage(s.today, vm::refresh, onCredits, onOpenCase)
+        is TodayState.Ready -> CalendarPage(s.today, vm::refresh, onCredits, onOpenCase, onAlerts)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -> Unit, onOpenCase: (Int) -> Unit) {
+private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -> Unit, onOpenCase: (Int) -> Unit, onAlerts: () -> Unit) {
     val context = LocalContext.current
     // "Today" can change under an open screen (midnight in India, or the app opened again the next day).
     var today by remember { mutableStateOf(BoardDates.today()) }
@@ -218,7 +218,6 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     var byCnr by rememberSaveable { mutableStateOf(false) }
     var byHand by rememberSaveable { mutableStateOf(false) }
     var formatNote by rememberSaveable { mutableStateOf(false) }
-    var answering by remember { mutableStateOf<Pair<NeedsEye, DateAnswer>?>(null) }
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
@@ -299,12 +298,6 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                     )
                 }
             }
-            if (t.needsEye.isNotEmpty()) item {
-                NeedsEyeCard(
-                    t.needsEye, today,
-                    onKeep = { answering = it to DateAnswer.KeepMine }, onAccept = { answering = it to DateAnswer.EcourtsRight },
-                )
-            }
             daySavedAt?.let { at ->
                 item { Text(BoardDates.savedLabel(at, today) + ". Connect to refresh.", fontSize = 12.sp, color = Color(0xFFE0B050)) }
             }
@@ -369,7 +362,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                     else -> item {
                         // Each case draws its own stretch of the rail and its node, so the line runs unbroken from the first node to the last.
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items.forEachIndexed { i, c -> TimelineCase(c, { onOpenCase(c.id) }, { n, a -> answering = n to a }, today, first = i == 0, last = i == items.lastIndex) }
+                            items.forEachIndexed { i, c -> TimelineCase(c, { onOpenCase(c.id) }, onAlerts, first = i == 0, last = i == items.lastIndex) }
                         }
                     }
                 }
@@ -391,13 +384,6 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
         ) { androidx.compose.material3.DatePicker(state = ps) }
     }
 
-    answering?.let { (c, a) ->
-        DateAnswerDialog(c, a, today, onClose = { answering = null }, onDone = {
-            answering = null
-            Toast.makeText(context, if (a == DateAnswer.EcourtsRight) "eCourts is right: its date is used" else "Your date is kept.", Toast.LENGTH_SHORT).show()
-            tick++; onRefresh()
-        })
-    }
     if (byHand) HandCaseWizard(onClose = { byHand = false }, onAdded = { byHand = false; tick++; onRefresh(); onOpenCase(it.id) })
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = { tick++; onRefresh() })
     if (byCnr) CnrWizard(onClose = { byCnr = false }, onBuy = { byCnr = false; onCredits() }, onAdded = { _, bal ->

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -99,13 +101,20 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     val today = BoardDates.today()
+    var eye by remember { mutableStateOf<List<NeedsEye>>(emptyList()) }
+    var answering by remember { mutableStateOf<Pair<NeedsEye, DateAnswer>?>(null) }
+    // REQ-108: the dates eCourts shows differently, from the same call the Calendar makes.
+    LaunchedEffect(tick) { repo.today().onSuccess { eye = it.needsEye } }
     LaunchedEffect(tick) {
         repo.alerts().onSuccess { items = it; error = null; repo.markAlertsRead().onSuccess { n -> BoardHub.setAlertsUnread(n) } }.onFailure { error = it.boardMessage() }
     }
 
+    val clearance = com.legumlex.client.ui.navigation.LocalCounselClearance.current
+    Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
     LazyColumn(
-        Modifier.fillMaxSize().background(Lex.colors.background),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
+        // Alerts on top, Need Your Eye below: each scrolls on its own, half the height each (Alerts takes it all when nothing needs an eye).
+        Modifier.fillMaxWidth().weight(1f),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (eye.isEmpty()) clearance else 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { PageHeader(eyebrow = "Counsel", title = "Alerts") }
@@ -128,5 +137,25 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit) {
                 }
             }
         }
+    }
+    Column(
+        Modifier.fillMaxWidth().then(if (eye.isEmpty()) Modifier else Modifier.weight(1f))
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = clearance),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (eye.isEmpty()) {
+            Text("Needs Your Eye", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
+            Text("Nothing Needs Your Eye", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            NeedsEyeCard(eye, today, onKeep = { answering = it to DateAnswer.KeepMine }, onAccept = { answering = it to DateAnswer.EcourtsRight })
+        }
+    }
+    }
+    answering?.let { (c, a) ->
+        DateAnswerDialog(c, a, today, onClose = { answering = null }, onDone = {
+            answering = null
+            android.widget.Toast.makeText(context, if (a == DateAnswer.EcourtsRight) "eCourts is right: its date is used" else "Your date is kept.", android.widget.Toast.LENGTH_SHORT).show()
+            tick++
+        })
     }
 }

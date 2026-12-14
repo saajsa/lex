@@ -497,6 +497,7 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.board.CounselCalendarScreen(
                 onCredits = { navController.navigateTab(Route.BoardCredits.path) },
                 onOpenCase = { id -> navController.navigate(Route.BoardCase.build(id)) },
+                onAlerts = { navController.navigate(Route.BoardAlerts.path) { launchSingleTop = true } },
             )
         }
         composable(Route.BoardCases.path) {

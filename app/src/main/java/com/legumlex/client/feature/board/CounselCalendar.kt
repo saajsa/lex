@@ -199,24 +199,13 @@ internal fun partiesText(c: BoardCase, muted: Color): AnnotatedString = partiesT
 
 /**
  * One case on the day's timeline. The rail and the node are drawn together here so they always meet: the line runs from the
- * first node to the last without a break (each case carries it to the next one's top), and every text shares one left edge,
- * the Needs Your Eye card's text included (its card reaches out to the rail instead).
+ * first node to the last without a break (each case carries it to the next one's top), and every text shares one left edge.
+ * A case whose date needs the counsel's eye carries a slim red tag; it opens Alerts, where the answer is given (REQ-108).
  */
 @Composable
-internal fun TimelineCase(c: BoardCase, onOpen: () -> Unit, onAnswer: (NeedsEye, DateAnswer) -> Unit, today: LocalDate, first: Boolean = true, last: Boolean = true) {
+internal fun TimelineCase(c: BoardCase, onOpen: () -> Unit, onEye: () -> Unit, first: Boolean = true, last: Boolean = true) {
     val eye = c.needsEye && c.ecourtsDate != null
-    val numberColour = if (eye) Color(0xFF55524C) else SheetMuted
-    val titleColour = if (eye) Lex.colors.foreground else Color.White
-    val judgeColour = if (eye) Color(0xFF3D3B37) else SheetSoft
-    val courtColour = if (eye) Color(0xFF55524C) else SheetMuted
-    val vsColour = if (eye) Color(0xFF8A877F) else Color(0xFF8A877F)
-    val nodeY = if (eye) 22.5.dp else 10.5.dp
-    val body: @Composable () -> Unit = {
-        timelineNumberLine(c).takeIf { it.isNotEmpty() }?.let { Text(it, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp, color = numberColour) }
-        Text(partiesText(c, vsColour), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = titleColour)
-        c.judgeShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, fontStyle = FontStyle.Italic, color = judgeColour) }
-        c.courtShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = courtColour) }
-    }
+    val nodeY = 10.5.dp
     Box(
         Modifier.fillMaxWidth().drawBehind {
             val x = 6.dp.toPx(); val y = nodeY.toPx()
@@ -225,19 +214,15 @@ internal fun TimelineCase(c: BoardCase, onOpen: () -> Unit, onAnswer: (NeedsEye,
             else drawCircle(Color.White, 4.5.dp.toPx(), Offset(x, y))
         }.padding(start = 14.dp),
     ) {
-        if (eye) Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF3F2EE)).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text("NEEDS YOUR EYE", fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = EyeRed)
-            body()
-            val ne = NeedsEye(c.id, c.cnr, c.caseNo, c.title, c.ecourtsDate, c.nextDate)
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(eyeLine(ne, today), fontSize = 12.sp, color = EyeRed, modifier = Modifier.weight(1f))
-                IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { onAnswer(ne, DateAnswer.EcourtsRight) }, look = ActionLook.Ink, size = 48.dp)
-                IconAction(Icons.Outlined.EventAvailable, "Keep my date", { onAnswer(ne, DateAnswer.KeepMine) }, look = ActionLook.Outline, size = 48.dp)
-            }
-        } else Column(Modifier.fillMaxWidth().padding(start = 14.dp).clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(3.dp)) { body() }
+        Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            timelineNumberLine(c).takeIf { it.isNotEmpty() }?.let { Text(it, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp, color = SheetMuted) }
+            Text(partiesText(c, Color(0xFF8A877F)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White)
+            c.judgeShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, fontStyle = FontStyle.Italic, color = SheetSoft) }
+            c.courtShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = SheetMuted) }
+            if (eye) Text(
+                "Needs Your Eye", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(EyeRed).clickable(onClick = onEye).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
-
