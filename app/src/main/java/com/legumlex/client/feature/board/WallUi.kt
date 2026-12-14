@@ -294,6 +294,9 @@ fun FirstLoadMatchedLine(color: Color) {
 internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
 
 
+/** The wall stays composed while a deposit sheet is open, even after the balance clears (REQ-106 A6). */
+internal fun wallShown(walled: Boolean, depositHeld: Boolean): Boolean = walled || depositHeld
+
 /**
  * The Counsel credit wall (REQ-103): a drawer over the Counsel workspace while the balance is under the line (Amendment 3). It cannot be
  * dismissed; the header (workspace chooser, sign-out) stays above it. Buying goes through the credits checkout; once the payment settles the view is read again and the wall goes.
@@ -314,6 +317,7 @@ fun CounselWall() {
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
         }
     }
+    androidx.compose.runtime.DisposableEffect(deposit != null) { BoardHub.holdWall(deposit != null); onDispose { BoardHub.holdWall(false) } }
     val open = { seed: DepositSeed -> if (view.custom != null) deposit = seed }
     WallDrawer(null) { WallBody(
         title = "Load Credits",

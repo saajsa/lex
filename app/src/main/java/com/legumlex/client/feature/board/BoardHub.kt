@@ -64,6 +64,11 @@ object BoardHub {
     val wallFlag: StateFlow<Boolean> = _wallFlag.asStateFlow()
     fun markWall() { _wallFlag.value = true }
 
+    /** REQ-106 A6: a deposit sheet is open on the wall; the wall stays up (and the sheet with it) until the user taps Done or closes. */
+    private val _depositHold = MutableStateFlow(false)
+    val depositHold: StateFlow<Boolean> = _depositHold.asStateFlow()
+    fun holdWall(on: Boolean) { _depositHold.value = on }
+
     /** The web's counsel-page notice, as board/today last said (null: nothing to tell). */
     private val _notice = MutableStateFlow<AccountNotice?>(null)
     val notice: StateFlow<AccountNotice?> = _notice.asStateFlow()

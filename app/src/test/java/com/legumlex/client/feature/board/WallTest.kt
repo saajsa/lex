@@ -16,6 +16,12 @@ class WallTest {
     private val moshi = com.squareup.moshi.Moshi.Builder().build().adapter(Map::class.java)
     private fun view(j: String) = parseCreditView(moshi.fromJson(j))
 
+    @Test fun wallStaysWhileDepositSheetIsOpen() {
+        assertTrue(wallShown(walled = false, depositHeld = true))
+        assertTrue(wallShown(walled = true, depositHeld = false))
+        assertFalse(wallShown(walled = false, depositHeld = false))
+    }
+
     @Test fun wallAndFirstLoadMatchedParse() {
         val v = view("""{"state":"exhausted","trial":null,"paywall":null,"import_gate":null,"wall":true,"wall_below":50,"offer":null,"first_load_matched":true}""")
         assertTrue(v.wall); assertEquals(50, v.wallBelow); assertTrue(v.firstLoadMatched)
