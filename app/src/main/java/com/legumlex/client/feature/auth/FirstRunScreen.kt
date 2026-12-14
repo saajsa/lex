@@ -57,6 +57,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.R
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -107,159 +127,150 @@ import com.legumlex.client.ui.theme.Lex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// REQ-103 Amendment 6: the choice screen is a versus screen: two equal halves, two pictures. Counsel left (slides down from the top), Client right
-// (slides up from the bottom); a swipe or a tap chooses. The exit has no cross-fade: the chosen half brightens and zooms, the other leaves the way
-// it came, the chosen half widens to full screen over solid black, its title travels up to be the side screen's heading, then the buttons rise.
+// REQ-103 Amendment 7: the choice screen is two tall type cards on a near-black page, no pictures. Counsel left (swipe left), Client right (swipe right);
+// a swipe or a tap on a card or its bar picks. The exit widens the chosen card to the full screen, the other slides out sideways, and the side screen's
+// top is that card's colour with its heading.
 
-private const val ENTER_MS = 600
-private const val EXIT_MS = 330
-private const val RETURN_MS = 250
-private const val DRIFT_MS = 12000
+private const val EXIT_MS = 420
 private const val HANDOFF_MS = 350
 private const val RISE_MS = 240
 private const val RISE_STAGGER_MS = 60
-private const val KEEP_TOP = 0.87f      // the pictures carry a sparkle mark at the lower right (below 88%): only the top 87% is ever drawn, filled to the edges
-// The sign-in screen's own colours and type (LoginScreen.kt): ink OrbInk, its yellow, its black and off-white buttons, its page colour and text roles.
+private const val SWIPE_MS = 1600
 private val GOLD = DeskYellow
-private const val TITLE_START_DP = 48   // the choice title's foot above the bottom inset
-private const val TITLE_SP = 40f
-private const val SIDE_FOCUS = 0.1f    // the side photo's vertical focus (-1 top, 1 bottom): the subject sits above the cut
-private const val FADE_DP = 96          // the photo fades into the light panel over this height
-private const val PANEL_DP = 120        // the choice panel above the bottom inset: 16 air, rule 2 + 12, title 42, 8, hint 16, 24 margin
-
-private var nudged = false              // the teaching nudge runs once per launch
-
-/** The texture's strength through the exit: full until the last third, then fading to nothing, so the side screen settles clean. */
-internal fun textureShow(exit: Float): Float = 1f - ((exit - 2f / 3f) * 3f).coerceIn(0f, 1f)
-
-/** Where the travelling title's centre sits, as a fraction of the screen width, when Counsel holds [split] of it: the middle of the chosen half. */
-internal fun titleCentre(side: Side, split: Float): Float = if (side == Side.Counsel) split / 2f else 1f - (1f - split) / 2f
-
+private val PAGE = Color(0xFF1A1918)
+private val CHOOSE_MUTED = Color(0xFFA9A49A)
 private val ease = FastOutSlowInEasing
 
-/** How much of the page colour lies over the side's picture on the sign-in screen. */
+private val SairaBold = FontFamily(Font(R.font.saira_condensed_bold, FontWeight.Bold))
+private val SairaLight = FontFamily(Font(R.font.saira_extra_condensed_light, FontWeight.Light))
+
+/** A side's three colours: the card, its ink, its muted. */
+internal class SideLook(val card: Color, val ink: Color, val muted: Color)
+internal fun sideLook(side: Side) =
+    if (side == Side.Counsel) SideLook(Color(0xFF2E2D2A), Color(0xFFF4F3EF), Color(0xFFA9A49A)) else SideLook(Color(0xFFF4F3EF), Color(0xFF151513), Color(0xFF5E5B55))
+
+/** How much of the page colour lies over the side's card colour on the sign-in screen. */
 const val SIDE_OVERLAY = 0.85f
 
-/** The sign-in screen's background when it was reached from a side: that side's picture full-bleed, the page colour at 85% over it. */
+/** The sign-in screen's background when it was reached from a side: that side's card colour, the page colour at 85% over it. */
 @Composable
 internal fun SideBackdrop(side: Side) {
-    Box(Modifier.fillMaxSize()) {
-        Picture(side, bias = 0f, grain = false) { 1.04f }
+    Box(Modifier.fillMaxSize().background(sideLook(side).card)) {
         Box(Modifier.fillMaxSize().background(Lex.colors.background.copy(alpha = SIDE_OVERLAY)))
     }
 }
 
-/** The two pictures, decoded once off the main thread and kept, so no screen decodes them on its first frame. */
-internal object VersusImages {
-    private val cache = java.util.concurrent.ConcurrentHashMap<Side, ImageBitmap>()
-    fun peek(side: Side): ImageBitmap? = cache[side]
-    suspend fun load(context: android.content.Context, side: Side): ImageBitmap = cache[side] ?: withContext(Dispatchers.IO) {
-        val id = if (side == Side.Client) R.drawable.versus_client else R.drawable.versus_counsel
-        android.graphics.BitmapFactory.decodeResource(context.resources, id).asImageBitmap().also { cache[side] = it }
+/** The brand: the mark and LEGUM LEX (Barlow Condensed), and optionally a quiet line at the right. */
+@Composable
+private fun BrandRow(ink: Color, right: String?, rightColor: Color, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(40.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        LegumMark(size = 22.dp, fillColor = ink)
+        Spacer(Modifier.width(10.dp))
+        Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = 1.1.sp, color = ink, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        if (right != null) Text(right, fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 0.16.em, color = rightColor, maxLines = 1)
     }
-    suspend fun warm(context: android.content.Context) { Side.entries.forEach { load(context, it) } }
 }
 
+/** Vertical text, top to bottom (the glyphs turned a quarter clockwise), laid out with its turned size. */
+private fun Modifier.vertical() = layout { m, _ ->
+    val p = m.measure(Constraints())
+    layout(p.height, p.width) { p.placeWithLayer((p.height - p.width) / 2, (p.width - p.height) / 2) { rotationZ = 90f } }
+}
+
+/** A chevron 28dp square, stroke 1.25dp, round: pointing left for [dir] < 0, right for [dir] > 0. */
 @Composable
-private fun versusPainter(side: Side): Painter {
-    val context = LocalContext.current
-    val img by produceState(VersusImages.peek(side), side) { value = VersusImages.load(context, side) }
-    return remember(img) { img?.let { i -> BitmapPainter(i, srcSize = IntSize(i.width, (i.height * KEEP_TOP).toInt())) } ?: ColorPainter(Color.Black) }
+private fun Chevron(dir: Float, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(28.dp)) {
+        fun x(f: Float) = if (dir < 0f) size.width * f else size.width * (1f - f)
+        val p = Path().apply { moveTo(x(0.64f), size.height * 0.21f); lineTo(x(0.36f), size.height * 0.5f); lineTo(x(0.64f), size.height * 0.79f) }
+        drawPath(p, color, style = Stroke(1.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
 
-/** The pair grade: Counsel a little cooler and desaturated, Client a little warmer and 8% darker, so both sit at one exposure. */
-private fun grade(side: Side): ColorFilter {
-    val (sat, r, g, b) = if (side == Side.Counsel) listOf(0.85f, 0.96f, 1f, 1.04f) else listOf(0.9f, 0.92f * 1.03f, 0.92f, 0.92f * 0.95f)
-    val m = ColorMatrix().apply { setToSaturation(sat) }
-    m *= ColorMatrix(floatArrayOf(r, 0f, 0f, 0f, 0f, 0f, g, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-    return ColorFilter.colorMatrix(m)
+/** A chevron's opacity: .18 up to 1 and back over one cycle, [k] steps behind the first in the swipe direction (each step 0.16s of 1.6s). */
+internal fun chevronAlpha(t: Float, k: Int): Float {
+    val p = ((t - 0.1f * k) % 1f + 1f) % 1f
+    return 0.18f + 0.82f * (0.5f - 0.5f * kotlin.math.cos(2f * Math.PI.toFloat() * p))
 }
 
-/**
- * One picture, graded, filled to every edge, with its effects: the first 18% blurred a little (API 31+) so the middle stays sharpest, a faint
- * light bloom at its window, a soft vignette, and the app's paper grain. [scale] is the entrance settle, the drift and the exit zoom.
- */
+/** The travelling dot's fade: in over the first 15% of the cycle, out over the last 15%. */
+internal fun dotAlpha(t: Float): Float = minOf(t / 0.15f, (1f - t) / 0.15f, 1f).coerceIn(0f, 1f)
+
+/** The swipe animation (the card's lower area): four chevrons pulsing in the swipe direction, a track with a dot travelling its width, the instruction. */
 @Composable
-internal fun Picture(side: Side, bias: Float = 0f, grain: Boolean = true, scale: () -> Float) {
-    val filter = remember(side) { grade(side) }
-    val painter = versusPainter(side)
-    val windowX = if (side == Side.Counsel) 0.3f else 0.74f
-    Box(Modifier.fillMaxSize().then(if (grain) Modifier.grain() else Modifier)) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { val k = scale(); scaleX = k; scaleY = k }.drawWithContent {
-                drawContent()
-                drawRect(Brush.radialGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.25f), center = center, radius = hypot(size.width, size.height) / 2f))
-                drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), center = Offset(size.width * windowX, size.height * 0.14f), radius = size.width * 0.9f), blendMode = BlendMode.Screen)
-            },
-        ) {
-            Image(painter, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, bias), colorFilter = filter, modifier = Modifier.fillMaxSize())
-            if (Build.VERSION.SDK_INT >= 31) {
-                Image(painter, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, bias), colorFilter = filter,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        val r = 6.dp.toPx()
-                        renderEffect = BlurEffect(r, r, TileMode.Clamp)
-                    }.drawWithContent {
-                        drawContent()
-                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.18f to Color.Transparent, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                    })
+private fun SwipeHint(dir: Float, label: String, look: SideLook, reduced: Boolean, modifier: Modifier = Modifier) {
+    val cycle by rememberInfiniteTransition(label = "swipe").animateFloat(0f, 1f, infiniteRepeatable(tween(SWIPE_MS, easing = LinearEasing)), label = "t")
+    val t = if (reduced) 0.5f else cycle
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)) {
+        Row {
+            for (i in 0 until 4) {
+                val k = if (dir < 0f) 3 - i else i
+                Chevron(dir, look.ink.copy(alpha = if (reduced) 1f else chevronAlpha(t, k)))
             }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(look.muted.copy(alpha = 0.5f)))
+            val pos = if (reduced) 0.5f else ease.transform(t)
+            val frac = if (dir < 0f) 1f - pos else pos
+            Box(Modifier.offset(x = (maxWidth - 12.dp) * frac).size(12.dp).alpha(if (reduced) 1f else dotAlpha(t)).background(look.ink, androidx.compose.foundation.shape.CircleShape))
+        }
+        Text(label, fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.16.em, color = look.muted, maxLines = 1)
+    }
+}
+
+/** One tall card (the mockup's positions, absolute): heading, two vertical labels, the bullet label, the right-hand block, and the swipe animation. */
+@Composable
+private fun TallCard(side: Side, w: Dp, h: Dp, rest: Float, head: Float, reduced: Boolean) {
+    val l = sideLook(side)
+    Box(Modifier.size(w, h).background(l.card).clipToBounds()) {
+        Text(SideCopy.cardHeading(side).joinToString("\n"), Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 18.dp).alpha(head),
+            fontFamily = SairaBold, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 22.sp, letterSpacing = 0.01.em, color = l.ink)
+        Box(Modifier.fillMaxSize().alpha(rest)) {
+            fun Modifier.small() = this
+            Text("LEGUM LEX", Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 8.dp).vertical(), fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 11.sp, lineHeight = 12.sp, letterSpacing = 0.16.em, color = l.muted, maxLines = 1, softWrap = false)
+            Text(SideCopy.vertical(side), Modifier.align(Alignment.TopEnd).padding(top = 236.dp, end = 8.dp).vertical(), fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 11.sp, lineHeight = 12.sp, letterSpacing = 0.16.em, color = l.muted, maxLines = 1, softWrap = false)
+            Row(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 236.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(5.dp).background(l.ink))
+                Spacer(Modifier.width(8.dp))
+                Text(SideCopy.forLabel(side), fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.08.em, color = l.muted, maxLines = 1)
+            }
+            Column(Modifier.align(Alignment.TopEnd).padding(top = 266.dp, end = 28.dp), horizontalAlignment = Alignment.End) {
+                SideCopy.block(side).forEach { Text(it, fontFamily = SairaBold, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 20.sp, color = l.ink, maxLines = 1) }
+            }
+            // the animation's area: 210dp (less on a short screen, so it never meets the block above), inset 10 at the sides, 14 at the foot
+            val area = (h - 14.dp - 340.dp).coerceIn(100.dp, 210.dp)
+            SwipeHint(if (side == Side.Counsel) -1f else 1f, SideCopy.swipe(side), l, reduced, Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = 14.dp).height(area).fillMaxWidth())
         }
     }
 }
 
-/** The brand over the seam: the app's own mark and name, on a top scrim laid equally over both pictures so the name reads the same on each. */
+/** The bar under a card: the pick label and a triangle. */
 @Composable
-private fun BrandTop() {
-    Box(Modifier.fillMaxWidth().fillMaxHeight(0.24f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
-    // As the landing page's footer writes it: capitals, Bold, tracked .06em, the name at 0.64 of the mark's height, 12dp from the mark.
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        LegumMark(size = 28.dp, fillColor = Color.White)
-        Spacer(Modifier.width(12.dp))
-        Text("LEGUM LEX", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.1.sp, color = Color.White, maxLines = 1)
+private fun PickBar(side: Side, modifier: Modifier = Modifier) {
+    val ink = Color(0xFF151513)
+    Row(modifier.fillMaxWidth().height(48.dp).background(if (side == Side.Counsel) Color(0xFFF4F3EF) else GOLD).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(SideCopy.bar(side), Modifier.weight(1f), fontFamily = SairaLight, fontWeight = FontWeight.Light, fontSize = 17.sp, lineHeight = 20.sp, letterSpacing = 0.12.em, color = ink, maxLines = 1)
+        Canvas(Modifier.size(12.dp)) {
+            val p = Path().apply { moveTo(size.width * 2f / 12f, size.height / 12f); lineTo(size.width * 11f / 12f, size.height / 2f); lineTo(size.width * 2f / 12f, size.height * 11f / 12f); close() }
+            drawPath(p, ink)
+        }
     }
 }
 
-/** The short gold rule that hangs a title off the seam's colour. */
-@Composable
-private fun Rule(alpha: Float = 1f) = Box(Modifier.width(24.dp).height(2.dp).background(GOLD.copy(alpha = alpha)))
-
-/** A title in the sign-in screen's big type: Barlow Condensed (Display), SemiBold, as its weekday and date. */
-@Composable
-private fun Title(text: String, size: Float, color: Color, alpha: Float = 1f, modifier: Modifier = Modifier) =
-    Text(text, fontFamily = Display, fontSize = size.sp, lineHeight = (size + 2f).sp, fontWeight = FontWeight.SemiBold,
-        color = color.copy(alpha = color.alpha * alpha), maxLines = 1, softWrap = false, modifier = modifier)
-
-/** The sign-in screen's eyebrow: labelSmall, capitals. */
-@Composable
-private fun Hint(text: String, color: Color, alpha: Float = 1f) =
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp), color = color.copy(alpha = color.alpha * alpha), maxLines = 1)
-
 /**
- * The choice screen. Dragging moves the seam (left widens Counsel, right widens Client; the other picture is pushed, not squashed); past 30% of the
- * width, or on a fling, it commits and the exit runs; otherwise the seam returns to the centre. A tap on a half picks it too.
+ * The choice screen. A swipe left chooses Counsel, right chooses Client (past 30% of the width, or on a fling); a tap on a card or its bar picks too.
+ * The exit: the chosen card widens to the full screen over the page colour, the other slides out sideways, then the side screen.
  */
 @Composable
 fun ChoiceScreen(onChoose: (Side) -> Unit) {
     val reduced = rememberReducedMotion()
-    val enter = remember { Animatable(if (reduced) 1f else 0f) }
     val exit = remember { Animatable(0f) }
-    val drift = remember { Animatable(0f) }
-    var seam by remember { mutableFloatStateOf(0.5f) }  // Counsel's share of the width
-    var from by remember { mutableFloatStateOf(0.5f) }  // where the seam was when a side was picked
     var picked by remember { mutableStateOf<Side?>(null) }
     var dragX by remember { mutableFloatStateOf(0f) }
-    val nudge = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        if (reduced) return@LaunchedEffect
-        launch { enter.animateTo(1f, tween(ENTER_MS, easing = ease)) }
-        launch { delay(ENTER_MS.toLong()); drift.animateTo(1f, tween(DRIFT_MS, easing = ease)) } // one slow drift, then it holds
-    }
     fun pick(s: Side) {
         if (picked != null) return
-        nudge[0]?.cancel()
-        from = seam
         picked = s
         scope.launch {
             if (reduced) exit.snapTo(1f) else exit.animateTo(1f, tween(EXIT_MS, easing = ease))
@@ -267,72 +278,45 @@ fun ChoiceScreen(onChoose: (Side) -> Unit) {
         }
     }
     val density = LocalDensity.current
-    val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val seamTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp + 28.dp + 12.dp
-    val measurer = rememberTextMeasurer()
-    val ink = OrbInk
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(PAGE)) {
         val screenW = with(density) { maxWidth.toPx() }
-        val screenH = with(density) { maxHeight.toPx() }
         val flingPx = with(density) { 800.dp.toPx() }
-        // 'Counsel' keeps 24dp from each edge of its half: 38sp, stepping down to 32sp if it must.
-        val titleSp = remember(screenW) {
-            val w = measurer.measure(AnnotatedString("Counsel"), TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = TITLE_SP.sp)).size.width
-            (TITLE_SP * (screenW / 2f - 2 * 24.dp.value * density.density) / w).coerceIn(32f, TITLE_SP)
-        }
-        // The one teaching nudge: the seam slides 24dp and back, once per launch.
-        LaunchedEffect(Unit) {
-            if (reduced || nudged) return@LaunchedEffect
-            delay(ENTER_MS + 600L)
-            if (picked == null && dragX == 0f) {
-                nudged = true
-                nudge[0] = scope.launch {
-                    animate(0.5f, 0.5f - 24.dp.toPx(density) / screenW, animationSpec = tween(200, easing = ease)) { v, _ -> seam = v }
-                    animate(seam, 0.5f, animationSpec = tween(200, easing = ease)) { v, _ -> seam = v }
-                }
-            }
-        }
-        val split = picked?.let { lerp(from, if (it == Side.Counsel) 1f else 0f, exit.value) } ?: seam
-        val counselW = split * screenW
-        val cut = sideCut(screenW, screenH, nav, density.density)
+        val e = exit.value
+        val maxW = maxWidth; val maxH = maxHeight
+        val sb = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val nb = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val cardW = (maxWidth - 24.dp - 8.dp) / 2
+        val topY = sb + 12.dp + 40.dp + 16.dp
+        val cardH = (maxHeight - topY - 12.dp - nb - 8.dp - 48.dp).coerceAtLeast(300.dp)
         Box(
             Modifier.fillMaxSize().draggable(
                 orientation = Orientation.Horizontal,
-                state = rememberDraggableState { d -> if (picked == null) { dragX += d; seam = (0.5f - dragX / screenW).coerceIn(0.12f, 0.88f) } },
-                onDragStarted = { nudge[0]?.cancel(); dragX = 0f },
-                onDragStopped = { v ->
-                    val verdict = dragVerdict(dragX, v, screenW, flingPx)
-                    if (verdict != null) pick(verdict) else scope.launch { animate(seam, 0.5f, animationSpec = tween(RETURN_MS, easing = ease)) { x, _ -> seam = x } }
-                    dragX = 0f
-                },
+                state = rememberDraggableState { d -> if (picked == null) dragX += d },
+                onDragStarted = { dragX = 0f },
+                onDragStopped = { v -> dragVerdict(dragX, v, screenW, flingPx)?.let { pick(it) }; dragX = 0f },
             ),
         ) {
-            Half(Side.Counsel, "Counsel", "Swipe Left", dir = -1f, enter = enter.value, exit = exit.value, drift = drift.value, picked = picked, titleSp = titleSp,
-                widthPx = counselW, screenW = screenW, screenH = screenH, cut = cut, reduced = reduced, modifier = Modifier.align(Alignment.CenterStart)) { pick(Side.Counsel) }
-            Half(Side.Client, "Client", "Swipe Right", dir = 1f, enter = enter.value, exit = exit.value, drift = drift.value, picked = picked, titleSp = titleSp,
-                widthPx = screenW - counselW, screenW = screenW, screenH = screenH, cut = cut, reduced = reduced, modifier = Modifier.align(Alignment.CenterEnd)) { pick(Side.Client) }
-            // The seam: a 1dp brass rule, the only accent; it starts below the brand.
-            if (picked == null) Box(Modifier.offset { IntOffset(counselW.roundToInt(), 0) }.fillMaxHeight().width(1.dp).padding(top = seamTop).background(GOLD))
-            BrandTop()
-            // The chosen title leaves the choice panel and travels up into the side panel, shrinking to the size of its tag chip (ink on the light panel throughout).
-            picked?.let { s ->
-                Title(if (s == Side.Client) "Client" else "Counsel", titleSp, ink, modifier = Modifier.align(Alignment.TopStart).graphicsLayer {
-                    val e = exit.value
-                    val sc = lerp(1f, 11f / titleSp, e)
-                    val endCx = (24 + 10).dp.toPx() + size.width * sc / 2f
-                    val cx = (1f - e) * titleCentre(s, split) * screenW + e * endCx
-                    val cy0 = screenH - (nav + TITLE_START_DP.dp.toPx()) - size.height / 2f
-                    val cy1 = cut.leftY + 16.dp.toPx() + 12.dp.toPx()
-                    translationX = cx - size.width / 2f
-                    translationY = lerp(cy0, cy1, e) - size.height / 2f
-                    scaleX = sc; scaleY = sc
-                })
+            BrandRow(Color(0xFFF4F3EF), "CHOOSE YOUR SIDE", CHOOSE_MUTED, Modifier.padding(start = 12.dp, end = 12.dp, top = sb + 12.dp).alpha((1f - e * 2f).coerceAtLeast(0f)))
+            for (side in Side.entries) {
+                val chosen = picked == side
+                val other = picked != null && !chosen
+                val x0 = if (side == Side.Counsel) 12.dp else 12.dp + cardW + 8.dp
+                val x = if (chosen) x0 * (1f - e) else if (other) x0 + maxW * e * (if (side == Side.Counsel) -1f else 1f) else x0
+                val y = if (chosen) topY * (1f - e) else topY
+                val w = if (chosen) cardW + (maxW - cardW) * e else cardW
+                val h = if (chosen) cardH + (maxH - cardH) * e else cardH
+                val name = if (side == Side.Counsel) "Choose Counsel" else "Choose Client"
+                Column(
+                    Modifier.offset(x, y).clickable(role = Role.Button) { pick(side) }.semantics(mergeDescendants = true) { contentDescription = name },
+                ) {
+                    TallCard(side, w, h, rest = if (chosen) (1f - e * 2f).coerceAtLeast(0f) else 1f, head = if (chosen) (1f - ((e - 0.7f) / 0.3f).coerceIn(0f, 1f)) else 1f, reduced = reduced)
+                    Spacer(Modifier.height(8.dp))
+                    PickBar(side, Modifier.width(cardW).alpha(if (chosen) (1f - e * 2f).coerceAtLeast(0f) else 1f))
+                }
             }
         }
     }
 }
-
-private fun androidx.compose.ui.unit.Dp.toPx(density: androidx.compose.ui.unit.Density) = with(density) { toPx() }
 
 /** The side screen's light panel: a flat fill whose top edge is the diagonal cut, rising left to right. [e] lifts it from the bottom edge; [originX] is the box's left in screen px. */
 @Composable
@@ -341,57 +325,6 @@ private fun SidePanel(cut: SideCut, screenW: Float, screenH: Float, originX: Flo
         val yl = lerp(screenH, cut.leftY, e); val yr = lerp(screenH, cut.rightY, e)
         val path = Path().apply { moveTo(-originX, yl); lineTo(screenW - originX, yr); lineTo(screenW - originX, screenH + 2f); lineTo(-originX, screenH + 2f); close() }
         drawPath(path, color)
-    }
-}
-
-@Composable
-private fun Half(
-    side: Side, label: String, hint: String, dir: Float, enter: Float, exit: Float, drift: Float, picked: Side?, titleSp: Float,
-    widthPx: Float, screenW: Float, screenH: Float, cut: SideCut, reduced: Boolean, modifier: Modifier, onPick: () -> Unit,
-) {
-    val chosen = picked == side
-    val other = picked != null && !chosen
-    val density = LocalDensity.current
-    val panel = Lex.colors.background
-    val panelH = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + PANEL_DP.dp
-    Box(
-        modifier.width(with(density) { widthPx.coerceAtLeast(0f).toDp() }).fillMaxHeight().clipToBounds().graphicsLayer {
-            // Entrance: Counsel drops in from the top, Client rises from the bottom. Exit: the other half goes back the way it came.
-            translationY = if (other) dir * exit * size.height else dir * (1f - enter) * size.height
-        }.clickable(onClick = onPick),
-    ) {
-        // The picture keeps its own size and is anchored to the seam: a narrower half is pushed off the edge, never squashed; a wider one shows more.
-        // In the exit the chosen picture shortens to the side screen's photo and lowers its focus to sit above the cut.
-        Box(
-            Modifier.align(if (side == Side.Counsel) Alignment.TopEnd else Alignment.TopStart)
-                .requiredWidth(with(density) { maxOf(screenW / 2f, widthPx).toDp() })
-                .height(with(density) { (if (chosen) lerp(screenH, cut.leftY, exit) else screenH).toDp() }),
-        ) {
-            // Settles from 1.06 to 1.0 on entrance, drifts to 1.03 once; the chosen one ends at the side screen's 1.04.
-            Picture(side, bias = if (chosen) SIDE_FOCUS * exit else 0f) {
-                val base = (1f + 0.06f * (1f - enter)) * (1f + 0.03f * drift)
-                if (chosen) lerp(base, 1.04f, exit) else base
-            }
-        }
-        // The AI texture of the sign-in screen, in white, centred on the seam (it rides with it); the photo fades into the panel under it.
-        AiTexture(Modifier.fillMaxSize(), heightDp = with(density) { screenH.toDp().value }, hubYDp = with(density) { (screenH / 2f).toDp().value }, show = textureShow(exit),
-            reduced = reduced, ink = Color.White, widthDp = with(density) { screenW.toDp().value }, lineHub = true,
-            shiftPx = { (if (side == Side.Counsel) widthPx else 0f) - screenW / 2f }, gain = 1.5f, cap = 0.25f)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = panelH).height(FADE_DP.dp).background(Brush.verticalGradient(listOf(Color.Transparent, panel))))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelH).background(panel))
-        // The chosen half's panel rises into the side screen's panel with its diagonal cut.
-        if (chosen) SidePanel(cut, screenW, screenH, if (side == Side.Counsel) 0f else screenW - widthPx, exit, panel, Modifier.fillMaxSize())
-        // The chosen half's title is the travelling one; its rule and hint fade.
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(horizontalAlignment = Alignment.Start) {
-                Rule(alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
-                Spacer(Modifier.height(12.dp))
-                Title(label, titleSp, OrbInk, alpha = if (chosen) 0f else 1f)
-                Spacer(Modifier.height(8.dp))
-                Hint(hint, SecondaryText, alpha = if (chosen) (1f - exit * 3f).coerceAtLeast(0f) else 1f)
-            }
-        }
-        if (other) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * exit)))
     }
 }
 
@@ -411,6 +344,7 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
     val nav = WindowInsets.navigationBars.getBottom(density).toFloat()
     val panel = Lex.colors.background
     val ink = OrbInk
+    val look = sideLook(side)
     // The hand-off to the sign-in screen: the panel drops out, the page colour washes up over the picture (which grows to full height), the brand
     // row fades; then the sign-in opens on exactly this picture.
     val go = remember { Animatable(0f) }
@@ -419,20 +353,20 @@ fun SideSplashScreen(side: Side, onSignIn: () -> Unit, onSecondary: () -> Unit, 
         if (go.isRunning || go.value > 0f) return
         if (reduced) then() else handScope.launch { go.animateTo(1f, tween(HANDOFF_MS, easing = ease)); then() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(look.card)) {
         val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
         val cut = sideCut(w, h, nav, density.density)
-        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(with(density) { lerp(cut.leftY, h, go.value).toDp() })) { Picture(side, bias = SIDE_FOCUS * (1f - go.value)) { 1.04f } }
+        // the top is the chosen card's colour with its heading (the card has just widened into it)
+        Text(SideCopy.cardHeading(side).joinToString("\n"), Modifier.align(Alignment.TopStart).padding(start = 26.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp + 40.dp + 16.dp + 18.dp).graphicsLayer { alpha = 1f - go.value },
+            fontFamily = SairaBold, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 22.sp, letterSpacing = 0.01.em, color = look.ink)
         Box(Modifier.fillMaxSize().background(panel.copy(alpha = SIDE_OVERLAY * go.value)))
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - go.value }) { BrandTop() }
+        BrandRow(look.ink, null, look.muted, Modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 12.dp).graphicsLayer { alpha = 1f - go.value })
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = (go.value / 0.86f).coerceAtMost(1f) * size.height * 0.7f }) {
         SidePanel(cut, w, h, 0f, 1f, panel, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 24.dp, end = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
             Box(Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(Lex.colors.secondary).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(SideCopy.tag(side).uppercase(), style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
             }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.rises(0).height(36.dp), contentAlignment = Alignment.CenterStart) { Text(SideCopy.heading(side), style = MaterialTheme.typography.headlineMedium, color = ink, maxLines = 1) }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.rises(1), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SideCopy.benefits(side).forEach { line ->

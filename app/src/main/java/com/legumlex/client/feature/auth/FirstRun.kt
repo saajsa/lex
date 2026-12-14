@@ -66,8 +66,8 @@ object FirstRunHandoff {
     fun take(): FirstRunAnswer? = pending.also { pending = null }
 }
 
-/** The side screen's light panel needs this much height (dp) plus the bottom inset: chip, heading, three rows, the buttons and Change Side with their margins. */
-const val SIDE_PANEL_DP = 316f
+/** The side screen's light panel needs this much height (dp) plus the bottom inset: chip, three rows, the buttons and Change Side with their margins. */
+const val SIDE_PANEL_DP = 268f
 
 /** The diagonal cut's two ends (px from the top): the panel's top edge at the left, and at the right, where it has risen by 10% of the width. */
 data class SideCut(val leftY: Float, val rightY: Float)
@@ -84,5 +84,12 @@ object SideCopy {
     fun benefits(side: Side): List<String> =
         if (side == Side.Client) listOf("Your Cases And Hearings", "Consult Your Advocate", "Documents And Invoices In One Place")
         else listOf("Daily Board Of Your Hearings", "Court Dates And Orders Tracked", "Your Cases In One Place")
+    /** The card's heading (two lines), its vertical label, its bullet label, its right-hand block, the pick bar and the swipe instruction. */
+    fun cardHeading(side: Side) = if (side == Side.Client) listOf("YOUR LEGAL", "MATTERS") else listOf("COUNSEL", "WORKSPACE")
+    fun vertical(side: Side) = if (side == Side.Client) "CLIENT." else "COUNSEL."
+    fun forLabel(side: Side) = if (side == Side.Client) "FOR CLIENTS" else "FOR ADVOCATES"
+    fun block(side: Side) = if (side == Side.Client) listOf("CASES", "ADVOCATE", "DOCUMENTS") else listOf("HEARINGS", "ORDERS", "CASES")
+    fun bar(side: Side) = if (side == Side.Client) "I AM CLIENT" else "I AM COUNSEL"
+    fun swipe(side: Side) = if (side == Side.Client) "SWIPE RIGHT" else "SWIPE LEFT"
     fun second(side: Side) = if (side == Side.Client) "Open An Account" else "Register As Counsel"
 }

@@ -130,7 +130,6 @@ fun LegumNavGraph(navController: NavHostController) {
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
                         // REQ-103 W4: a device with no sign-in that has never seen the first run starts there.
                         // REQ-103 A5: no sign-in: the remembered side's splash, or the choice screen.
-                        if (!signedIn) com.legumlex.client.feature.auth.VersusImages.warm(context)
                         val side = com.legumlex.client.feature.auth.launchSide(com.legumlex.client.feature.auth.SharedSideFlag(context), signedIn)
                         val to = when { !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(to) {

@@ -52,22 +52,22 @@ class FirstRunTest {
         assertEquals(FirstRunAnswer.Counsel, sideSecondary(Side.Counsel))
     }
 
-    @Test fun titleSitsInTheMiddleOfItsWidthWhereverTheSeamIs() {
-        assertEquals(0.25f, titleCentre(Side.Counsel, 0.5f), 0.0001f)
-        assertEquals(0.75f, titleCentre(Side.Client, 0.5f), 0.0001f)
-        assertEquals(0.4f, titleCentre(Side.Counsel, 0.8f), 0.0001f)
-        assertEquals(0.5f, titleCentre(Side.Counsel, 1f), 0.0001f)
-        assertEquals(0.5f, titleCentre(Side.Client, 0f), 0.0001f)
+    @Test fun swipeAnimationPulsesInTheSwipeDirectionAndTheDotFades() {
+        assertEquals(0.18f, chevronAlpha(0f, 0), 0.001f); assertEquals(1f, chevronAlpha(0.5f, 0), 0.001f)
+        assertEquals(chevronAlpha(0.5f, 0), chevronAlpha(0.6f, 1), 0.001f)   // the next chevron is 0.16s (a tenth of a cycle) behind
+        assertEquals(0f, dotAlpha(0f), 0.001f); assertEquals(1f, dotAlpha(0.5f), 0.001f); assertEquals(0f, dotAlpha(1f), 0.001f)
+        assertEquals(0.5f, dotAlpha(0.075f), 0.001f)
     }
 
-    @Test fun textureHoldsThenFadesThroughTheExitsLastThird() {
-        assertEquals(1f, textureShow(0f), 0.0001f); assertEquals(1f, textureShow(2f / 3f), 0.0001f)
-        assertEquals(0.5f, textureShow(5f / 6f), 0.0001f); assertEquals(0f, textureShow(1f), 0.0001f)
+    @Test fun cardWordsPerSide() {
+        assertEquals(listOf("COUNSEL", "WORKSPACE"), SideCopy.cardHeading(Side.Counsel)); assertEquals(listOf("HEARINGS", "ORDERS", "CASES"), SideCopy.block(Side.Counsel))
+        assertEquals(listOf("YOUR LEGAL", "MATTERS"), SideCopy.cardHeading(Side.Client)); assertEquals(listOf("CASES", "ADVOCATE", "DOCUMENTS"), SideCopy.block(Side.Client))
+        assertEquals("I AM COUNSEL", SideCopy.bar(Side.Counsel)); assertEquals("SWIPE RIGHT", SideCopy.swipe(Side.Client))
     }
 
     @Test fun theCutRisesLeftToRightAndLeavesThePanelItsHeight() {
         val c = sideCut(400f, 800f, 24f, 1f)
-        assertEquals(800f - 316f - 24f, c.leftY, 0.001f)
+        assertEquals(800f - 268f - 24f, c.leftY, 0.001f)
         assertEquals(c.leftY - 40f, c.rightY, 0.001f)
         assertTrue(c.rightY < c.leftY && c.leftY > 800f * 0.45f)
     }
