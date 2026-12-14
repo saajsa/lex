@@ -85,7 +85,7 @@ fun creditsStep(fs: FirstSteps): CreditsStep = when {
 fun firstStepsProgress(fs: FirstSteps): Float = if (fs.balance > 0) 0.5f else 0f
 
 @Composable
-internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: () -> Unit) {
+internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: () -> Unit, onOpenCase: ((Int) -> Unit)? = null) {
     val context = LocalContext.current
     var importing by rememberSaveable { mutableStateOf(false) }
     var byCnr by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +115,7 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
         }
     }
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = onRefresh)
-    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onAdded = { _, bal ->
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, onAdded = { _, bal ->
         byNumber = false
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()

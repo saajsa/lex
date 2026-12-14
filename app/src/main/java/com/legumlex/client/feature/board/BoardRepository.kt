@@ -263,6 +263,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     /** Add By Case Number (REQ-109): the lists, and the search itself. */
     suspend fun courts(q: String): Result<List<SearchCourt>> = runCatching { parseCourts(data(api.boardCourts(q))) }
+    suspend fun suggest(q: String, type: String = "", cq: String = ""): Result<Suggest> = runCatching { parseSuggest(data(api.boardCaseNumberSuggest(q, type, "", cq))) }
     suspend fun caseTypes(q: String): Result<List<CaseTypeOption>> = runCatching { parseCaseTypes(data(api.boardCaseTypes(q))) }
     suspend fun caseSearch(court: String, caseType: String, number: String, year: String): Result<CaseSearch> = runCatching { parseCaseSearch(data(api.boardCaseSearch(court, caseType, number, year))) }
 

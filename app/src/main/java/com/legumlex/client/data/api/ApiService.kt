@@ -1102,6 +1102,10 @@ interface ApiService {
     @GET("board/courts")
     suspend fun boardCourts(@Query("q") q: String): Map<String, Any?>
 
+    /** REQ-109 A1 (free, never calls eCourts): the typed number read into type, number and year, the types to pick from, and the courts that hear the type (diary first). */
+    @GET("board/case_number/suggest")
+    suspend fun boardCaseNumberSuggest(@Query("q") q: String, @Query("type") type: String, @Query("court") court: String, @Query("cq") cq: String): Map<String, Any?>
+
     @GET("board/case_types")
     suspend fun boardCaseTypes(@Query("q") q: String): Map<String, Any?>
 

@@ -127,7 +127,7 @@ internal fun rememberReducedMotion(): Boolean {
 private fun detailsPrefs(context: Context) = context.getSharedPreferences("counsel_home", Context.MODE_PRIVATE)
 
 @Composable
-fun CounselHomeScreen(onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit = {}) {
+fun CounselHomeScreen(onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit = {}, onOpenCase: ((Int) -> Unit)? = null) {
     val vm: CounselHomeViewModel = viewModel()
     val state by vm.state.collectAsState()
     RefreshOnResumeAndRollover(vm::load)
@@ -144,12 +144,12 @@ fun CounselHomeScreen(onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpe
                 )
             }
         }
-        is HomeState.Ready -> HomePage(s.home, onOpenCalendar, onOpenCases, onOpenCredits, vm::load)
+        is HomeState.Ready -> HomePage(s.home, onOpenCalendar, onOpenCases, onOpenCredits, vm::load, onOpenCase)
     }
 }
 
 @Composable
-private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit, onReload: () -> Unit) {
+private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit, onReload: () -> Unit, onOpenCase: ((Int) -> Unit)? = null) {
     var picked by remember { mutableStateOf<Int?>(null) }
     Column(
         Modifier.fillMaxSize().background(Lex.colors.background).pointerInput(Unit) { detectTapGestures { picked = null } }.verticalScroll(rememberScrollState())
@@ -158,7 +158,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
     ) {
         val steps = h.firstSteps
         ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload)
-        if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits) else {
+        if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase) else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases)
                 HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar)

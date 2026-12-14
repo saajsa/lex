@@ -289,6 +289,7 @@ fun LegumNavGraph(navController: NavHostController) {
                     onOpenCalendar = { navController.navigateTab(Route.CounselCalendar.path) },
                     onOpenCases = { navController.navigate(Route.BoardCases.path) },
                     onOpenCredits = { navController.navigateTab(Route.BoardCredits.path) },
+                    onOpenCase = { id -> navController.navigate(Route.BoardCase.build(id)) },
                 )
             } else if (access is com.legumlex.client.feature.board.BoardAccess.Unknown) {
                 // Still asking: a spinner; once the server could not be reached (the attempt failed, or 10 s passed): Home's own error block with Try Again.
