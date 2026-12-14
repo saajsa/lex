@@ -33,6 +33,9 @@ import java.util.Locale
 /** The percent of a day's capacity that [listed] fills, capped at 120 as the web caps its bars; 0 without a capacity. */
 fun dayPercent(listed: Int, capacity: Int): Int = if (capacity <= 0) 0 else minOf(120, Math.round(listed * 100f / capacity))
 
+/** A bar's share of the bar area, as the web scales it: the fullest day (capped at 120) fills it, a quiet day keeps a 3% stub. */
+fun barFraction(p: Int, smax: Int): Float = (minOf(120, p).toFloat() / maxOf(1, smax)).coerceAtLeast(0.03f)
+
 /** The web's Board_score::working_day: Monday to Friday, and the 1st, 3rd and 5th Saturdays of the month; never a Sunday. */
 fun workingDay(date: String): Boolean {
     val d = LocalDate.parse(date)
@@ -59,19 +62,20 @@ internal fun SaturationCard(w: HomeWeek, today: String, modifier: Modifier = Mod
     val onInk = Color(0xFFFAFAFA)
     val muted = onInk.copy(alpha = 0.6f)
     val busy = busiestDay(w.days)
+    val smax = w.days.maxOfOrNull { minOf(120, dayPercent(it.listed, w.capacity)) } ?: 1
     val pct = weekPercent(w.days, w.capacity, today)
     fun full(d: String) = runCatching { LocalDate.parse(d).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }.getOrDefault(d)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cause-List Saturation", fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.7f))
         Text("$pct%", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
         Text(busy?.let { "Busiest: ${full(it.date)}, ${dayPercent(it.listed, w.capacity)}%" } ?: "Nothing Listed This Week", fontSize = 12.sp, lineHeight = 16.sp, color = muted)
-        Row(Modifier.fillMaxWidth().height(96.dp).padding(top = 8.dp).clearAndSetSemantics { contentDescription = "Cause-list saturation by day this week" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(120.dp).padding(top = 8.dp).clearAndSetSemantics { contentDescription = "Cause-list saturation by day this week" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             w.days.forEach { d ->
                 val p = dayPercent(d.listed, w.capacity)
                 val cur = d.date == today
                 Column(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = "${full(d.date)}: $p%, ${d.listed} listed" }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                        Box(Modifier.fillMaxWidth().fillMaxHeight((p.coerceAtMost(120) / 120f).coerceAtLeast(0.04f)).clip(RoundedCornerShape(4.dp)).background(if (cur) CounselGold else onInk.copy(alpha = 0.25f)))
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(barFraction(p, smax)).clip(RoundedCornerShape(4.dp)).background(if (cur) CounselGold else onInk.copy(alpha = 0.25f)))
                     }
                     Text(d.day.take(1), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal, color = if (cur) onInk else muted)
                 }

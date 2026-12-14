@@ -12,6 +12,10 @@ class CounselSaturationTest {
         assertEquals(50, dayPercent(2, 4)); assertEquals(120, dayPercent(9, 4)); assertEquals(0, dayPercent(3, 0))
     }
 
+    @Test fun barFractionFillsWithTheFullestDay() {
+        assertEquals(1f, barFraction(60, 60), 0f); assertEquals(0.5f, barFraction(30, 60), 0f); assertEquals(0.03f, barFraction(0, 60), 0f); assertEquals(0.03f, barFraction(0, 0), 0f)
+    }
+
     @Test fun weekPercentUsesWorkingDaysSoFar() {
         val w = week(4, 2, 0, 6, 0, 0, 0)
         assertEquals(50, weekPercent(w, 4, "2026-12-09")) // Mon to Wed: 6 listed over 4 x 3

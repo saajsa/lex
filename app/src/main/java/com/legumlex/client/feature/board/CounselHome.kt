@@ -164,7 +164,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar)
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "eCourts moved them; you knew first", Modifier.weight(1f).fillMaxHeight(), null)
+                HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Caught Before eCourts", Modifier.weight(1f).fillMaxHeight(), null)
                 HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null)
             }
             h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
@@ -385,6 +385,9 @@ private fun HomeTile(title: String, number: String, unit: String, line: String, 
             Text(number, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
             Text(unit, fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 6.dp))
         }
-        Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f), minLines = 2, maxLines = 2)
+        // one line: step the font down to 11sp until it fits, never an ellipsis
+        var size by remember(line) { mutableStateOf(12f) }
+        Text(line, fontSize = size.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f), maxLines = 1, softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && size > 11f) size = maxOf(11f, size - 0.5f) })
     }
 }
