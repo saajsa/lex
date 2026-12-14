@@ -186,7 +186,7 @@ fun OfferRow(matched: Int?) {
 internal fun couponFigure(matched: Int): String = "+${creditsText(matched)}"
 
 /** "You Get T Credits" (typed plus matched), or null when no amount is typed. */
-internal fun couponTotal(amount: Int?, matched: Int): String? = amount?.let { "You Get ${creditsText(it + matched)} Credits" }
+internal fun couponTotal(amount: Int?, matched: Int): String? = amount?.let { creditsText(it + matched) }
 
 /** A rectangle with a semicircle cut from the middle of the left and right edges. */
 private class CouponShape(private val corner: androidx.compose.ui.unit.Dp, private val notch: androidx.compose.ui.unit.Dp) : Shape {
@@ -216,31 +216,42 @@ fun AppliedCoupon(matched: Int, amount: Int?, reduced: Boolean) {
             .graphicsLayer { val k = 0.96f + 0.04f * settle.value; scaleX = k; scaleY = k; alpha = settle.value }
             .clip(shape).background(DeskYellow),
     ) {
-        Box(Modifier.width(48.dp).fillMaxHeight().drawBehind {
+        Box(Modifier.width(64.dp).fillMaxHeight().drawBehind {
             val x = size.width; val inset = 12.dp.toPx()
             drawLine(ink.copy(alpha = 0.35f), Offset(x, inset), Offset(x, size.height - inset), 1.dp.toPx(),
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
         }, contentAlignment = Alignment.Center) {
-            Text("FIRST LOAD", Modifier.graphicsLayer { rotationZ = -90f }.wrapContentWidth(unbounded = true), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                letterSpacing = 2.sp, color = ink, maxLines = 1, softWrap = false)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("2", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 44.sp, color = ink, maxLines = 1)
+                Text("x", Modifier.padding(bottom = 6.dp), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, color = ink, maxLines = 1)
+            }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.Center) {
-                Text("Double Credits On Your First Load", Modifier.padding(end = 72.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f))
+        Row(Modifier.weight(1f).fillMaxHeight().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("First Time Offer", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f), maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    Row(Modifier.graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k }.clip(RoundedCornerShape(4.dp)).background(ink).padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = DeskYellow)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Applied", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DeskYellow, maxLines = 1)
+                    }
+                }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(couponFigure(shown), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp,
+                    Text(couponFigure(shown), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 44.sp,
                         style = TextStyle(fontFeatureSettings = "tnum"), color = if (matched > 0) ink else ink.copy(alpha = 0.4f), maxLines = 1)
                     Spacer(Modifier.width(8.dp))
                     Text("Matched", Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = ink, maxLines = 1)
                 }
-                couponTotal(amount, matched)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1) }
             }
-            Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp)
-                .graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k }.clip(RoundedCornerShape(4.dp)).background(ink).padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = DeskYellow)
-                Spacer(Modifier.width(4.dp))
-                Text("Applied", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DeskYellow, maxLines = 1)
+            couponTotal(amount, matched)?.let {
+                Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                    Text("You Get", fontSize = 12.sp, color = ink.copy(alpha = 0.7f), maxLines = 1)
+                    Text(it, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"), color = ink, maxLines = 1)
+                    Text("Credits", fontSize = 12.sp, color = ink.copy(alpha = 0.7f), maxLines = 1)
+                }
             }
         }
     }
