@@ -267,7 +267,7 @@ fun QuickLoadChips(
     Column(Modifier.fillMaxWidth()) {
         Text("Quick Load", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg)
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().height(96.dp).clip(shape).background(container).grain().border(1.dp, fg.copy(alpha = 0.08f), shape)) {
+        Row(Modifier.fillMaxWidth().height(96.dp).clip(shape).background(container).grain().border(1.dp, fg.copy(alpha = 0.08f), shape).padding(horizontal = 8.dp)) {
             chips.forEachIndexed { i, q ->
                 if (i > 0) Box(Modifier.padding(vertical = 16.dp).width(1.dp).fillMaxHeight().background(fg.copy(alpha = 0.08f)))
                 val src = remember { MutableInteractionSource() }
@@ -277,9 +277,9 @@ fun QuickLoadChips(
                         .clickable(interactionSource = src, indication = null, enabled = enabled) { onPick(q) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
-                    Text(creditsText(q.credits), fontFamily = com.legumlex.client.ui.theme.Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
+                    Text(creditsText(q.credits), fontFamily = com.legumlex.client.ui.theme.Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
                     Text(quickPrice(q), fontSize = 13.sp, color = muted, maxLines = 1)
-                    if (q.matched > 0) Text("+${creditsText(q.matched)}", Modifier.clip(RoundedCornerShape(4.dp)).background(DeskYellow).padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 12.sp, color = BarBlack, maxLines = 1)
+                    if (q.matched > 0) Text("+${creditsText(q.matched)}", Modifier.clip(RoundedCornerShape(4.dp)).background(DeskYellow).padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, color = BarBlack, maxLines = 1)
                 }
             }
         }
