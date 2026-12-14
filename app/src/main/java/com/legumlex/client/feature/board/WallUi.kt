@@ -323,7 +323,7 @@ fun CounselWall() {
         },
     ) {
         if (view.firstLoadMatched) OfferRow(null)
-        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true, fg = WallText, muted = WallMuted) { q -> open(DepositSeed(q.credits, q.pack)) } }
+        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true, fg = WallText, muted = WallMuted, container = Raised) { q -> open(DepositSeed(q.credits, q.pack)) } }
     } }
     val d = wallet; val seed = deposit
     if (seed != null && d != null && view.custom != null) {
