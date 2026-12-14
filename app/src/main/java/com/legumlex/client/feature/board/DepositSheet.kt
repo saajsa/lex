@@ -153,6 +153,9 @@ internal fun depositReasonLine(title: String, reason: String): String? {
     return r.takeIf { it.isNotEmpty() && !it.trimEnd('.').equals(title, ignoreCase = true) }
 }
 
+/** y -> h - y (Compose Matrix applies the later call first, so translate +h before scale -1). */
+internal fun flipYMatrix(h: Float) = Matrix().apply { translate(0f, h); scale(1f, -1f) }
+
 /** The wallet card's notch, cut at the top-right corner instead of the bottom-right (the same outline, flipped). */
 private class TopNotchShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -160,7 +163,7 @@ private class TopNotchShape : Shape {
         with(density) { buildNotch(size.width, size.height, 12.dp.toPx(), 32.dp.toPx(), 12.dp.toPx(), 4.dp.toPx(), 4.dp.toPx(),
             { x, y -> p.moveTo(x, y) }, { x, y -> p.lineTo(x, y) }, { l, t, r, b, st, sw -> p.arcTo(Rect(l, t, r, b), st, sw, false) }) }
         p.close()
-        p.transform(Matrix().apply { translate(0f, -size.height); scale(1f, -1f) })
+        p.transform(flipYMatrix(size.height))
         return Outline.Generic(p)
     }
 }
