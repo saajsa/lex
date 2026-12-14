@@ -255,25 +255,32 @@ private fun WalletPanel(title: String, action: String? = null, onAction: () -> U
     }
 }
 
-/** Quick Load: a quiet row of equal columns, the credits over the price (and "+N" muted when matched). A tap opens the deposit sheet. */
+/** Quick Load: a titled card of five equal columns split by hairlines: credits (display font), price, and a small "+N" pill when matched. A tap opens the deposit sheet. */
 @Composable
 fun QuickLoadChips(
     chips: List<QuickLoad>, selected: Int?, enabled: Boolean,
-    fg: Color = com.legumlex.client.ui.theme.Lex.colors.foreground, muted: Color = com.legumlex.client.ui.theme.Lex.colors.mutedForeground, onPick: (QuickLoad) -> Unit,
+    fg: Color = com.legumlex.client.ui.theme.Lex.colors.foreground, muted: Color = com.legumlex.client.ui.theme.Lex.colors.mutedForeground,
+    container: Color = com.legumlex.client.ui.theme.Lex.colors.card, onPick: (QuickLoad) -> Unit,
 ) {
     if (chips.isEmpty()) return
-    Row(Modifier.fillMaxWidth()) {
-        chips.forEach { q ->
-            val src = remember { MutableInteractionSource() }
-            val down by src.collectIsPressedAsState()
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (down) fg.copy(alpha = 0.08f) else Color.Transparent)
-                    .clickable(interactionSource = src, indication = null, enabled = enabled) { onPick(q) }.padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(creditsText(q.credits), fontSize = 16.sp, fontWeight = FontWeight.Medium, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
-                ChipLine(quickPrice(q), muted)
-                if (q.matched > 0) ChipLine("+${creditsText(q.matched)}", muted, start = 10f)
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth()) {
+        Text("Quick Load", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().height(96.dp).clip(shape).background(container).grain().border(1.dp, fg.copy(alpha = 0.08f), shape)) {
+            chips.forEachIndexed { i, q ->
+                if (i > 0) Box(Modifier.padding(vertical = 16.dp).width(1.dp).fillMaxHeight().background(fg.copy(alpha = 0.08f)))
+                val src = remember { MutableInteractionSource() }
+                val down by src.collectIsPressedAsState()
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().background(if (down) fg.copy(alpha = 0.06f) else Color.Transparent)
+                        .clickable(interactionSource = src, indication = null, enabled = enabled) { onPick(q) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Text(creditsText(q.credits), fontFamily = com.legumlex.client.ui.theme.Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
+                    Text(quickPrice(q), fontSize = 13.sp, color = muted, maxLines = 1)
+                    if (q.matched > 0) Text("+${creditsText(q.matched)}", Modifier.clip(RoundedCornerShape(4.dp)).background(DeskYellow).padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 12.sp, color = BarBlack, maxLines = 1)
+                }
             }
         }
     }
