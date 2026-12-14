@@ -212,25 +212,17 @@ fun AppliedCoupon(matched: Int, amount: Int?, reduced: Boolean) {
     LaunchedEffect(reduced) { if (!reduced) { settle.animateTo(1f, tween(200)); } }
     LaunchedEffect(reduced) { if (!reduced) stamp.animateTo(1f, tween(160)) }
     val shown by androidx.compose.animation.core.animateIntAsState(matched, if (reduced) tween(0) else tween(300), label = "couponFigure")
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 104.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-            .graphicsLayer { val k = 0.96f + 0.04f * settle.value; scaleX = k; scaleY = k; alpha = settle.value }
-            .clip(shape).background(DeskYellow),
-    ) {
-        Box(Modifier.width(64.dp).fillMaxHeight().drawBehind {
+    Box(Modifier.fillMaxWidth().graphicsLayer { val k = 0.96f + 0.04f * settle.value; scaleX = k; scaleY = k; alpha = settle.value }.clip(shape).background(DeskYellow)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(44.dp).fillMaxHeight().drawBehind {
             val x = size.width; val inset = 12.dp.toPx()
             drawLine(ink.copy(alpha = 0.35f), Offset(x, inset), Offset(x, size.height - inset), 1.dp.toPx(),
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-        }, contentAlignment = Alignment.Center) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("2", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 44.sp, color = ink, maxLines = 1)
-                Text("x", Modifier.padding(bottom = 6.dp), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, color = ink, maxLines = 1)
-            }
-        }
+        })
         // Three full-width rows (labels 20dp, figures 40dp at 36sp, captions 16dp); each row's left and right compete only with each other.
         val total = couponTotal(amount, matched)
         val dim = ink.copy(alpha = 0.7f)
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 24.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 44.dp, end = 24.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.Center) {
             Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("First Time Offer", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = dim, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(8.dp))
@@ -258,6 +250,20 @@ fun AppliedCoupon(matched: Int, amount: Int?, reduced: Boolean) {
                 if (total != null) Text("Credits", Modifier.padding(start = 8.dp), fontSize = 12.sp, lineHeight = 16.sp, color = dim, maxLines = 1)
             }
         }
+    }
+    // The round ink stamp: centred on the perforation (x = 44dp) and the coupon's middle, rotated -12 degrees.
+    val inkS = ink.copy(alpha = 0.85f)
+    Box(Modifier.align(Alignment.CenterStart).offset(x = 16.dp).size(56.dp)
+        .graphicsLayer { val k = 1.2f - 0.2f * stamp.value; scaleX = k; scaleY = k; rotationZ = -12f - 4f * (1f - stamp.value) }
+        .drawBehind {
+            drawCircle(inkS, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+            drawCircle(inkS, radius = size.minDimension / 2 - 4.dp.toPx(), style = Stroke(1.dp.toPx()))
+        }, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("2", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, color = inkS, maxLines = 1)
+            Text("x", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 28.sp, color = inkS, maxLines = 1)
+        }
+    }
     }
 }
 
