@@ -1,0 +1,387 @@
+package com.legumlex.client.feature.board
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.legumlex.client.feature.auth.BarBlack
+import com.legumlex.client.feature.auth.DeskYellow
+import com.legumlex.client.feature.auth.OffWhite
+import com.legumlex.client.feature.finance.formatMoney
+import com.legumlex.client.ui.theme.Display
+import com.legumlex.client.ui.theme.grain
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+// REQ-106 Amendment 6: the deposit sheet. The wallet card's pill (and a Quick Load circle) opens it: an amount on an own keypad, its live price, and a swipe
+// that pays through the existing checkout (custom amount, or a pack for a pack circle). Then a result: Loaded (a card rises with the new balance) or Not Loaded.
+
+private val SheetInk = Color(0xFF161617)
+private val KeyFill = Color(0xFF232325)
+private val Hair = Color.White.copy(alpha = 0.12f)
+private val Soft = OffWhite.copy(alpha = 0.6f)
+
+/** What a sheet opens with: an amount (a Quick Load circle, or Load N More) and, for a pack circle, the pack. */
+data class DepositSeed(val credits: Int? = null, val pack: String? = null)
+
+/** The digits typed so far after one key: a digit, or '<' for backspace; no leading zero, at most 7 digits. */
+internal fun keypad(text: String, key: Char): String = when {
+    key == '<' -> text.dropLast(1)
+    !key.isDigit() -> text
+    text.isEmpty() && key == '0' -> text
+    text.length >= 7 -> text
+    else -> text + key
+}
+
+/** The credits to load: the typed whole number inside the server's bounds, else null. */
+internal fun depositAmount(text: String, c: CustomLoad): Int? = customCredits(text, c)
+
+/** The first load is matched credit for credit: the credits added on top of [credits] (0 when no first load is open). */
+internal fun matchedFor(credits: Int, firstLoad: Boolean): Int = if (firstLoad) credits else 0
+
+/** The swipe commits at 85% of the track; before that it springs back. */
+internal fun swipeCommits(progress: Float): Boolean = progress >= 0.85f
+
+/** Whole rupees without paise ("₹59"), else with them. */
+internal fun depositPrice(price: Double): String = formatMoney(price, "₹").removeSuffix(".00")
+
+/** What the sheet shows: the amount, the wait, or one of the two results. [reason] is what the checkout reported. */
+internal sealed class DepositState {
+    object Amount : DepositState(); object Processing : DepositState(); object Loaded : DepositState()
+    data class NotLoaded(val reason: String) : DepositState()
+}
+
+/** The mapping from the buyer's own states (the existing checkout's outcomes; nothing new): paid, a note, buying or waiting, or idle. */
+internal fun depositState(loaded: Boolean, note: String?, buying: Boolean, waiting: Boolean): DepositState = when {
+    loaded -> DepositState.Loaded
+    note != null -> DepositState.NotLoaded(depositReason(note))
+    buying || waiting -> DepositState.Processing
+    else -> DepositState.Amount
+}
+
+/** A pending payment says what happens next; every other note is the checkout's own words. */
+internal fun depositReason(note: String): String = if (note == PENDING_NOTE) "We'll add the credits once the payment clears." else note
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DepositSheet(
+    seed: DepositSeed, custom: CustomLoad, quick: List<QuickLoad>, packs: List<PaywallPack>, firstLoad: Boolean, card: WalletCard?, balance: Int,
+    onClose: () -> Unit, onDone: () -> Unit,
+) {
+    val reduced = com.legumlex.client.feature.board.rememberReducedMotion()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repo = remember { BoardRepository(context) }
+    val buyer = rememberPaywallBuyer()
+    var text by remember { mutableStateOf(seed.credits?.toString().orEmpty()) }
+    var packKey by remember { mutableStateOf(seed.pack) }
+    var loaded by remember { mutableStateOf(false) }
+    var loadedAmount by remember { mutableStateOf(0) }
+    var loadedMatched by remember { mutableStateOf(0) }
+    var newBalance by remember { mutableStateOf<Int?>(null) }
+    val pack = packKey?.let { k -> packs.firstOrNull { it.key == k } }
+    val amount = pack?.credits ?: depositAmount(text, custom)
+    val price = pack?.price ?: amount?.let { customPrice(custom, it) }
+    val matched = amount?.let { matchedFor(it, firstLoad) } ?: 0
+    val state = depositState(loaded, buyer.note, buyer.buying != null, buyer.waiting)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun commit() {
+        val a = amount ?: return
+        loadedAmount = a; loadedMatched = matched
+        val p = pack ?: customPack(custom, a)
+        buyer.buy(p) {
+            loaded = true
+            scope.launch { repo.credits().onSuccess { newBalance = it.balance } }
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = { if (state != DepositState.Processing) { buyer.leave(); if (loaded) onDone() else onClose() } },
+        sheetState = sheet, containerColor = SheetInk, contentColor = OffWhite, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = Soft.copy(alpha = 0.4f)) },
+    ) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f).grain()) {
+            when (state) {
+                is DepositState.Loaded -> ResultView(true, "+${creditsText(loadedAmount)} Credits Loaded", if (loadedMatched > 0) matchedLine(loadedMatched) else null,
+                    "New Balance ${creditsText(newBalance ?: (balance + loadedAmount + loadedMatched))}", reduced,
+                    primary = "Done" to { buyer.leave(); onDone() }, secondary = null)
+                is DepositState.NotLoaded -> ResultView(false, "Payment Not Completed", null, state.reason, reduced,
+                    primary = "Try Again" to { buyer.leave() }, secondary = "Close" to { buyer.leave(); onClose() })
+                else -> {
+                    val busy = state == DepositState.Processing
+                    Box(
+                        Modifier.fillMaxSize().then(if (busy && android.os.Build.VERSION.SDK_INT >= 31 && !reduced) Modifier.blur(12.dp) else Modifier),
+                    ) {
+                        AmountView(
+                            text, custom, quick, pack, price, amount, matched, firstLoad, busy, reduced,
+                            onKey = { k -> text = keypad(text, k); packKey = null },
+                            onQuick = { q -> text = q.credits.toString(); packKey = q.pack },
+                            onClose = { buyer.leave(); onClose() }, onCommit = { commit() },
+                        )
+                    }
+                    if (busy) Processing(reduced, dim = android.os.Build.VERSION.SDK_INT < 31)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountView(
+    text: String, c: CustomLoad, quick: List<QuickLoad>, pack: PaywallPack?, price: Double?, amount: Int?, matched: Int, firstLoad: Boolean, busy: Boolean, reduced: Boolean,
+    onKey: (Char) -> Unit, onQuick: (QuickLoad) -> Unit, onClose: () -> Unit, onCommit: () -> Unit,
+) {
+    val outOfRange = pack == null && text.isNotEmpty() && amount == null
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Load Credits", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Medium, color = OffWhite)
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onClose).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, null, tint = OffWhite)
+            }
+        }
+        if (firstLoad) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DeskYellow).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("First Load Matched", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BarBlack)
+                    Text("We match your first load, credit for credit", fontSize = 13.sp, color = BarBlack.copy(alpha = 0.8f))
+                }
+                if (matched > 0) Text("+${creditsText(matched)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BarBlack, maxLines = 1)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(if (text.isEmpty() && pack == null) "0" else creditsText(pack?.credits ?: text.toIntOrNull() ?: 0), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 64.sp, lineHeight = 68.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"), color = if (text.isEmpty() && pack == null) Soft.copy(alpha = 0.5f) else OffWhite, maxLines = 1)
+                Text(" credits", Modifier.padding(bottom = 12.dp), fontSize = 15.sp, color = Soft, maxLines = 1)
+            }
+            if (price != null) Text(depositPrice(price), fontSize = 20.sp, fontWeight = FontWeight.Medium, color = OffWhite)
+            if (matched > 0 && amount != null) Text("You Get ${creditsText(amount + matched)} Credits", fontSize = 14.sp, color = DeskYellow)
+            Text("${creditsText(c.min)} to ${creditsText(c.max)} credits", fontSize = 13.sp, color = if (outOfRange) DeskYellow else Soft)
+        }
+        if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            quick.forEach { q ->
+                val on = amount == q.credits && (q.pack == null || pack?.key == q.pack)
+                Box(
+                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) DeskYellow else KeyFill).clickable(enabled = !busy) { onQuick(q) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(creditsText(q.credits), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) BarBlack else OffWhite, maxLines = 1, softWrap = false) }
+            }
+        }
+        Keypad(onKey, enabled = !busy)
+        SwipeToPay(
+            enabled = amount != null && price != null && !busy, busy = busy, reduced = reduced,
+            label = if (amount != null && price != null) "Swipe To Pay ${depositPrice(price)}" else "Enter An Amount", onCommit = onCommit,
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun Keypad(onKey: (Char) -> Unit, enabled: Boolean) {
+    val rows = listOf("123", "456", "789", " 0<")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                r.forEach { k ->
+                    if (k == ' ') Spacer(Modifier.weight(1f).height(64.dp))
+                    else {
+                        val src = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier.weight(1f).height(64.dp).pressScale(src).clip(RoundedCornerShape(16.dp)).background(KeyFill)
+                                .clickable(interactionSource = src, indication = null, enabled = enabled) { onKey(k) }
+                                .semantics { contentDescription = if (k == '<') "Backspace" else k.toString() },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (k == '<') "⌫" else k.toString(), fontSize = 24.sp, fontWeight = FontWeight.Medium, color = OffWhite) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The swipe track: a thumb to drag to the end; the label fades, the track fills yellow behind the thumb; release before 85% springs back. */
+@Composable
+private fun SwipeToPay(enabled: Boolean, busy: Boolean, reduced: Boolean, label: String, onCommit: () -> Unit) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(32.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).clip(shape).border(1.dp, Hair, shape)) {
+        val travel = with(density) { (maxWidth - 56.dp - 8.dp).toPx() }.coerceAtLeast(1f)
+        var x by remember { mutableFloatStateOf(0f) }
+        var locked by remember { mutableStateOf(false) }
+        val shown = if (busy || locked) travel else x
+        val progress = (shown / travel).coerceIn(0f, 1f)
+        Box(Modifier.fillMaxHeight().width(with(density) { shown.toDp() } + 60.dp).background(DeskYellow.copy(alpha = 0.2f)))
+        Text(
+            if (busy || locked) "Processing" else label, Modifier.align(Alignment.Center).alpha((1f - progress * 1.6f).coerceIn(0f, 1f).let { if (busy || locked) 1f else it }),
+            fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (enabled || busy || locked) OffWhite else Soft, maxLines = 1,
+        )
+        Box(
+            Modifier.offset { IntOffset(shown.roundToInt() + 4.dp.roundToPx(), 4.dp.roundToPx()) }.size(56.dp).clip(CircleShape)
+                .background(if (enabled || busy || locked) DeskYellow else Color(0xFF3A3A3C))
+                .draggable(
+                    orientation = Orientation.Horizontal, enabled = enabled && !locked,
+                    state = rememberDraggableState { d -> x = (x + d).coerceIn(0f, travel) },
+                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    onDragStopped = {
+                        if (swipeCommits(x / travel)) {
+                            locked = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { animate(x, travel, animationSpec = tween(120)) { v, _ -> x = v }; onCommit() }
+                        } else scope.launch { animate(x, 0f, animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) { v, _ -> x = v } }
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = if (enabled || busy || locked) BarBlack else Soft, modifier = Modifier.size(24.dp)) }
+    }
+}
+
+/** The wait: a slow pulsing yellow glow behind a small spinner and "Processing" (the content behind is blurred, or dimmed below API 31). */
+@Composable
+private fun Processing(reduced: Boolean, dim: Boolean) {
+    val pulse by rememberInfiniteTransition(label = "glow").animateFloat(0.35f, 0.7f, infiniteRepeatable(tween(1800, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "p")
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (dim) 0.6f else 0.25f)).clickable(enabled = true, indication = null, interactionSource = remember { MutableInteractionSource() }) {}, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(200.dp).background(Brush.radialGradient(listOf(DeskYellow.copy(alpha = if (reduced) 0.4f else pulse * 0.5f), Color.Transparent))))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp, color = OffWhite)
+            Text("Processing", fontSize = 15.sp, color = OffWhite)
+        }
+    }
+}
+
+/** A result: a dark card rises with a spring (tilting under the finger), a check or an X that draws itself, the words, and the buttons. */
+@Composable
+private fun ResultView(ok: Boolean, title: String, matchedLine: String?, line: String, reduced: Boolean, primary: Pair<String, () -> Unit>, secondary: Pair<String, () -> Unit>?) {
+    val density = LocalDensity.current
+    val rise = remember { Animatable(if (reduced) 0f else 1f) }
+    val draw = remember { Animatable(if (reduced) 1f else 0f) }
+    val shake = remember { Animatable(0f) }
+    val rx = remember { Animatable(0f) }; val ry = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        if (reduced) return@LaunchedEffect
+        launch { rise.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessLow)) }
+        launch { draw.animateTo(1f, tween(400, delayMillis = 250, easing = LinearEasing)) }
+        if (!ok) { kotlinx.coroutines.delay(500); shake.animateTo(1f, tween(420, easing = LinearEasing)) }
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxSize().padding(20.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer {
+                translationY = rise.value * 600.dp.toPx()
+                translationX = (kotlin.math.sin(shake.value * 2f * Math.PI.toFloat() * 3f) * 6.dp.toPx()) * (if (shake.value in 0.01f..0.99f) 1f else 0f)
+                rotationX = rx.value; rotationY = ry.value; cameraDistance = 12f * density.density
+            }.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF1E1E20), Color(0xFF111112)))).border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .then(if (reduced) Modifier else Modifier.pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { scope.launch { launch { rx.animateTo(0f, spring()) }; launch { ry.animateTo(0f, spring()) } } },
+                        onDrag = { _, d -> scope.launch { ry.snapTo((ry.value + d.x * 0.05f).coerceIn(-8f, 8f)); rx.snapTo((rx.value - d.y * 0.05f).coerceIn(-8f, 8f)) } },
+                    )
+                }).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val tint = if (ok) DeskYellow else OffWhite.copy(alpha = 0.8f)
+            Canvas(Modifier.size(64.dp)) {
+                val full = Path().apply {
+                    if (ok) { moveTo(size.width * 0.22f, size.height * 0.52f); lineTo(size.width * 0.43f, size.height * 0.72f); lineTo(size.width * 0.78f, size.height * 0.30f) }
+                    else { moveTo(size.width * 0.28f, size.height * 0.28f); lineTo(size.width * 0.72f, size.height * 0.72f); moveTo(size.width * 0.72f, size.height * 0.28f); lineTo(size.width * 0.28f, size.height * 0.72f) }
+                }
+                val seg = Path(); val pm = PathMeasure().apply { setPath(full, false) }
+                pm.getSegment(0f, pm.length * draw.value, seg, true)
+                drawCircle(tint.copy(alpha = 0.18f), radius = size.minDimension / 2f)
+                drawPath(if (reduced || draw.value >= 1f) full else seg, tint, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = OffWhite, textAlign = TextAlign.Center)
+            matchedLine?.let { Text(it, fontSize = 15.sp, color = DeskYellow) }
+            Text(line, fontSize = 14.sp, color = Soft, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            secondary?.let { (label, go) ->
+                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)).clickable(onClick = go), contentAlignment = Alignment.Center) {
+                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Soft, maxLines = 1)
+                }
+            }
+            Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).background(OffWhite).clickable(onClick = primary.second), contentAlignment = Alignment.Center) {
+                Text(primary.first, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BarBlack, maxLines = 1)
+            }
+        }
+    }
+}

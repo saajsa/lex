@@ -175,11 +175,7 @@ fun BoardCreditsScreen() {
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val customAt = remember { intArrayOf(0) }   // list position of Custom Amount
-    var preset by remember { mutableStateOf<Preset?>(null) }
-    var typed by remember { mutableStateOf("") }
-    var sel by remember { mutableStateOf(QuickSel()) }
-    val fill = { n: Int -> preset = Preset(n, (preset?.tap ?: 0) + 1); scope.launch { listState.animateScrollToItem(customAt[0]) }; Unit }
+    var deposit by remember { mutableStateOf<DepositSeed?>(null) }   // REQ-106 A6: the pill and a Quick Load circle open the deposit sheet
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
@@ -203,21 +199,10 @@ fun BoardCreditsScreen() {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = fill, shadow = true) }
+            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
             if (d.firstLoadMatched) row { Box(Modifier.padding(start = 4.dp)) { FirstLoadMatchedLine(Lex.colors.foreground) } }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, sel.ring, enabled = buying == null && pending == null) { q -> sel = sel.tap(q); if (q.pack == null) fill(q.credits) else preset = Preset(0, (preset?.tap ?: 0) + 1, clear = true) } }
-            // REQ-103 A1: a custom amount at the Starter rate; hidden when the server sends no bounds (older server, or the load is off)
-            customAt[0] = pos
-            d.creditView.custom?.let { c ->
-                row {
-                    CustomLoadRow(
-                        c, DarkLoadLook, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, d.quickLoad) },
-                        pack = sel.pack?.let { k -> d.packs.firstOrNull { it.key == k } }?.let { PackBuy(it.key, it.credits, it.price) },
-                        matched = d.firstLoadMatched, enabled = buying == null && pending == null, busy = buying == "custom",
-                    ) { n -> sel.pack?.let { buy(it) } ?: buy("custom", n) }
-                }
-            }
+            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, null, enabled = buying == null && pending == null) { q -> if (d.creditView.custom != null) deposit = DepositSeed(q.credits, q.pack) } }
             // REQ-106: the last 10 spends, then See All (the history below)
             if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }
             // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
@@ -278,6 +263,14 @@ fun BoardCreditsScreen() {
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
+    }
+    val dd = data
+    val seed = deposit
+    if (seed != null && dd != null && dd.creditView.custom != null) {
+        DepositSheet(
+            seed, dd.creditView.custom!!, dd.quickLoad, dd.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, dd.firstLoadMatched, dd.card, dd.balance,
+            onClose = { deposit = null }, onDone = { deposit = null; tick++ },
+        )
     }
     if (showHistory) HistorySheet(data?.history.orEmpty(), extra, historyTotal, historyDone, loadingMore, { showHistory = false }) {
         loadingMore = true

@@ -304,51 +304,39 @@ fun CounselWall() {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val view by BoardHub.view.collectAsState()
-    val buyer = rememberPaywallBuyer()
-    var packs by remember { mutableStateOf<List<PaywallPack>>(emptyList()) }
-    var balance by remember { mutableStateOf<Int?>(null) }
     var wallet by remember { mutableStateOf<CreditsData?>(null) }
-    var preset by remember { mutableStateOf<Preset?>(null) }
-    var typed by remember { mutableStateOf("") }
-    var sel by remember { mutableStateOf(QuickSel()) }
+    var deposit by remember { mutableStateOf<DepositSeed?>(null) }   // REQ-106 A6: the pill and a Quick Load circle open the deposit sheet
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
             wallet = c
-            packs = c.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }
-            balance = c.balance
             BoardHub.applyBalance(c.balance)
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
         }
     }
-    val pack = sel.pack?.let { k -> packs.firstOrNull { it.key == k } }
-    val typedN = view.custom?.let { customCredits(typed, it) }
-    val buy = pack ?: typedN?.let { n -> view.custom?.let { customPack(it, n) } }
-    val busy = buyer.buying != null || buyer.waiting
+    val open = { seed: DepositSeed -> if (view.custom != null) deposit = seed }
     WallDrawer(null) { WallBody(
         title = "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = emptyList(), info = view.paywall?.message.orEmpty(),
-        buttons = listOfNotNull(buy?.let { p -> WallButton(loadLabel(p.credits)) { buyer.buy(p) { tick++ } } }),
-        busy = busy, note = buyer.note, art = null,
+        buttons = emptyList(), busy = false, note = null, art = null,
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
-                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = !busy, onLoad = { n -> preset = Preset(n, (preset?.tap ?: 0) + 1) })
+                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = true, onLoad = { n -> open(DepositSeed(n.takeIf { it > 0 })) })
             }
         },
     ) {
         if (view.firstLoadMatched) FirstLoadMatchedLine(WallText)
-        wallet?.let { d ->
-            QuickLoadChips(d.quickLoad, sel.ring, !busy) { q -> sel = sel.tap(q); preset = Preset(if (q.pack == null) q.credits else 0, (preset?.tap ?: 0) + 1, clear = q.pack != null) }
-        }
-        // a Quick Load tap or Load N More brings the filled Custom Amount into view
-        val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        LaunchedEffect(preset) { if (preset != null && !preset!!.clear) inView.bringIntoView() }
-        view.custom?.let { c -> Box(Modifier.bringIntoViewRequester(inView)) { CustomLoadRow(c, DarkLoadLook, matched = view.firstLoadMatched, preset = preset, onText = { t -> typed = t; sel = sel.typed(t, wallet?.quickLoad.orEmpty()) }, pack = pack?.let { PackBuy(it.key, it.credits, it.price) }, showButton = false, enabled = !busy, busy = buyer.buying == "custom") { } } }
-        pack?.let { ChipLine(packSummary(PackBuy(it.key, it.credits, it.price), view.firstLoadMatched), WallMuted, modifier = Modifier.fillMaxWidth(), start = 13f) }
-        if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
+        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true) { q -> open(DepositSeed(q.credits, q.pack)) } }
     } }
+    val d = wallet; val seed = deposit
+    if (seed != null && d != null && view.custom != null) {
+        DepositSheet(
+            seed, view.custom!!, d.quickLoad, d.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, view.firstLoadMatched, d.card, d.balance,
+            onClose = { deposit = null }, onDone = { deposit = null; tick++ },
+        )
+    }
 }
 
 /** The packs as choosable rows on a wall or paywall drawer (the chosen one, else the first, is what the primary buys). */

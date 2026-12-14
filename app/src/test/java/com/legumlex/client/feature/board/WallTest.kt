@@ -98,6 +98,30 @@ class WallTest {
         }
     }
 
+    @Test fun depositKeypadLimitsAndMatching() {
+        val c = CustomLoad(50, 5000, 1.18)
+        assertEquals("1", keypad("", '1')); assertEquals("", keypad("", '0')); assertEquals("10", keypad("1", '0')); assertEquals("1234567", keypad("1234567", '8'))
+        assertEquals("12", keypad("123", '<')); assertEquals("", keypad("", '<')); assertEquals("5", keypad("5", 'x'))
+        assertNull(depositAmount("49", c)); assertEquals(50, depositAmount("50", c)); assertEquals(5000, depositAmount("5000", c)); assertNull(depositAmount("5001", c)); assertNull(depositAmount("", c))
+        assertEquals(100, matchedFor(100, true)); assertEquals(0, matchedFor(100, false))
+        assertEquals("\u20b959", depositPrice(59.0)); assertEquals("\u20b9590.50", depositPrice(590.5))
+    }
+
+    @Test fun swipeCommitsAtEightyFivePercent() {
+        assertFalse(swipeCommits(0.84f)); assertTrue(swipeCommits(0.85f)); assertTrue(swipeCommits(1f)); assertFalse(swipeCommits(0f))
+    }
+
+    @Test fun depositStateMapsTheCheckoutsOwnOutcomes() {
+        assertEquals(DepositState.Amount, depositState(false, null, false, false))
+        assertEquals(DepositState.Processing, depositState(false, null, true, false))     // the checkout call
+        assertEquals(DepositState.Processing, depositState(false, null, false, true))     // the pay page is open
+        assertEquals(DepositState.Loaded, depositState(true, null, false, false))         // paid
+        assertEquals(DepositState.NotLoaded(FAILED_NOTE), depositState(false, FAILED_NOTE, false, true))
+        assertEquals(DepositState.NotLoaded(EXPIRED_NOTE), depositState(false, EXPIRED_NOTE, false, false))
+        assertEquals(DepositState.NotLoaded("We'll add the credits once the payment clears."), depositState(false, PENDING_NOTE, false, true))
+        assertEquals(DepositState.NotLoaded(NO_BROWSER_NOTE), depositState(false, NO_BROWSER_NOTE, false, false))
+    }
+
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)
