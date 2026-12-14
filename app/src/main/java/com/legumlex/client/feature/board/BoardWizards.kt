@@ -289,6 +289,154 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
     }
 }
 
+// ---- add a case by case number: court, case type and number, matches, then the CNR check (REQ-109) ----
+
+/** The case number is digits only; the year four. */
+internal fun searchNumberOk(n: String) = n.isNotEmpty() && n.all { it.isDigit() }
+internal fun searchYearOk(y: String) = y.length == 4 && y.all { it.isDigit() }
+
+/** A match's facts line, in the web's order; a blank part is left out. */
+internal fun matchMeta(m: CaseMatch): String = listOfNotNull(
+    m.filingNo.takeIf { it.isNotBlank() }?.let { "Filing $it" }, m.filingDate?.let { d -> BoardDates.parse(d)?.let { "Filed ${BoardDates.long(it)}" } }, m.status.takeIf { it.isNotBlank() }, m.court.takeIf { it.isNotBlank() },
+).joinToString(" · ")
+
+@Composable
+fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
+    val context = LocalContext.current
+    val repo = remember { BoardRepository(context) }
+    val scope = rememberCoroutineScope()
+    var step by rememberSaveable { mutableStateOf(0) }
+    var courtQ by rememberSaveable { mutableStateOf("") }
+    var court by rememberSaveable { mutableStateOf("") }
+    var courtLabel by rememberSaveable { mutableStateOf("") }
+    var typeQ by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf("") }
+    var number by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf(BoardDates.today().year.toString()) }
+    var courts by remember { mutableStateOf<List<SearchCourt>?>(null) }
+    var types by remember { mutableStateOf<List<CaseTypeOption>?>(null) }
+    var found by remember { mutableStateOf<CaseSearch?>(null) }
+    var lookup by remember { mutableStateOf<CnrLookup?>(null) }
+    var cost by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf<String?>(null) }
+    var field by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd) } }
+    LaunchedEffect(courtQ) { kotlinx.coroutines.delay(250); repo.courts(courtQ.trim()).onSuccess { courts = it }.onFailure { error = it.boardMessage() } }
+    LaunchedEffect(typeQ, step) { if (step == 1) { kotlinx.coroutines.delay(250); repo.caseTypes(typeQ.trim()).onSuccess { types = it }.onFailure { error = it.boardMessage() } } }
+    // The later steps need what the earlier ones found; without it (the screen came back after the process died) the search step is shown.
+    val at = when { step >= 2 && court.isBlank() -> 0; step == 2 && found == null && !searching -> 1; step == 3 && lookup == null -> if (found == null) 1 else 2; else -> step }
+
+    fun search() {
+        saving = true; searching = true; error = null; code = null; field = null; found = null; step = 2
+        scope.launch {
+            repo.caseSearch(court, type, number.trim(), year.trim())
+                .onSuccess { found = it; it.balance?.let(BoardHub::applyBalance) }
+                .onFailure {
+                    error = it.boardMessage(); code = it.boardCode(); field = it.boardField()
+                    // A refused field goes back to the step that holds it; the server's words stay on screen.
+                    step = if (field == "court") 0 else 1
+                    PaywallBus.offer(it) { search() }
+                }
+            searching = false; saving = false
+        }
+    }
+    fun pick(m: CaseMatch) {
+        saving = true; error = null; code = null
+        scope.launch {
+            repo.cnrLookup(m.cnr)
+                .onSuccess { lookup = it; BoardHub.applyBalance(it.balance); step = 3 }
+                .onFailure { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { pick(m) } }
+            saving = false
+        }
+    }
+
+    WizardDialog(onDismiss = onClose) {
+        WizardFrame(
+            title = "Add By Case Number", steps = listOf("Court", "Case", "Matches", "Add"), step = at,
+            ready = when (at) { 0 -> court.isNotBlank(); 1 -> type.isNotBlank() && searchNumberOk(number) && searchYearOk(year); else -> true },
+            saving = saving, savingLabel = if (at == 3) "Adding…" else "Searching eCourts…",
+            saveLabel = "Add To My Diary", nextLabel = if (at == 1) "Search eCourts" else "Next",
+            showActions = at != 2, error = error.takeIf { field == null || at == 2 || at == 3 },
+            onClose = onClose, onStep = { error = null; code = null; field = null; step = it },
+            onNext = if (at == 1) ({ search() }) else null,
+            onSave = {
+                val l = lookup
+                if (l != null) {
+                    saving = true; error = null; code = null
+                    scope.launch {
+                        repo.cnrConfirm(l.lookupId)
+                            .onSuccess { onAdded(it, l.balance) }
+                            .onFailure {
+                                error = it.boardMessage(); code = it.boardCode()
+                                if (code == "lookup_expired") { lookup = null; step = 2 }
+                            }
+                        saving = false
+                    }
+                }
+            },
+        ) {
+            when (at) {
+                0 -> {
+                    WizardHeading("Find The Court", "Courts of Punjab, Haryana and Chandigarh. The courts in your diary come first.")
+                    WizardTextField("Court", courtQ, { courtQ = it }, placeholder = "Search by court, district or code")
+                    val list = courts
+                    if (list != null && list.isEmpty()) Text("No court matches. Try a district or a part of the name.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                    list?.take(40)?.forEach { c ->
+                        WizardChoice(c.label, court == c.code, sub = listOf(c.district, c.code).filter { it.isNotBlank() }.joinToString(" · ") + if (c.mine) " · In Your Diary" else "") { court = c.code; courtLabel = c.label }
+                    }
+                }
+                1 -> {
+                    WizardHeading("The Case Number", courtLabel)
+                    WizardTextField("Case Type", typeQ, { typeQ = it }, placeholder = "Search the case type", error = if (field == "case_type") error.orEmpty() else "")
+                    val list = types
+                    if (list != null && list.isEmpty()) Text("No case type matches.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                    list?.take(30)?.forEach { t -> WizardChoice("${t.label} (${t.code})", type == t.code) { type = t.code } }
+                    Spacer(Modifier.height(8.dp))
+                    WizardTextField("Case Number", number, { number = it.filter(Char::isDigit).take(7) }, placeholder = "52", error = if (field == "number") error.orEmpty() else "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    WizardTextField("Year", year, { year = it.filter(Char::isDigit).take(4) }, error = if (field == "year") error.orEmpty() else "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    Text(
+                        "Searching eCourts for a case number uses 0.6 credit, even when nothing is found. The same search again within a day is free.",
+                        color = SecondaryText, style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (code == "insufficient_credits") {
+                        Spacer(Modifier.height(14.dp))
+                        LegumSecondaryButton("Buy Credits", onBuy)
+                    }
+                }
+                2 -> {
+                    WizardHeading("Pick The Case", "")
+                    val f = found
+                    if (searching || f == null) {
+                        Text("Searching eCourts. This can take up to a minute.", color = SecondaryText, style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(caseSearchNote(f.matches.size, f.cached), color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
+                        f.matches.forEach { m ->
+                            WizardChoice(m.caseNo.ifBlank { m.cnr }, false, sub = listOf(matchParties(m), matchMeta(m)).filter { it.isNotBlank() }.joinToString("\n"), enabled = !saving) { pick(m) }
+                        }
+                        if (f.matches.isNotEmpty()) Text(
+                            "Picking a case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
+                            color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                        if (code == "insufficient_credits") { LegumSecondaryButton("Buy Credits", onBuy); Spacer(Modifier.height(10.dp)) }
+                        LegumSecondaryButton(if (f.matches.isEmpty()) "Change The Search" else "None Of These", { error = null; code = null; step = 1 }, enabled = !saving)
+                    }
+                }
+                else -> lookup?.let { l ->
+                    WizardHeading(l.case.title.ifBlank { l.case.cnr }, "CNR ${l.case.cnr}" + if (l.case.caseType.isNotBlank()) " · ${l.case.caseType}" else "")
+                    WizardRows(cnrFacts(l.case, BoardDates.today()))
+                    Spacer(Modifier.height(14.dp))
+                    Text(cnrAddLine(l.charged), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(14.dp))
+                    LegumSecondaryButton("Not This Case", { lookup = null; error = null; step = 2 }, enabled = !saving)
+                }
+            }
+        }
+    }
+}
+
 // ---- add a case by hand (a case not yet on eCourts, free) ---------------------------
 
 /** The forums a hand case may be before, as the web's Add By Hand lists them (Board_model::FORUMS); the last is the web's refused choice (courts eCourts covers come by CNR). */
@@ -345,9 +493,9 @@ fun HandCaseWizard(onClose: () -> Unit, onAdded: (BoardCase) -> Unit) {
             },
         ) {
             if (step == 0) {
-                WizardHeading("A Case Before A Tribunal Or Authority", "Add by hand only a case before a tribunal or authority that is not on eCourts. Courts on eCourts are added by CNR.")
+                WizardHeading("A Case Before A Tribunal Or Authority", "Add by hand only a case before a tribunal or authority that is not on eCourts. Courts on eCourts are added by CNR, or by its case number.")
                 WizardDropdown("Forum", HAND_FORUMS, forum, placeholder = "Choose The Forum", onSelect = { forum = it })
-                if (forum == HAND_FORUM_ON_ECOURTS) Text("This court is on eCourts. Add it by CNR.", color = Lex.colors.danger.softText, style = MaterialTheme.typography.bodySmall)
+                if (forum == HAND_FORUM_ON_ECOURTS) Text("This court is on eCourts. Add it by CNR, or by its case number.", color = Lex.colors.danger.softText, style = MaterialTheme.typography.bodySmall)
             } else if (step == 1) {
                 WizardHeading("A Case Not Yet On eCourts", "")
                 WizardTextField("Case Number", caseNo, { caseNo = it }, placeholder = "CS/123/2026")

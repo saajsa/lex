@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.feature.consultations.apiError
+
 import com.legumlex.client.data.api.jsonObject
 
 // -----------------------------------------------------------------------------
@@ -555,3 +557,39 @@ internal fun parseLookup(d: Map<String, Any?>): CnrLookup {
         CnrPreview(c["cnr"].str(), c["case_no"].str(), c["case_type"].str(), c["title"].str(), c["court"].str(), c["room"].str(), c["bench"].str(), c["next_date"].strOrNull(), c["stage"].str()),
     )
 }
+
+// ---- Add By Case Number (REQ-109): the court and case-type lists, and the matches a search found ----
+
+data class SearchCourt(val code: String, val label: String, val district: String, val mine: Boolean)
+data class CaseTypeOption(val code: String, val label: String)
+
+/** One case a search found; [cnr] is what a pick sends on to the CNR lookup. */
+data class CaseMatch(val cnr: String, val caseNo: String, val filingNo: String, val filingDate: String?, val status: String, val court: String, val petitioner: String, val respondent: String)
+
+/** A search's answer: [cached] repeats within a day are free; [charged] whole credits taken now (0.6 runs as a tally on the server). */
+data class CaseSearch(val matches: List<CaseMatch>, val cached: Boolean, val charged: Int, val balance: Int?)
+
+internal fun parseCourts(d: Map<String, Any?>): List<SearchCourt> =
+    d["courts"].list().map { SearchCourt(it["code"].str(), it["label"].str(), it["district"].str(), it["mine"] == true) }.filter { it.code.isNotBlank() }
+
+internal fun parseCaseTypes(d: Map<String, Any?>): List<CaseTypeOption> =
+    d["case_types"].list().map { CaseTypeOption(it["code"].str(), it["label"].str()) }.filter { it.code.isNotBlank() }
+
+internal fun parseCaseSearch(d: Map<String, Any?>): CaseSearch = CaseSearch(
+    d["matches"].list().map {
+        CaseMatch(it["cnr"].str(), it["case_no"].str(), it["filing_no"].str(), it["filing_date"].strOrNull(), it["status"].str(), it["court"].str(), it["petitioner"].str(), it["respondent"].str())
+    }.filter { it.cnr.isNotBlank() },
+    d["cached"] == true, d["charged"].int(), d["balance"].intOrNull(),
+)
+
+/** The field a 422 names (court, case_type, number, year), from the refusal's body. */
+fun Throwable.boardField(): String? = runCatching { org.json.JSONObject(apiError().body).optString("field").takeIf { it.isNotBlank() } }.getOrNull()
+
+/** The line under the matches, in the web's words. */
+internal fun caseSearchNote(found: Int, cached: Boolean): String = when {
+    found == 0 -> "No case was found under this number. Please check the court, the case type, the number and the year."
+    cached -> "These are the results of your search earlier today. There is no charge for seeing them again."
+    else -> "Several cases can carry the same number. Check the filing number and the parties before you pick one."
+}
+
+internal fun matchParties(m: CaseMatch) = m.petitioner + if (m.respondent.isNotBlank()) " versus ${m.respondent}" else ""

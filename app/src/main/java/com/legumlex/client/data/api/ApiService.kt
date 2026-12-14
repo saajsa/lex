@@ -1098,6 +1098,19 @@ interface ApiService {
     @POST("board/cases/cnr/lookup")
     suspend fun boardCnrLookup(@Field("cnr") cnr: String): Map<String, Any?>
 
+    /** Add By Case Number (REQ-109): the courts (Punjab, Haryana, Chandigarh; the counsel's own first) and the case types, both searchable. */
+    @GET("board/courts")
+    suspend fun boardCourts(@Query("q") q: String): Map<String, Any?>
+
+    @GET("board/case_types")
+    suspend fun boardCaseTypes(@Query("q") q: String): Map<String, Any?>
+
+    /** A search of eCourts by court, case type, number and year (0.6 credit by a tally; a repeat within a day is free). Can take up to a minute. */
+    @FormUrlEncoded
+    @Headers("X-Long-Call: 1")
+    @POST("board/cases/search")
+    suspend fun boardCaseSearch(@Field("court") court: String, @Field("case_type") caseType: String, @Field("number") number: String, @Field("year") year: String): Map<String, Any?>
+
     /** Add By CNR, step two (free): adds the case found by lookup_id (lookups last 2 hours). */
     @FormUrlEncoded
     @POST("board/cases/cnr/confirm")

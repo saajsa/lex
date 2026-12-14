@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,6 +89,7 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
     val context = LocalContext.current
     var importing by rememberSaveable { mutableStateOf(false) }
     var byCnr by rememberSaveable { mutableStateOf(false) }
+    var byNumber by rememberSaveable { mutableStateOf(false) }
     val credits = creditsStep(fs)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -100,9 +102,12 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
         StepCard(number = "1", done = false, title = "Bring Your Cases", body = "From the eCourts app's case list or a spreadsheet, or one at a time by CNR.") {
             // REQ-101: while the registration is under review the paid buttons give way to the state.
             if (awaitingApproval()) AwaitingApproval()
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StepButton("Import Cases", Icons.Outlined.FileDownload, primary = true) { importing = true }
-                StepButton("Add By CNR", Icons.Outlined.QrCode2, primary = false) { byCnr = true }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepButton("Import Cases", Icons.Outlined.FileDownload, primary = true) { importing = true }
+                    StepButton("Add By CNR", Icons.Outlined.QrCode2, primary = false) { byCnr = true }
+                }
+                StepButton("Add By Case Number", Icons.Outlined.Search, primary = false) { byNumber = true }
             }
         }
         StepCard(number = "2", done = credits.done, title = credits.title, body = credits.body) {
@@ -110,6 +115,12 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
         }
     }
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = onRefresh)
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onAdded = { _, bal ->
+        byNumber = false
+        BoardHub.applyBalance(bal)
+        Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
+        onRefresh()
+    })
     if (byCnr) CnrWizard(onClose = { byCnr = false }, onBuy = { byCnr = false; onCredits() }, onAdded = { _, bal ->
         byCnr = false
         BoardHub.applyBalance(bal)

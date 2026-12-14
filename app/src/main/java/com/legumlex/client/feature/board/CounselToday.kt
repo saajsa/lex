@@ -216,6 +216,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     var today by remember { mutableStateOf(BoardDates.today()) }
     var importing by rememberSaveable { mutableStateOf(false) }
     var byCnr by rememberSaveable { mutableStateOf(false) }
+    var byNumber by rememberSaveable { mutableStateOf(false) }
     var byHand by rememberSaveable { mutableStateOf(false) }
     var formatNote by rememberSaveable { mutableStateOf(false) }
     val repo = remember { BoardRepository(context) }
@@ -321,6 +322,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                         IconAction(Icons.Outlined.Add, "Add a case", { addMenu = true }, look = ActionLook.OnDark, size = 48.dp)
                         androidx.compose.material3.DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Add By CNR") }, onClick = { addMenu = false; byCnr = true })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Add By Case Number") }, onClick = { addMenu = false; byNumber = true })
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Add By Hand") }, onClick = { addMenu = false; byHand = true })
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Import From eCourts") }, onClick = { addMenu = false; importing = true })
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Export All Cases") }, onClick = {
@@ -386,6 +388,12 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
 
     if (byHand) HandCaseWizard(onClose = { byHand = false }, onAdded = { byHand = false; tick++; onRefresh(); onOpenCase(it.id) })
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = { tick++; onRefresh() })
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onAdded = { _, bal ->
+        byNumber = false; tick++
+        BoardHub.applyBalance(bal)
+        Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
+        onRefresh()
+    })
     if (byCnr) CnrWizard(onClose = { byCnr = false }, onBuy = { byCnr = false; onCredits() }, onAdded = { _, bal ->
         byCnr = false; tick++
         BoardHub.applyBalance(bal)

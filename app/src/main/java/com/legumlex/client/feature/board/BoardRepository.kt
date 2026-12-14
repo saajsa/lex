@@ -261,6 +261,11 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     /** Add By CNR, step one: eCourts is asked (credits are taken now); the case it found and the lookup to confirm. */
     suspend fun cnrLookup(cnr: String): Result<CnrLookup> = runCatching { parseLookup(data(api.boardCnrLookup(cnr))) }
 
+    /** Add By Case Number (REQ-109): the lists, and the search itself. */
+    suspend fun courts(q: String): Result<List<SearchCourt>> = runCatching { parseCourts(data(api.boardCourts(q))) }
+    suspend fun caseTypes(q: String): Result<List<CaseTypeOption>> = runCatching { parseCaseTypes(data(api.boardCaseTypes(q))) }
+    suspend fun caseSearch(court: String, caseType: String, number: String, year: String): Result<CaseSearch> = runCatching { parseCaseSearch(data(api.boardCaseSearch(court, caseType, number, year))) }
+
     /** Add By CNR, step two (free): the case found is added to the diary. */
     suspend fun cnrConfirm(lookupId: String): Result<BoardCase> = runCatching { parseCase(data(api.boardCnrConfirm(lookupId))["case"].map()) }
 
