@@ -112,7 +112,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
     var eye by remember { mutableStateOf<List<NeedsEye>>(emptyList()) }
     var answering by remember { mutableStateOf<Pair<NeedsEye, DateAnswer>?>(null) }
     // REQ-108: the dates eCourts shows differently, from the same call the Calendar makes.
-    LaunchedEffect(tick) { repo.today().onSuccess { eye = it.needsEye } }
+    LaunchedEffect(tick) { repo.today().onSuccess { eye = it.needsEye; BoardHub.setEye(it.needsEye.size) } }
     LaunchedEffect(tick) {
         repo.alerts().onSuccess { items = it; error = null; repo.markAlertsRead().onSuccess { n -> BoardHub.setAlertsUnread(n) } }.onFailure { error = it.boardMessage() }
     }

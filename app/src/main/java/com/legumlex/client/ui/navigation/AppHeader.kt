@@ -147,7 +147,7 @@ fun AppHeader(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                                text = if (unreadCount > 99) "99+" else unreadCount.toString(),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 9.5.sp,
                                 color = androidx.compose.ui.graphics.Color.White,

@@ -483,9 +483,16 @@ data class HomeLean(val side: String, val title: String, val civil: Int, val cri
 /** The Specialty Trait's data, from `analytics.specialty`. Every key is optional. */
 data class HomeSpecialty(val lean: HomeLean?, val mix: List<MixShare>, /** The trade line ("Civil Litigator (Suits)"), only once the server names it (from 10 classified cases). */ val trade: String = "")
 
+/** One day of this week from `analytics.week.days`: the ISO [date], the server's short [day] name and the cases [listed] on it. */
+data class WeekDay(val date: String, val day: String, val listed: Int)
+
+/** The week by day and the per-day [capacity] (`analytics.saturation.capacity`); null when the server sends either no days or no capacity. */
+data class HomeWeek(val days: List<WeekDay>, val capacity: Int)
+
 data class CounselHome(
     val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
     val firstSteps: FirstSteps? = null,
+    val week: HomeWeek? = null,
 )
 
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
@@ -516,6 +523,11 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             trade = sp["trade"].map().let { tr -> if (tr["forming"] == true) "" else tr["name"].str() },
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
+        week = d["analytics"].map().let { a ->
+            val days = a["week"].map()["days"].list().map { WeekDay(it["date"].str(), it["day"].str(), it["listed"].int()) }
+            val cap = a["saturation"].map()["capacity"].int()
+            if (days.size == 7 && cap > 0) HomeWeek(days, cap) else null
+        },
     )
 }
 

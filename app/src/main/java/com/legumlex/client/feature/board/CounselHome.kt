@@ -167,6 +167,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "eCourts moved them; you knew first", Modifier.weight(1f).fillMaxHeight(), null)
                 HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null)
             }
+            h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
         }
     }
 }
@@ -366,20 +367,24 @@ private fun RingSentence(sentence: String, onInk: Color) {
 @Composable
 private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(12.dp)
+    val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
+    val onInk = Color(0xFFFAFAFA)
     Column(
-        modifier.clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.clip(shape).background(ink)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
-            if (onClick != null) Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open $title", tint = Lex.colors.secondaryForeground, modifier = Modifier.size(18.dp))
+            Text(title, fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
+            if (onClick != null) Box(Modifier.size(28.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open $title", tint = Color(0xFF09090B), modifier = Modifier.size(16.dp))
+            }
         }
         Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(number, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 34.sp, color = Lex.colors.foreground)
-            Text(unit, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, modifier = Modifier.padding(bottom = 3.dp))
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(number, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
+            Text(unit, fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 6.dp))
         }
-        Text(line, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, minLines = 2)
+        Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f), minLines = 2, maxLines = 2)
     }
 }

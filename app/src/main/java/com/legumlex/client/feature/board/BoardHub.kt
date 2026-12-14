@@ -107,9 +107,18 @@ object BoardHub {
     private val _alertsUnread = MutableStateFlow(0)
     val alertsUnread: StateFlow<Int> = _alertsUnread.asStateFlow()
     fun setAlertsUnread(n: Int) { _alertsUnread.value = n.coerceAtLeast(0) }
-    suspend fun refreshAlerts(context: Context) { BoardRepository(context).alertsUnread().onSuccess { setAlertsUnread(it) } }
+    suspend fun refreshAlerts(context: Context) {
+        val repo = BoardRepository(context)
+        repo.alertsUnread().onSuccess { setAlertsUnread(it) }
+        repo.today().onSuccess { setEye(it.needsEye.size) }
+    }
 
-    fun clear() { _alertsUnread.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _wallFlag.value = false; _chosen.value = null; seenToday = null }
+    /** REQ-110: the cases that Need Your Eye (unattended), added to the bell's badge. */
+    private val _eye = MutableStateFlow(0)
+    val eye: StateFlow<Int> = _eye.asStateFlow()
+    fun setEye(n: Int) { _eye.value = n.coerceAtLeast(0) }
+
+    fun clear() { _alertsUnread.value = 0; _eye.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _wallFlag.value = false; _chosen.value = null; seenToday = null }
 
     fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account; setView(summary.creditView) }
 

@@ -259,6 +259,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val counsel = !lead && com.legumlex.client.feature.board.counselChromeFor(boardAccess, wsMode)
     // REQ-087 A6: the Counsel bell's badge is the server's unread count, asked on a route change or a return (at most once a minute).
     val alertsUnread by com.legumlex.client.feature.board.BoardHub.alertsUnread.collectAsState()
+    val eyeCount by com.legumlex.client.feature.board.BoardHub.eye.collectAsState()
     var lastAlertsAt by remember { mutableStateOf(0L) }
     LaunchedEffect(currentRoute, resumes, counsel) {
         val now = System.currentTimeMillis()
@@ -375,7 +376,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     onNotifications = { navController.navigate(if (counsel) Route.BoardAlerts.path else Route.Notifications.path) { launchSingleTop = true } },
                     // REQ-048: the Digital Office moved to the Home's day row; the client's header has Sign Out in its place.
                     onOffice = null,
-                    unreadCount = if (counsel) alertsUnread else unreadCount,
+                    unreadCount = if (counsel) com.legumlex.client.feature.board.bellCount(alertsUnread, eyeCount) else unreadCount,
                     initials = if (lead) null else profile?.initials,
                     avatarUrl = if (lead) null else profile?.avatarUrl,
                     onProfile = { navController.navigate(Route.Profile.path) { launchSingleTop = true } },
