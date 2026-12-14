@@ -13,6 +13,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -234,20 +244,19 @@ fun AwaitingApproval(modifier: Modifier = Modifier) {
 fun CreditBanners() {
     val view by BoardHub.view.collectAsState()
     val notice by BoardHub.notice.collectAsState()
-    val shape = RoundedCornerShape(8.dp)
     val pending = notice?.state == "pending"
     if (view.wall) return   // REQ-103: the wall is the whole screen then
     @Composable fun Strip(text: String, tip: String?, danger: Boolean = false, action: (@Composable () -> Unit)? = null) {
-        val pal = if (danger) Lex.colors.danger else null
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(shape)
-                .then(if (pal != null) Modifier.background(pal.softBg) else Modifier.border(1.dp, Lex.colors.border, shape))
-                .padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = pal?.softText ?: Lex.colors.foreground)
-            tip?.takeIf { it.isNotBlank() }?.let { InfoTip(it, label = "More information") }
-            action?.invoke()
+        val tint = if (danger) Lex.colors.danger.softText else Lex.colors.mutedForeground
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (danger) Icons.Outlined.ErrorOutline else Icons.Outlined.Schedule, null, Modifier.size(16.dp), tint = tint)
+                Spacer(Modifier.width(8.dp))
+                Text(text, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+                tip?.takeIf { it.isNotBlank() }?.let { InfoTip(it, label = "More information") }
+                action?.invoke()
+            }
+            HorizontalDivider(color = Lex.colors.border, thickness = 1.dp)
         }
     }
     if (pending) {

@@ -95,7 +95,7 @@ class PaywallTest {
         assertEquals(46, v.trial!!.left)
         assertEquals(1, v.importGate!!.packs.size)
         val line = trialLine(v.trial!!)
-        assertTrue(line, line.startsWith("Free Trial 46 credits left until ") && line.contains("2027"))
+        assertEquals("Free Trial Ends 13 Dec 2027", line)
     }
 
     // Persona-shaped credit_view payloads, as dev sent them (REQ-101, read live 2026-12-13).

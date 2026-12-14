@@ -399,9 +399,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     showBell = !lead,
                     subtitle = if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Portal",
                     spacedSubtitle = counsel,
-                    trailingChip = if (counsel) ({
-                        com.legumlex.client.feature.board.CounselCreditsChip(compact = showHeaderBack(currentRoute, canPop)) { navController.navigateTab(Route.BoardCredits.path) }
-                    }) else null,
+                    counsel = counsel,
+                    cardName = if (counsel && currentRoute != Route.Home.path) profile?.name?.let { com.legumlex.client.ui.navigation.shortName(it) } else null,
                     // Passed only when there is a second account to switch to, so the header's width rule counts only what shows.
                     accountSwitch = accountsVm?.takeIf { manyAccounts }?.let { vm -> { com.legumlex.client.feature.profile.AccountSwitch(vm) } },
                 ) }

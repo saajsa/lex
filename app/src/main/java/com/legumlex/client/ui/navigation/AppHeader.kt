@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -67,8 +68,10 @@ fun AppHeader(
     subtitle: String = "Client Portal",
     /** The Counsel workspace's mark: the subtitle is spaced capitals ("COUNSEL"). */
     spacedSubtitle: Boolean = false,
-    /** A chip before the account button (the Counsel credits). */
-    trailingChip: (@Composable () -> Unit)? = null,
+    /** The Counsel header (REQ-107): no mark, no credits, no right-hand avatar; [cardName] shows a profile card on the left. */
+    counsel: Boolean = false,
+    /** Counsel, off Home: the short name beside the avatar; null on Home (left side empty). */
+    cardName: String? = null,
     /** The Counsel workspace's Sign Out symbol button, beside the profile circle. */
     onSignOut: (() -> Unit)? = null,
     /** Switch Workspace beside Sign Out, for a person who holds both workspaces. */
@@ -86,7 +89,7 @@ fun AppHeader(
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val symbols = listOf(showBack, onOffice != null, accountSwitch != null, showBell, onSwitchWorkspace != null, onSignOut != null).count { it }
             val rowWidth = maxWidth
-            val btn = headerButtonSize(rowWidth.value, symbols, trailingChip != null, initials != null).dp
+            val btn = headerButtonSize(rowWidth.value, symbols, false, initials != null && !counsel).dp
             Row(
                 Modifier.fillMaxWidth().height(56.dp).padding(start = if (showBack) 4.dp else 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -96,6 +99,10 @@ fun AppHeader(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Lex.colors.foreground)
                     }
                 }
+                if (counsel) {
+                    if (cardName != null && initials != null) ProfileCard(cardName, initials, avatarUrl, onProfile)
+                    Spacer(Modifier.weight(1f))
+                } else {
                 LegumMark(size = 24.dp, fillColor = Lex.colors.foreground)
                 Spacer(Modifier.width(10.dp))
                 // Words that cannot show whole are not shown at all ("Legu…" reads as broken); asked again when the width changes.
@@ -115,13 +122,13 @@ fun AppHeader(
                         fontWeight = if (spacedSubtitle) FontWeight.SemiBold else null, onTextLayout = fits,
                     )
                 }
+                }
                 // The Digital Office, beside the bell (owner, 2026-10-20: it left
                 // the bottom bar when Consult took the centre).
                 if (onOffice != null) IconButton(onClick = onOffice, modifier = Modifier.size(btn)) {
                     Icon(Icons.Outlined.Videocam, contentDescription = "Digital Office", tint = Lex.colors.secondaryForeground)
                 }
                 accountSwitch?.invoke()
-                trailingChip?.invoke()
                 if (showBell) Box {
                     IconButton(onClick = onNotifications, modifier = Modifier.size(btn)) {
                         Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Lex.colors.secondaryForeground, modifier = Modifier.tourTarget(com.legumlex.client.tour.TourKeys.Bell))
@@ -148,7 +155,7 @@ fun AppHeader(
                     }
                 }
                 if (onSwitchWorkspace != null) SwitchButton(switchLabel.ifBlank { "Switch Workspace" }, btn, onSwitchWorkspace)
-                if (initials != null) {
+                if (initials != null && !counsel) {
                     Spacer(Modifier.width(4.dp))
                     Box(
                         Modifier
@@ -176,6 +183,37 @@ fun AppHeader(
             }
             HorizontalDivider(color = Lex.colors.chromeRule, thickness = 1.dp)
         }
+    }
+}
+
+/** REQ-107: the left-hand profile card: avatar (photo, else initials) 32 dp + short name, in a quiet pill; opens Profile. */
+@Composable
+private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    Row(
+        Modifier.height(40.dp).widthIn(max = 180.dp).clip(shape).background(Lex.colors.muted).border(1.dp, Lex.colors.border, shape)
+            .clickable(onClick = onClick).padding(start = 4.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Lex.colors.background), contentAlignment = Alignment.Center) {
+            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+            if (avatarUrl != null) coil.compose.AsyncImage(
+                model = avatarUrl, contentDescription = "Your profile",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(32.dp).clip(CircleShape),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** The card's short name: the first name, or "Adv. X" when the name starts with a title. */
+internal fun shortName(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return when {
+        parts.isEmpty() -> "Profile"
+        parts[0].trimEnd('.').lowercase() in setOf("adv", "advocate", "mr", "mrs", "ms", "dr", "shri", "smt") && parts.size > 1 -> "Adv. ${parts[1]}"
+        else -> parts[0]
     }
 }
 

@@ -122,9 +122,9 @@ internal fun parseCreditView(v: Any?): CreditView {
     )
 }
 
-/** The trial banner's line, from the server's own figures: "Free Trial 46 credits left until 13 Dec 2027". */
+/** The trial banner's line, no credit figure (credits live on the Credits screen): "Free Trial Ends 13 Dec 2027". */
 internal fun trialLine(t: TrialCredits): String =
-    "Free Trial ${creditsLabel(t.left)} left" + (BoardDates.parse(t.expiresAt)?.let { " until ${BoardDates.long(it)}" } ?: "")
+    "Free Trial Ends" + (BoardDates.parse(t.expiresAt)?.let { " " + BoardDates.short(it, java.time.LocalDate.MIN) } ?: "")
 
 /**
  * What a sheet's primary button does, per action. upgrade_plan shows only while the Registry workspace is on (REQ-100); buy_credits with
