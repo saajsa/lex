@@ -1104,7 +1104,7 @@ interface ApiService {
 
     /** REQ-109 A1 (free, never calls eCourts): the typed number read into type, number and year, the types to pick from, and the courts that hear the type (diary first). */
     @GET("board/case_number/suggest")
-    suspend fun boardCaseNumberSuggest(@Query("q") q: String, @Query("type") type: String, @Query("court") court: String, @Query("cq") cq: String): Map<String, Any?>
+    suspend fun boardCaseNumberSuggest(@Query("q") q: String, @Query("type") type: String, @Query("court") court: String, @Query("cq") cq: String, @Query("district") district: String? = null): Map<String, Any?>
 
     @GET("board/case_types")
     suspend fun boardCaseTypes(@Query("q") q: String): Map<String, Any?>
@@ -1113,7 +1113,7 @@ interface ApiService {
     @FormUrlEncoded
     @Headers("X-Long-Call: 1")
     @POST("board/cases/search")
-    suspend fun boardCaseSearch(@Field("court") court: String, @Field("case_type") caseType: String, @Field("number") number: String, @Field("year") year: String): Map<String, Any?>
+    suspend fun boardCaseSearch(@Field("court") court: String?, @Field("case_type") caseType: String, @Field("number") number: String, @Field("year") year: String, @Field("district") district: String? = null): Map<String, Any?>
 
     /** Add By CNR, step two (free): adds the case found by lookup_id (lookups last 2 hours). */
     @FormUrlEncoded

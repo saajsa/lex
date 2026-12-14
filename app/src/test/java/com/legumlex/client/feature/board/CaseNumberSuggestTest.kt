@@ -71,4 +71,19 @@ class CaseNumberSuggestTest {
         assertEquals(0, fieldStep("year", true)); assertEquals(1, fieldStep("case_type", true)); assertEquals(0, fieldStep("case_type", false)); assertEquals(2, fieldStep("court", true)); assertEquals(2, fieldStep(null, true))
         assertEquals(listOf(0, 1, 2, 3, 3, 4, 4), (0..6).map { caseNumberBar(it) })
     }
+
+    @Test fun districtFieldsParse() {
+        val s = parseSuggest(body + mapOf("district" to "Moga", "home" to "Ludhiana", "districts" to listOf(mapOf("name" to "Moga", "count" to 9), mapOf("count" to 1)),
+            "courts" to mapOf("any" to true, "mine" to emptyList<Any>())))
+        assertEquals("Moga", s.district); assertEquals("Ludhiana", s.home); assertTrue(s.any)
+        assertEquals(listOf(SuggestDistrict("Moga", 9)), s.districts)   // a row with no name is dropped
+        val none = parseSuggest(body)
+        assertEquals("", none.district); assertFalse(none.any); assertTrue(none.districts.isEmpty())
+    }
+
+    @Test fun searchSourceAndCourtCodeParse() {
+        val r = parseCaseSearch(mapOf("source" to "index", "matches" to listOf(mapOf("cnr" to "A1", "court" to "CJM Moga", "court_code" to "PBMO01"))))
+        assertEquals("index", r.source); assertEquals("PBMO01", r.matches.single().courtCode); assertEquals("", parseCaseSearch(emptyMap()).source)
+        assertEquals("Searching Every Court In Moga", searchTicks("", "CC", "52", "2025", "Moga")[1]); assertEquals("Any Court In Moga", anyCourtLabel("Moga"))
+    }
 }

@@ -147,11 +147,15 @@ internal fun courtGroupLabels(s: Suggest, searching: Boolean): Pair<String, Stri
 internal fun courtMeta(c: SuggestCourt): String = if (c.count > 0) "In Your Diary · ${c.count} ${if (c.count == 1) "Case" else "Cases"}" else c.district
 
 /** The four ticks of the search, as the web words them. */
-internal fun searchTicks(courtLabel: String, type: String, number: String, year: String) = listOf(
-    "Connecting To eCourts", "Searching ${courtLabel.substringBefore(',')}", "Matching $type $number Of $year", "Ranking Against Your Clients",
+internal fun searchTicks(courtLabel: String, type: String, number: String, year: String, district: String = "") = listOf(
+    "Connecting To eCourts", if (district.isNotBlank()) "Searching Every Court In $district" else "Searching ${courtLabel.substringBefore(',')}", "Matching $type $number Of $year", "Ranking Against Your Clients",
 )
 
 internal fun matchesHeader(n: Int, cached: Boolean) = "$n ${if (n == 1) "Match" else "Matches"} · " + if (cached) "No Charge Today" else "0.6 Credit Used"
+
+/** The court card value for "Any Court In <District>" (REQ-109 A2): the district is searched as a whole. */
+internal const val ANY_COURT = "*"
+internal fun anyCourtLabel(district: String) = "Any Court In $district"
 
 /** The step a refused field goes back to: the number and year are on the first step. */
 internal fun fieldStep(field: String?, typeNeeded: Boolean): Int = when (field) {
@@ -174,6 +178,9 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
     var pickedType by rememberSaveable { mutableStateOf("") }
     var court by rememberSaveable { mutableStateOf("") }
     var courtLabel by rememberSaveable { mutableStateOf("") }
+    // The district the courts are of; null until the server has said which (home or diary), blank when it knows none.
+    var dist by remember { mutableStateOf<String?>(null) }
+    var distOpen by remember { mutableStateOf(false) }
     var cq by rememberSaveable { mutableStateOf("") }
     var sug by remember { mutableStateOf<Suggest?>(null) }
     var courtSug by remember { mutableStateOf<Suggest?>(null) }
@@ -221,25 +228,40 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
         delay((700 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
         typesBusy = false
     }
-    // The Court step: read, then the courts that do not hear the type fall away, then the list.
-    LaunchedEffect(shown == COURT, type) {
-        if (shown != COURT) return@LaunchedEffect
-        courtPhase = 0; courtSug = null; cq = ""
-        val t0 = System.currentTimeMillis()
-        repo.suggest(q.trim(), type = type).onSuccess { courtSug = it }.onFailure { error = it.boardMessage() }
-        delay((650 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
-        val s = courtSug
-        if (s != null && s.hidden > 0 && !reduced) { courtPhase = 1; delay(1100) }
-        courtPhase = 2
-        if (s != null && (court.isBlank() || (s.courtsMine + s.courtsOther).none { it.code == court })) {
+    // One read of the courts. With no district chosen yet the server names the home or diary district and the courts are read again for it.
+    suspend fun loadCourts(cqv: String): Suggest? {
+        var r = repo.suggest(q.trim(), type = type, cq = cqv, district = dist).onFailure { error = it.boardMessage() }.getOrNull() ?: return null
+        if (dist == null) {
+            dist = r.district
+            if (r.district.isNotBlank()) r = repo.suggest(q.trim(), type = type, cq = cqv, district = r.district).getOrNull() ?: r
+        }
+        courtSug = r
+        distOpen = dist.isNullOrBlank()
+        return r
+    }
+    fun pickDefault(s: Suggest) {
+        if (court == ANY_COURT && s.any) return
+        if (court.isBlank() || (s.courtsMine + s.courtsOther).none { it.code == court }) {
             val top = s.courtsMine.firstOrNull()
             court = top?.code.orEmpty(); courtLabel = top?.label.orEmpty()
         }
     }
+    // The Court step: read, then the courts that do not hear the type fall away, then the list.
+    LaunchedEffect(shown == COURT, type) {
+        if (shown != COURT) return@LaunchedEffect
+        courtPhase = 0; courtSug = null; cq = ""; dist = null; court = ""; courtLabel = ""
+        val t0 = System.currentTimeMillis()
+        loadCourts("")
+        delay((650 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
+        val s = courtSug
+        if (s != null && s.hidden > 0 && !dist.isNullOrBlank() && !reduced) { courtPhase = 1; delay(1100) }
+        courtPhase = 2
+        if (s != null) pickDefault(s)
+    }
     LaunchedEffect(cq) {
         if (shown != COURT || courtPhase != 2) return@LaunchedEffect
         delay(250)
-        repo.suggest(q.trim(), type = type, cq = cq.trim()).onSuccess { courtSug = it }
+        if (!dist.isNullOrBlank()) repo.suggest(q.trim(), type = type, cq = cq.trim(), district = dist).onSuccess { courtSug = it }
     }
     // The search: four ticks on a timer; the matches show once the answer is in and the last tick has passed.
     LaunchedEffect(shown == SEARCH) {
@@ -258,7 +280,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
     fun search() {
         saving = true; error = null; code = null; found = null; at = SEARCH
         scope.launch {
-            repo.caseSearch(court, type, parsed.number, parsed.year)
+            repo.caseSearch(court, type, parsed.number, parsed.year, district = if (court == ANY_COURT) dist else null)
                 .onSuccess { found = it; it.balance?.let(BoardHub::applyBalance) }
                 .onFailure {
                     fail(it)
@@ -435,6 +457,13 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
                                 }
                             } else {
                                 val (mineLabel, nearLabel) = courtGroupLabels(sg, cq.isNotBlank())
+                                DistrictChip(dist.orEmpty(), distOpen, sg.districts, { distOpen = !distOpen }) { d ->
+                                    dist = d; court = ""; courtLabel = ""; cq = ""; distOpen = false
+                                    scope.launch { loadCourts("")?.let { pickDefault(it) } }
+                                }
+                                if (dist.isNullOrBlank()) Text("Choose The District To See Its Courts", color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+                                else {
+                                if (sg.any && cq.isBlank()) Cascade(0) { CourtCard(SuggestCourt(ANY_COURT, anyCourtLabel(dist.orEmpty()), "", 0), court == ANY_COURT, "Searches Every Court Of The District At Once") { court = ANY_COURT; courtLabel = anyCourtLabel(dist.orEmpty()) } }
                                 if (sg.courtsMine.isNotEmpty() && cq.isBlank()) {
                                     Text(mineLabel, color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
                                     sg.courtsMine.forEach { c -> Cascade(0) { CourtCard(c, court == c.code) { court = c.code; courtLabel = c.label } } }
@@ -447,13 +476,14 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
                                 if (sg.hidden > 0 && cq.isBlank()) Cascade(320) {
                                     Text(hiddenNote(sg.hidden, typeLabel), color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                                Cascade(380) { WizardTextField("Search Another Court", cq, { cq = it }, placeholder = "Court, district or code") }
+                                Cascade(380) { WizardTextField("Search Another Court", cq, { cq = it }, placeholder = "Court or code") }
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             Text("Search: 0.6 Credit · Repeat Within A Day Free", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             if (code == "insufficient_credits") { Spacer(Modifier.height(10.dp)); LegumSecondaryButton("Buy Credits", onBuy) }
                         }
-                        SEARCH -> SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year), tick, reduced)
+                        SEARCH -> SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
                         MATCHES -> {
                             val f = found
                             WizardHeading("Pick The Case", if (f != null) matchesHeader(f.matches.size, f.cached) else "")
@@ -551,13 +581,43 @@ private fun PickCard(on: Boolean, onClick: () -> Unit, content: @Composable andr
 
 
 @Composable
-private fun CourtCard(c: SuggestCourt, on: Boolean, onClick: () -> Unit) {
+private fun CourtCard(c: SuggestCourt, on: Boolean, meta: String? = null, onClick: () -> Unit) {
     PickCard(on, onClick) {
         Column(Modifier.weight(1f)) {
             Text(c.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            courtMeta(c).takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp).graphicsLayer { alpha = .75f }) }
+            (meta ?: courtMeta(c)).takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp).graphicsLayer { alpha = .75f }) }
         }
         if (on) Icon(Icons.Outlined.Check, contentDescription = "Chosen", modifier = Modifier.size(20.dp))
+    }
+}
+
+/** The district the courts are of: a chip that opens the districts (with their diary counts); the list opens first when none is known. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DistrictChip(name: String, open: Boolean, districts: List<SuggestDistrict>, onToggle: () -> Unit, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(AccentInk).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column {
+                Text("District", color = InverseText, fontSize = 11.sp)
+                Text(name.ifBlank { "Choose A District" }, color = InverseText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(if (open) "▲" else "▼", color = InverseText, fontSize = 11.sp)
+        }
+        AnimatedVisibility(open && districts.isNotEmpty(), enter = fadeIn(tween(220)), exit = shrinkVertically(tween(200)) + fadeOut(tween(160))) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                districts.forEach { d ->
+                    val on = d.name == name
+                    Box(
+                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) AccentInk else Surface1)
+                            .border(1.dp, if (on) AccentInk else BorderStrong, RoundedCornerShape(20.dp)).clickable { onPick(d.name) }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(d.name + if (d.count > 0) " (${d.count})" else "", color = if (on) InverseText else PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
     }
 }
 
@@ -603,7 +663,7 @@ private fun Pop(delayMs: Int = 0, content: @Composable () -> Unit) {
 
 /** The search: rings around the scales (the beam sways), the case, a moving bar, four ticks. */
 @Composable
-private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean) {
+private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean, wide: Boolean = false) {
     val t = rememberInfiniteTransition(label = "search")
     val ink = AccentInk; val on = InverseText; val gold = DeskYellow
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Searching eCourts" }) {
@@ -638,6 +698,7 @@ private fun SearchingPanel(caseText: String, courtName: String, ticks: List<Stri
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink).padding(18.dp)) {
             Text(caseText, color = on, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             Text(courtName, color = on, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).graphicsLayer { alpha = .8f })
+            if (wide) Text("Up To 30 Seconds", color = on, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = .8f })
             val x = if (reduced) 0.3f else t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "bar").value
             Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(on.copy(alpha = .25f))) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(4.dp)) {

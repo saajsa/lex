@@ -568,10 +568,13 @@ data class CaseMatch(
     val cnr: String, val caseNo: String, val filingNo: String, val filingDate: String?, val status: String, val court: String, val petitioner: String, val respondent: String,
     /** REQ-109 A1: the server ranks the matches (pending first, then likely, then newest); [likelyReason] is its own words for a Likely one. */
     val pending: Boolean = false, val likely: Boolean = false, val likelyReason: String = "",
+    /** REQ-109 A2: the match's own court code (a district search spans courts). */
+    val courtCode: String = "",
 )
 
 /** A search's answer: [cached] repeats within a day are free; [charged] whole credits taken now (0.6 runs as a tally on the server). */
-data class CaseSearch(val matches: List<CaseMatch>, val cached: Boolean, val charged: Int, val balance: Int?)
+/** [source] is ecourts, index or cache; the screen treats them alike. */
+data class CaseSearch(val matches: List<CaseMatch>, val cached: Boolean, val charged: Int, val balance: Int?, val source: String = "")
 
 internal fun parseCourts(d: Map<String, Any?>): List<SearchCourt> =
     d["courts"].list().map { SearchCourt(it["code"].str(), it["label"].str(), it["district"].str(), it["mine"] == true) }.filter { it.code.isNotBlank() }
@@ -582,9 +585,9 @@ internal fun parseCaseTypes(d: Map<String, Any?>): List<CaseTypeOption> =
 internal fun parseCaseSearch(d: Map<String, Any?>): CaseSearch = CaseSearch(
     d["matches"].list().map {
         CaseMatch(it["cnr"].str(), it["case_no"].str(), it["filing_no"].str(), it["filing_date"].strOrNull(), it["status"].str(), it["court"].str(), it["petitioner"].str(), it["respondent"].str(),
-            it["pending"] == true, it["likely"] == true, it["likely_reason"].str())
+            it["pending"] == true, it["likely"] == true, it["likely_reason"].str(), it["court_code"].str())
     }.filter { it.cnr.isNotBlank() },
-    d["cached"] == true, d["charged"].int(), d["balance"].intOrNull(),
+    d["cached"] == true, d["charged"].int(), d["balance"].intOrNull(), d["source"].str(),
 )
 
 /** The field a 422 names (court, case_type, number, year), from the refusal's body. */
@@ -604,6 +607,7 @@ internal fun matchParties(m: CaseMatch) = m.petitioner + if (m.respondent.isNotB
 /** What the server read from the typed text; [cnr] is true when it is a full CNR. */
 data class SuggestParsed(val type: String, val typeCode: String, val number: String, val year: String, val cnr: Boolean)
 data class SuggestType(val code: String, val label: String, val count: Int)
+data class SuggestDistrict(val name: String, val count: Int)
 data class SuggestCourt(val code: String, val label: String, val district: String, val count: Int)
 data class Suggest(
     val parsed: SuggestParsed,
@@ -611,6 +615,8 @@ data class Suggest(
     /** The court level the type is heard at, with the server's label ("Magistrate Courts"); blank when the type is unknown (nothing is filtered). */
     val level: String, val levelLabel: String,
     val courtsMine: List<SuggestCourt>, val courtsOther: List<SuggestCourt>, val hidden: Int,
+    /** REQ-109 A2: the district the courts are of, the districts to choose from, the saved home district, and whether "Any Court In <District>" is offered. */
+    val district: String = "", val districts: List<SuggestDistrict> = emptyList(), val home: String = "", val any: Boolean = false,
 )
 
 internal fun parseSuggest(d: Map<String, Any?>): Suggest {
@@ -620,5 +626,6 @@ internal fun parseSuggest(d: Map<String, Any?>): Suggest {
     return Suggest(
         SuggestParsed(p["type"].str(), p["type_code"].str(), p["number"].str(), p["year"].str(), p["cnr"] == true),
         types("mine"), types("other"), c["level"].str(), c["level_label"].str(), courts("mine"), courts("other"), c["hidden"].int(),
+        d["district"].str(), d["districts"].list().map { SuggestDistrict(it["name"].str(), it["count"].int()) }.filter { it.name.isNotBlank() }, d["home"].str(), c["any"] == true,
     )
 }

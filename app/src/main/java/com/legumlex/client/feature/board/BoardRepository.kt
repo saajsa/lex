@@ -263,9 +263,11 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     /** Add By Case Number (REQ-109): the lists, and the search itself. */
     suspend fun courts(q: String): Result<List<SearchCourt>> = runCatching { parseCourts(data(api.boardCourts(q))) }
-    suspend fun suggest(q: String, type: String = "", cq: String = ""): Result<Suggest> = runCatching { parseSuggest(data(api.boardCaseNumberSuggest(q, type, "", cq))) }
+    suspend fun suggest(q: String, type: String = "", cq: String = "", district: String? = null): Result<Suggest> = runCatching { parseSuggest(data(api.boardCaseNumberSuggest(q, type, "", cq, district))) }
     suspend fun caseTypes(q: String): Result<List<CaseTypeOption>> = runCatching { parseCaseTypes(data(api.boardCaseTypes(q))) }
-    suspend fun caseSearch(court: String, caseType: String, number: String, year: String): Result<CaseSearch> = runCatching { parseCaseSearch(data(api.boardCaseSearch(court, caseType, number, year))) }
+    /** A district-wide search sends [district] and no court (REQ-109 A2). */
+    suspend fun caseSearch(court: String, caseType: String, number: String, year: String, district: String? = null): Result<CaseSearch> =
+        runCatching { parseCaseSearch(data(api.boardCaseSearch(court.takeIf { district == null }, caseType, number, year, district))) }
 
     /** Add By CNR, step two (free): the case found is added to the diary. */
     suspend fun cnrConfirm(lookupId: String): Result<BoardCase> = runCatching { parseCase(data(api.boardCnrConfirm(lookupId))["case"].map()) }
