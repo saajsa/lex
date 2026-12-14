@@ -68,8 +68,8 @@ class CaseNumberSuggestTest {
     }
 
     @Test fun refusedFieldGoesBack() {
-        assertEquals(0, fieldStep("year", true)); assertEquals(1, fieldStep("case_type", true)); assertEquals(0, fieldStep("case_type", false)); assertEquals(2, fieldStep("court", true)); assertEquals(2, fieldStep(null, true))
-        assertEquals(listOf(0, 1, 2, 3, 3, 4, 4), (0..6).map { caseNumberBar(it) })
+        assertEquals(1, fieldStep("year", true)); assertEquals(2, fieldStep("case_type", true)); assertEquals(1, fieldStep("case_type", false)); assertEquals(3, fieldStep("court", true)); assertEquals(3, fieldStep(null, true))
+        assertEquals(listOf(0, 1, 2, 3, 4, 4, 5, 5), (0..7).map { caseNumberBar(it) })
     }
 
     @Test fun districtFieldsParse() {
@@ -85,5 +85,22 @@ class CaseNumberSuggestTest {
         val r = parseCaseSearch(mapOf("source" to "index", "matches" to listOf(mapOf("cnr" to "A1", "court" to "CJM Moga", "court_code" to "PBMO01"))))
         assertEquals("index", r.source); assertEquals("PBMO01", r.matches.single().courtCode); assertEquals("", parseCaseSearch(emptyMap()).source)
         assertEquals("Searching Every Court In Moga", searchTicks("", "CC", "52", "2025", "Moga")[1]); assertEquals("Any Court In Moga", anyCourtLabel("Moga"))
+    }
+
+    @Test fun homeSourceParsesAndWords() {
+        assertEquals("profile", parseSuggest(body + mapOf("home_source" to "profile")).homeSource)
+        assertEquals("none", parseSuggest(body + mapOf("home_source" to "bogus")).homeSource)
+        assertEquals("none", parseSuggest(body).homeSource)
+        assertEquals("From Your Profile", districtWhy("profile", false, true)); assertEquals("From Your Diary", districtWhy("diary", false, true))
+        assertEquals("From Your City", districtWhy("city", false, true)); assertEquals("Chosen", districtWhy("diary", true, true))
+        assertEquals("", districtWhy("none", false, true)); assertEquals("Pick The District You Mostly Appear In. We Remember It.", districtWhy("profile", false, false))
+    }
+
+    @Test fun homeDistrictParses() {
+        val p = parseHome(mapOf("profile" to mapOf("name" to "X", "home_district" to "Moga", "district_options" to listOf("Moga", "", "Ludhiana", 5)), "tiles" to emptyMap<String, Any?>())).profile
+        assertEquals("Moga", p.homeDistrict); assertEquals(listOf("Moga", "Ludhiana"), p.districtOptions)
+        val none = parseHome(mapOf("profile" to mapOf("name" to "X"), "tiles" to emptyMap<String, Any?>())).profile
+        assertEquals("", none.homeDistrict); assertTrue(none.districtOptions.isEmpty())
+        assertEquals("Moga", chambersFields("a", "", "", " Moga ")["district"]); assertFalse(chambersFields("a", "", "").containsKey("district"))
     }
 }

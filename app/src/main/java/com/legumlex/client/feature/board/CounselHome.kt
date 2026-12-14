@@ -179,7 +179,11 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     val trade = sp.trade
     val context = LocalContext.current
     var editChambers by rememberSaveable { mutableStateOf(false) }
-    if (editChambers) ChambersWizard(onClose = { editChambers = false }, onSaved = { editChambers = false; onChambersSaved() })
+    var editDistrict by rememberSaveable { mutableStateOf(false) }
+    if (editChambers || editDistrict) ChambersWizard(
+        onClose = { editChambers = false; editDistrict = false }, onSaved = { editChambers = false; editDistrict = false; onChambersSaved() },
+        districtOptions = p.districtOptions, homeDistrict = p.homeDistrict, startAtDistrict = editDistrict,
+    )
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
     val shape = RoundedCornerShape(12.dp)
     // The web's ink card (REQ-091 A7): white on black, a gold tick as the one accent; the same pairing in both themes.
@@ -240,6 +244,12 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                 Icon(
                     Icons.Outlined.Edit, contentDescription = "Edit Chambers", tint = soft,
                     modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable { editChambers = true },
+                )
+            }
+            if (p.districtOptions.isNotEmpty()) DetailRow(Icons.Outlined.LocationOn, p.homeDistrict.ifBlank { "Not chosen" }, "Where You Practise", onInk) {
+                Icon(
+                    Icons.Outlined.Edit, contentDescription = "Edit Where You Practise", tint = soft,
+                    modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable { editDistrict = true },
                 )
             }
             DetailRow(Icons.Outlined.Email, p.email, "Email", onInk)

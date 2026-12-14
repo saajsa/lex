@@ -92,8 +92,13 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     suspend fun home(): Result<CounselHome> = runCatching { parseHome(data(api.boardHome())) }
 
     /** Save the chambers (the web wizard's own method); returns the chambers line as Home shows it. */
-    suspend fun chambersSave(address: String, city: String, zip: String): Result<String> = runCatching {
-        data(api.boardChambers(chambersFields(address, city, zip)))["chambers"].str()
+    suspend fun chambersSave(address: String, city: String, zip: String, district: String? = null): Result<String> = runCatching {
+        data(api.boardChambers(chambersFields(address, city, zip, district)))["chambers"].str()
+    }
+
+    /** Where You Practise alone (REQ-109 A4): only the district is sent, the rest of the chambers is kept by the server. */
+    suspend fun districtSave(district: String): Result<String> = runCatching {
+        data(api.boardChambers(mapOf("district" to district)))["chambers"].str()
     }
 
     /** The number listed on each of [n] days from [from]: date (yyyy-MM-dd) to count. */
