@@ -191,9 +191,9 @@ fun AppHeader(
 @Composable
 private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onClick: () -> Unit) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    Row(Modifier.height(48.dp).widthIn(max = 220.dp).clip(CircleShape).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Lex.colors.muted), contentAlignment = Alignment.Center) {
-            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+    Row(Modifier.height(48.dp).widthIn(max = 220.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(com.legumlex.client.feature.auth.DeskYellow), contentAlignment = Alignment.Center) {
+            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.Black)
             if (avatarUrl != null) coil.compose.AsyncImage(
                 model = avatarUrl, contentDescription = "Your profile",
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape),
@@ -201,7 +201,7 @@ private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onCl
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(greeting(hour), fontSize = 12.sp, lineHeight = 14.sp, color = Lex.colors.mutedForeground, maxLines = 1)
+            Text(greeting(hour), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = Lex.colors.mutedForeground, maxLines = 1)
             Text(name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
