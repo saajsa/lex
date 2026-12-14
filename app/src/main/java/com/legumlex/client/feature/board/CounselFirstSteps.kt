@@ -1,14 +1,6 @@
 package com.legumlex.client.feature.board
 
 import android.widget.Toast
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,19 +13,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,22 +34,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.legumlex.client.ui.theme.Display
 import com.legumlex.client.ui.theme.Lex
+import kotlinx.coroutines.launch
 
 /*
- * Counsel Home, first steps (REQ-008 7g): while board/home says first_steps.show, the ring and the two steps stand in place of the
+ * Counsel Home, first steps (REQ-008 7g): while board/home says first_steps.show, the Bring Your Cases card and Load Credits stand in place of the
  * Specialty Trait and the tiles. The server decides what counts as "no cases yet" (show); the app only draws it.
  */
 
@@ -70,49 +58,46 @@ internal fun parseFirstSteps(d: Any?): FirstSteps? {
     return FirstSteps(true, n("cases"), n("balance"), n("trial_credits"), m["trial_given"] == true)
 }
 
-/** The credits step: ticked when there are credits in hand; otherwise the second step to do. */
-data class CreditsStep(val done: Boolean, val title: String, val body: String)
-
-private const val PAYS = "Credits pay for the Court Check."
-
-fun creditsStep(fs: FirstSteps): CreditsStep = when {
-    fs.balance <= 0 -> CreditsStep(false, "Add Credits", PAYS)
-    fs.trialGiven && fs.balance == fs.trialCredits -> CreditsStep(true, "Credits In Hand", "Your ${fs.trialCredits} trial ${if (fs.trialCredits == 1) "credit is" else "credits are"} in your account. $PAYS")
-    else -> CreditsStep(true, "Credits In Hand", "You have ${creditsLabel(fs.balance)} in your account. $PAYS")
-}
-
-/** The ring is half full once credits are in hand: one of the two steps done. */
-fun firstStepsProgress(fs: FirstSteps): Float = if (fs.balance > 0) 0.5f else 0f
-
 @Composable
 internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: () -> Unit, onOpenCase: ((Int) -> Unit)? = null) {
     val context = LocalContext.current
+    val repo = remember { BoardRepository(context) }
+    val scope = rememberCoroutineScope()
     var importing by rememberSaveable { mutableStateOf(false) }
     var byCnr by rememberSaveable { mutableStateOf(false) }
     var byNumber by rememberSaveable { mutableStateOf(false) }
-    val credits = creditsStep(fs)
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            StepsRing(firstStepsProgress(fs))
-            Column(Modifier.weight(1f)) {
-                Text("First Steps To Your Specialty Trait", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Lex.colors.foreground)
-                Text("It appears once your cases are in.", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, modifier = Modifier.padding(top = 2.dp))
-            }
+    var wallet by remember { mutableStateOf<CreditsData?>(null) }
+    var deposit by remember { mutableStateOf<DepositSeed?>(null) }
+    val view by BoardHub.view.collectAsState()
+    val pending = awaitingApproval()
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape)) {
+            Text("Bring Your Cases", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Lex.colors.foreground, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp))
+            CaseRow("Add By Case Number", Icons.Outlined.Search, yellow = true, locked = pending) { byNumber = true }
+            RowDivider()
+            CaseRow("Add By CNR", Icons.Outlined.QrCode2, yellow = false, locked = pending) { byCnr = true }
+            RowDivider()
+            CaseRow("Import Cases", Icons.Outlined.FileDownload, yellow = false, locked = false) { importing = true }
         }
-        StepCard(number = "1", done = false, title = "Bring Your Cases", body = "From the eCourts app's case list or a spreadsheet, or one at a time by CNR.") {
-            // REQ-101: while the registration is under review the paid buttons give way to the state.
-            if (awaitingApproval()) AwaitingApproval()
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StepButton("Import Cases", Icons.Outlined.FileDownload, primary = true) { importing = true }
-                    StepButton("Add By CNR", Icons.Outlined.QrCode2, primary = false) { byCnr = true }
-                }
-                StepButton("Add By Case Number", Icons.Outlined.Search, primary = false) { byNumber = true }
-            }
+        // REQ-111: Load Credits opens the deposit sheet in place, as the wall does; awaiting approval has no credits to load.
+        if (!pending) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Lex.colors.foreground).clickable {
+                scope.launch { repo.credits().onSuccess { c -> wallet = c; BoardHub.applyBalance(c.balance); if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView); if (c.creditView.custom != null || view.custom != null) deposit = DepositSeed(null) } }
+            }.padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Outlined.AccountBalanceWallet, null, tint = Lex.colors.background, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Load Credits", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Lex.colors.background)
         }
-        StepCard(number = "2", done = credits.done, title = credits.title, body = credits.body) {
-            StepButton("Buy Credits", Icons.Outlined.AccountBalanceWallet, primary = false, onClick = onCredits)
-        }
+    }
+    val d = wallet; val seed = deposit; val custom = d?.creditView?.custom ?: view.custom
+    if (seed != null && d != null && custom != null) {
+        DepositSheet(
+            seed, custom, d.quickLoad, d.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, d.firstLoadMatched, d.card, d.balance,
+            onClose = { deposit = null }, onDone = { deposit = null; onRefresh() },
+        )
     }
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = onRefresh)
     if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, onAdded = { _, bal ->
@@ -129,66 +114,20 @@ internal fun FirstStepsBlock(fs: FirstSteps, onRefresh: () -> Unit, onCredits: (
     })
 }
 
-/** The 54 dp ring: a grey track, and a gold arc as long as the steps done. It turns slowly, and stays still for reduced motion. */
 @Composable
-private fun StepsRing(progress: Float) {
-    val still = rememberReducedMotion()
-    val turn by rememberInfiniteTransition(label = "ring").animateFloat(0f, 360f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart), label = "turn")
-    val track = Lex.colors.border
-    Canvas(Modifier.size(54.dp).rotate(if (still) 0f else turn)) {
-        val w = 6.dp.toPx()
-        val inset = w / 2
-        val s = Size(size.width - w, size.height - w)
-        drawArc(track, 0f, 360f, false, Offset(inset, inset), s, style = Stroke(w))
-        if (progress > 0f) drawArc(Color(0xFFF5C518), -90f, 360f * progress, false, Offset(inset, inset), s, style = Stroke(w, cap = StrokeCap.Round))
-    }
-}
+private fun RowDivider() = Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Lex.colors.border))
 
-/** The step badge's look. Light is as designed; dark keeps the fixed dark disc but gives it a light ring, and the done tick in the theme's foreground, so neither blends into the dark card. */
-data class StepBadge(val bg: Color, val ink: Color, val ring: Color?)
-
-private val Ink = Color(0xFF151513)
-private val Gold = Color(0xFFF5C518)
-
-fun stepBadge(done: Boolean, dark: Boolean, border: Color, light: Color): StepBadge = when {
-    // The done tick takes the theme's foreground, on the border-coloured disc, so it reads in both themes.
-    done -> StepBadge(border, light, null)
-    !dark -> StepBadge(Ink, Gold, null)
-    else -> StepBadge(Ink, Gold, light)
-}
-
+/** One full-width row of fixed height: icon tile, title, chevron. A locked row (awaiting approval) shows the badge and does not open. */
 @Composable
-private fun StepCard(number: String, done: Boolean, title: String, body: String, actions: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val badge = stepBadge(done, Lex.colors.isDark, Lex.colors.border, Lex.colors.foreground)
-            Box(
-                Modifier.size(26.dp).clip(CircleShape).background(badge.bg).then(if (badge.ring != null) Modifier.border(1.5.dp, badge.ring, CircleShape) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (done) Icon(Icons.Outlined.Check, null, tint = badge.ink, modifier = Modifier.size(14.dp))
-                else Text(number, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = badge.ink)
-            }
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Lex.colors.foreground)
-        }
-        Text(body, fontSize = 13.sp, lineHeight = 19.5.sp, color = Lex.colors.secondaryForeground, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(12.dp))
-        actions()
-    }
-}
-
-@Composable
-private fun StepButton(text: String, icon: ImageVector, primary: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+private fun CaseRow(title: String, icon: ImageVector, yellow: Boolean, locked: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(shape)
-            .then(if (primary) Modifier.background(Color(0xFF151513)).then(if (Lex.colors.isDark) Modifier.border(BorderStroke(1.dp, Lex.colors.foreground), shape) else Modifier)
-                  else Modifier.border(BorderStroke(1.dp, Lex.colors.border), shape))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().height(60.dp).then(if (locked) Modifier else Modifier.clickable(onClick = onClick)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, null, tint = if (primary) Color.White else Lex.colors.foreground, modifier = Modifier.size(16.dp))
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = if (primary) Color.White else Lex.colors.foreground)
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(if (yellow) com.legumlex.client.feature.auth.DeskYellow else Lex.colors.muted), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (yellow) Color(0xFF151513) else Lex.colors.foreground, modifier = Modifier.size(20.dp))
+        }
+        Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Lex.colors.foreground)
+        if (locked) AwaitingApproval() else Icon(Icons.Outlined.ChevronRight, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(20.dp))
     }
 }
