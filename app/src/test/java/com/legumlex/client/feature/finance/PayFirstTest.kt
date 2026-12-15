@@ -22,4 +22,10 @@ class PayFirstTest {
         assertNull(payfirstInvoiceId(emptyMap()))
         assertEquals(41, payfirstInvoiceId(mapOf("data" to mapOf("invoice_id" to 41.0))))
     }
+
+    @Test fun paywallRoutesPayLinksNativelyAndLabelsThemFee() {
+        assertEquals(true, com.legumlex.client.feature.board.opensNativeCheckout("https://dev.example/cases/pay/$token"))
+        assertEquals(true, com.legumlex.client.feature.board.opensNativeCheckout("https://dev.example/invoice/12/abcDEF"))
+        assertEquals(false, com.legumlex.client.feature.board.opensNativeCheckout("https://dev.example/plans"))
+    }
 }

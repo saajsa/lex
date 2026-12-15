@@ -60,6 +60,16 @@ import kotlinx.coroutines.launch
 internal fun openOnWeb(context: Context, url: String): Boolean =
     url.isNotBlank() && runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess
 
+/** A pay-first link (cases/pay/token) or an invoice page goes to the native checkout; anything else stays a browser tab. */
+internal fun opensNativeCheckout(url: String): Boolean =
+    com.legumlex.client.feature.finance.payTokenIn(url) != null || com.legumlex.client.feature.finance.CheckoutActivity.invoiceIn(url) != null
+
+/** The paywall button's open: native checkout for pay links, else [openOnWeb]. */
+internal fun openPaywallLink(context: Context, url: String): Boolean {
+    if (!opensNativeCheckout(url)) return openOnWeb(context, url)
+    com.legumlex.client.feature.finance.PayActivity.open(context, url); return true
+}
+
 /**
  * Buying a pack from a paywall, the app's way: pay first through the credits checkout (hosted pay page in a browser tab, no SDK, no
  * invoice until paid). Back in the app the order is asked about; once paid the balance follows and [onPaid] runs (the interrupted
@@ -155,7 +165,7 @@ fun PaywallCard(
         // REQ-103 Amendment 2: the primary and Not Now share one row, primary first; alone, a button is full width
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (primary) {
-                is Primary.Open -> LegumPrimaryButton(primary.label, { if (!openOnWeb(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
+                is Primary.Open -> LegumPrimaryButton(primary.label, { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
                 Primary.Credits -> LegumPrimaryButton("Buy Credits", onCredits, Modifier.weight(1f))
                 else -> Unit
             }
@@ -204,7 +214,7 @@ fun PaywallHost(onCredits: () -> Unit) {
     val busy = buyer.buying != null || buyer.waiting
     val first: WallButton? = when (primary) {
         Primary.Packs -> p.packs.firstOrNull { it.key == chosen }.let { it ?: p.packs.firstOrNull() }?.let { k -> WallButton("Buy ${k.label}") { buyer.buy(k, onPaid) } }
-        is Primary.Open -> WallButton(primary.label) { if (!openOnWeb(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
+        is Primary.Open -> WallButton(primary.label) { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
         Primary.Credits -> WallButton("Buy Credits") { close(); onCredits() }
         Primary.None -> null
     }

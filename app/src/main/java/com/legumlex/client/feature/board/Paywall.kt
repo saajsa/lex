@@ -139,7 +139,7 @@ sealed interface Primary {
 
 internal fun primaryOf(p: Paywall, registryOn: Boolean): Primary = when (p.action) {
     "buy_credits" -> if (p.packs.isNotEmpty()) Primary.Packs else Primary.Credits
-    "pay_invoice" -> if (p.target.isNotBlank()) Primary.Open("Pay Invoice", p.target) else Primary.None
+    "pay_invoice" -> if (p.target.isNotBlank()) Primary.Open(if (com.legumlex.client.feature.finance.payTokenIn(p.target) != null) "Pay Fee" else "Pay Invoice", p.target) else Primary.None
     "upgrade_plan" -> if (registryOn && p.target.isNotBlank()) Primary.Open("Upgrade Plan", p.target) else Primary.None
     else -> Primary.None
 }
