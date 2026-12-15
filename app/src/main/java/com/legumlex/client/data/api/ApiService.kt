@@ -516,6 +516,25 @@ interface ApiService {
         @Field("razorpay_signature") signature: String,
     ): Map<String, Any?>
 
+    /** Pay first (REQ-113): the order behind a pay_token; same shapes as invoices/{id}/pay, with no invoice until paid. */
+    @FormUrlEncoded
+    @POST("payfirst/{token}/pay")
+    suspend fun payfirstPay(@Path("token") token: String, @Field("gateway") gateway: String?): Map<String, Any?>
+
+    /** A Razorpay payment the sheet returned: {invoice_id} once recorded. */
+    @FormUrlEncoded
+    @POST("payfirst/{token}/verify")
+    suspend fun payfirstVerify(
+        @Path("token") token: String,
+        @Field("razorpay_order_id") orderId: String,
+        @Field("razorpay_payment_id") paymentId: String,
+        @Field("razorpay_signature") signature: String,
+    ): Map<String, Any?>
+
+    /** A PayU checkout after its page closed: {state: open|pending|captured|failed|flagged, invoice_id}. */
+    @GET("payfirst/{token}/status")
+    suspend fun payfirstStatus(@Path("token") token: String, @Query("txnid") txnid: String): Map<String, Any?>
+
     /** A PayU checkout after its page closed: {state: open|pending|captured|failed|flagged, message, due}. */
     @GET("invoices/{id}/pay/status")
     suspend fun invoicePayStatus(@Path("id") id: Int, @Query("txnid") txnid: String): Map<String, Any?>

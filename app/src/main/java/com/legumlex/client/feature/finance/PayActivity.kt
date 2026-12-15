@@ -140,8 +140,10 @@ class PayActivity : ComponentActivity() {
 
         /** Pay: an invoice in the app's checkout; any other fee page (a lead's) here. */
         fun open(context: Context, url: String) {
+            val token = payTokenIn(url)
             val invoice = CheckoutActivity.invoiceIn(url)
-            if (invoice != null) CheckoutActivity.open(context, invoice) else view(context, url)
+            if (token != null) CheckoutActivity.openToken(context, token)
+            else if (invoice != null) CheckoutActivity.open(context, invoice) else view(context, url)
         }
 
         /** Show the page itself (an invoice to read, a lead's fee page). */

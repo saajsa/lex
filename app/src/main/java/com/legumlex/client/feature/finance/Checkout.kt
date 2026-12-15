@@ -108,6 +108,13 @@ fun payOptionsFrom(r: Map<String, Any?>): PayOptions {
     )
 }
 
+/** The pay_token inside a fee's pay_url (cases/pay/{32 hex}), as the server derives it; null when the url carries none. */
+fun payTokenIn(url: String): String? = Regex("/cases/pay/([a-f0-9]{32})").find(url)?.groupValues?.get(1)
+
+/** The invoice a pay-first call returned (null until paid). */
+fun payfirstInvoiceId(r: Map<String, Any?>): Int? =
+    ((r["data"] as? Map<*, *>)?.get("invoice_id") as? Number)?.toInt()?.takeIf { it > 0 }
+
 sealed interface PayOutcome {
     val invoiceId: Int
     data class Paid(override val invoiceId: Int, val amount: String, val note: String = "") : PayOutcome
@@ -149,6 +156,7 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(CheckoutState())
     val state: StateFlow<CheckoutState> = _state.asStateFlow()
     private var invoiceId = 0
+    private var token: String? = null
     private var amount: String? = null
     private var started = false
     private var paying = 0.0
@@ -165,6 +173,14 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
         pay(gateway, onRazorpay)
     }
 
+    /** Pay first: the order behind a pay_token; the invoice id is known only once paid. */
+    fun beginToken(token: String, onRazorpay: (JSONObject) -> Unit) {
+        if (started) return
+        started = true
+        this.token = token
+        pay(null, onRazorpay)
+    }
+
     /** The business takes both and none was chosen yet: the client picks. */
     fun choose(gateway: String, onRazorpay: (JSONObject) -> Unit) {
         _state.value = _state.value.copy(choose = emptyList())
@@ -174,7 +190,7 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
     private fun pay(gateway: String?, onRazorpay: (JSONObject) -> Unit) {
         _state.value = _state.value.copy(working = "Opening Payment…")
         viewModelScope.launch {
-            runCatching { api.invoicePay(invoiceId, amount.orEmpty(), gateway) }
+            runCatching { token?.let { api.payfirstPay(it, gateway) } ?: api.invoicePay(invoiceId, amount.orEmpty(), gateway) }
                 .onSuccess { r ->
                     @Suppress("UNCHECKED_CAST")
                     val d = r["data"] as? Map<String, Any?> ?: emptyMap()
@@ -209,8 +225,8 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
     fun razorpayPaid(paymentId: String, orderId: String, signature: String) {
         _state.value = _state.value.copy(working = CONFIRMING)
         viewModelScope.launch {
-            runCatching { api.invoicePayVerify(invoiceId, orderId, paymentId, signature) }
-                .onSuccess { finish(PayOutcome.Paid(invoiceId, money(paying))) }
+            runCatching { token?.let { api.payfirstVerify(it, orderId, paymentId, signature) } ?: api.invoicePayVerify(invoiceId, orderId, paymentId, signature) }
+                .onSuccess { r -> if (token != null) invoiceId = payfirstInvoiceId(r) ?: 0; finish(PayOutcome.Paid(invoiceId, money(paying))) }
                 .onFailure {
                     finish(PayOutcome.Confirming(invoiceId, "Your payment was made, but it could not be confirmed yet. It will show on the invoice once the firm's records have it."))
                 }
@@ -231,11 +247,12 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
             // The return records at once; a UPI payment may take a little longer.
             for (i in 0 until 20) {
                 @Suppress("UNCHECKED_CAST")
-                last = runCatching { api.invoicePayStatus(invoiceId, f.txnid)["data"] as? Map<String, Any?> }.getOrNull() ?: last
+                last = runCatching { (token?.let { api.payfirstStatus(it, f.txnid) } ?: api.invoicePayStatus(invoiceId, f.txnid))["data"] as? Map<String, Any?> }.getOrNull() ?: last
                 if (last["state"] in setOf("captured", "failed", "flagged", "open")) break
                 delay(3000)
             }
             val msg = last["message"] as? String ?: ""
+            if (token != null) invoiceId = (last["invoice_id"] as? Number)?.toInt() ?: 0
             finish(when (last["state"]) {
                 "captured" -> PayOutcome.Paid(invoiceId, money(paying))
                 "flagged" -> PayOutcome.Paid(invoiceId, money(paying), msg)
@@ -292,9 +309,11 @@ class CheckoutActivity : ComponentActivity(), PaymentResultWithDataListener {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val id = intent.getIntExtra(EXTRA_INVOICE, 0)
-        if (id < 1) { finish(); return }
+        val payToken = intent.getStringExtra(EXTRA_TOKEN)
+        if (id < 1 && payToken == null) { finish(); return }
         val openRazorpay: (JSONObject) -> Unit = { o -> Checkout().apply { setKeyID(o.getString("key")) }.open(this, o) }
-        vm.begin(id, intent.getStringExtra(EXTRA_AMOUNT), intent.getStringExtra(EXTRA_GATEWAY), openRazorpay)
+        if (payToken != null) vm.beginToken(payToken, openRazorpay)
+        else vm.begin(id, intent.getStringExtra(EXTRA_AMOUNT), intent.getStringExtra(EXTRA_GATEWAY), openRazorpay)
         setContent {
             LegumLexTheme {
                 val s by vm.state.collectAsState()
@@ -314,7 +333,7 @@ class CheckoutActivity : ComponentActivity(), PaymentResultWithDataListener {
                 Box(Modifier.fillMaxSize().background(BodyBg).statusBarsPadding().navigationBarsPadding()) {
                     val f = s.payu
                     when {
-                        f != null -> PayuPage(f, id, onDone = vm::payuClosed)
+                        f != null -> PayuPage(f, id, payToken != null, onDone = vm::payuClosed)
                         s.choose.isNotEmpty() -> ChooseGateway(s.choose, onChoose = { vm.choose(it, openRazorpay) }, onCancel = vm::cancel)
                         else -> Working(s.working)
                     }
@@ -334,6 +353,12 @@ class CheckoutActivity : ComponentActivity(), PaymentResultWithDataListener {
         private const val EXTRA_INVOICE = "invoice_id"
         private const val EXTRA_AMOUNT = "amount"
         private const val EXTRA_GATEWAY = "gateway"
+        private const val EXTRA_TOKEN = "pay_token"
+
+        /** Pay first: a fee's order by its pay_token (no invoice yet). */
+        fun openToken(context: Context, token: String) {
+            context.startActivity(Intent(context, CheckoutActivity::class.java).putExtra(EXTRA_TOKEN, token))
+        }
 
         /** Pay [amount] (null: the whole balance) through [gateway] (null: the business's own, asked if it has two). */
         fun open(context: Context, invoiceId: Int, amount: String? = null, gateway: String? = null) {
@@ -380,7 +405,7 @@ private fun ChooseGateway(list: List<PayGateway>, onChoose: (String) -> Unit, on
 /** PayU's checkout in place: the signed form posted, closed when PayU sends the client back. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PayuPage(f: PayuForm, invoiceId: Int, onDone: () -> Unit) {
+private fun PayuPage(f: PayuForm, invoiceId: Int, anyInvoice: Boolean, onDone: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     val holder = remember { arrayOfNulls<WebView>(1) }
     BackHandler {
@@ -420,7 +445,7 @@ private fun PayuPage(f: PayuForm, invoiceId: Int, onDone: () -> Unit) {
                             // PayU's result was taken by the server, which sends the client
                             // back (payu/done, then the invoice's page, the return_url).
                             val path = Uri.parse(url).path.orEmpty()
-                            if (!finished && (path.contains("/payu/done/") || path.contains("/invoice/$invoiceId/"))) {
+                            if (!finished && (path.contains("/payu/done/") || (if (anyInvoice) Regex("/invoice/\\d+/").containsMatchIn(path) else path.contains("/invoice/$invoiceId/")))) {
                                 finished = true
                                 view.stopLoading()
                                 onDone()

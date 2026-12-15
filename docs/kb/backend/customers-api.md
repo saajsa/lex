@@ -402,3 +402,6 @@ Mismatches visible in code: (1) notice `fee`, "Awaiting Payment", `view_only`, `
 
 ### REQ-112 (2026-12-15, additive)
 - Board `cnr/lookup`: a repeat of an open lookup returns the same `lookup_id` with `charged: 0`. Import confirm adds `cnr_max`. `board/home` `account.state == "pending"` is Awaiting Approval.
+
+## Pay First (REQ-113)
+Fee endpoints (desk/pay, ahc/pay/init, digital_office sessions/{id}/invoice, desk direct, legal notice `fee`, funnel held `direct_client`) carry `pay_token` beside `pay_url`; `invoice_id` is null until paid. The app pays in its own checkout: `POST payfirst/{token}/pay` (same shapes as `invoices/{id}/pay`: Razorpay order, PayU form or `choose`), then `POST payfirst/{token}/verify` (Razorpay) or `GET payfirst/{token}/status?txnid=` (PayU) returning `invoice_id` once captured. Owner-only (404 otherwise). Shared code: `CheckoutViewModel.beginToken`, `payTokenIn(pay_url)` (the token is read from `cases/pay/{32 hex}`, as the server derives it); no token in the url falls back to the old invoice or page flow. A lead's unpaid Agreement Check lists in `lexon/api/funnel/my_sessions` with `action: pay` and opens `cases/landing/lead_pay/{session_hash}`. Board credits keep their own order flow (`credits/order`).

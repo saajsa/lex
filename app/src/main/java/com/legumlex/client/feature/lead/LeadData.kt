@@ -26,6 +26,7 @@ data class LeadEnquiry(
     val unread: Int,
     val replies: Int,
     val lastActivity: LocalDateTime?,
+    val action: String = "",     // server's next step: "pay" for an unpaid Agreement Check
 )
 
 data class LeadThread(
@@ -48,6 +49,9 @@ class LeadRepository(context: Context) {
     private val api = ApiClient.get(context)
     private val site = BuildConfig.API_BASE_URL.substringBefore("customers_api/")
 
+    /** The lead's fee page for an unpaid Agreement Check (the same page the upload flow opens). */
+    fun payUrl(sessionHash: String) = site + "cases/landing/lead_pay/" + sessionHash
+
     @Suppress("UNCHECKED_CAST")
     suspend fun enquiries(): Result<List<LeadEnquiry>> = runCatching {
         val r = api.funnelMySessions(site + "lexon/api/funnel/my_sessions")
@@ -65,6 +69,7 @@ class LeadRepository(context: Context) {
                 unread       = s["unread"].int(),
                 replies      = s["reply_count"].int(),
                 lastActivity = stamp(s["last_activity"]) ?: stamp(s["started_at"]),
+                action       = s["action"].str(),
             )
         }
     }

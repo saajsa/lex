@@ -1,0 +1,25 @@
+package com.legumlex.client.feature.finance
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PayFirstTest {
+    private val token = "0123456789abcdef0123456789abcdef"
+
+    @Test fun tokenIsReadFromThePayUrl() =
+        assertEquals(token, payTokenIn("https://dev.example/cases/pay/$token"))
+
+    @Test fun noTokenFallsBackToTheUrlFlow() {
+        assertNull(payTokenIn("https://dev.example/invoice/12/abcDEF"))
+        assertNull(payTokenIn("https://dev.example/cases/landing/lead_pay/$token$token"))
+        assertEquals(12, CheckoutActivity.invoiceIn("https://dev.example/invoice/12/abcDEF"))
+    }
+
+    @Test fun invoiceIdIsNullUntilPaid() {
+        assertNull(payfirstInvoiceId(mapOf("data" to mapOf("invoice_id" to null))))
+        assertNull(payfirstInvoiceId(mapOf("data" to mapOf("invoice_id" to 0))))
+        assertNull(payfirstInvoiceId(emptyMap()))
+        assertEquals(41, payfirstInvoiceId(mapOf("data" to mapOf("invoice_id" to 41.0))))
+    }
+}

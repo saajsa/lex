@@ -1866,7 +1866,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
                         awaitingInvoice = true
                         _events.tryEmit(DeskEvent.OpenUrl(p.url))
                         // Said only when the fee is paid on a page the person has to leave for; an invoice opens in the app's own checkout at once, and says nothing.
-                        if (!said.contains("invoice") && com.legumlex.client.feature.finance.CheckoutActivity.invoiceIn(p.url) == null) {
+                        if (!said.contains("invoice") && com.legumlex.client.feature.finance.CheckoutActivity.invoiceIn(p.url) == null && com.legumlex.client.feature.finance.payTokenIn(p.url) == null) {
                             said += "invoice"
                             val line = tl("pay_invoice_note")
                             // In a translated conversation with no such line in the book, nothing is said rather than English.

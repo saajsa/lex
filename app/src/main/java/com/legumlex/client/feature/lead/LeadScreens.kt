@@ -218,18 +218,18 @@ fun LeadEnquiriesScreen(onOpen: (String) -> Unit, onAsk: () -> Unit) {
                 }
             }
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(list.orEmpty(), key = { it.sessionHash }) { e -> EnquiryCard(e) { onOpen(e.sessionHash) } }
+                items(list.orEmpty(), key = { it.sessionHash }) { e -> EnquiryCard(e, onPay = { com.legumlex.client.feature.finance.PayActivity.open(context, repo.payUrl(e.sessionHash)) }) { onOpen(e.sessionHash) } }
             }
         }
     }
 }
 
 @Composable
-private fun EnquiryCard(e: LeadEnquiry, onClick: () -> Unit) {
+private fun EnquiryCard(e: LeadEnquiry, onPay: () -> Unit, onClick: () -> Unit) {
     LexCard(onClick = onClick) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Eyebrow(if (e.kind == "ahc") "Agreement Check" else "Enquiry", modifier = Modifier.weight(1f))
+                Eyebrow(if (e.kind != "enquiry") "Agreement Check" else "Enquiry", modifier = Modifier.weight(1f))
                 if (e.unread > 0) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(Lex.colors.danger.solid))
                     Spacer(Modifier.width(6.dp))
@@ -243,6 +243,10 @@ private fun EnquiryCard(e: LeadEnquiry, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.label, style = MaterialTheme.typography.labelMedium, color = Lex.colors.foreground, modifier = Modifier.weight(1f))
                 if (e.reference.isNotBlank()) Text(e.reference, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+            }
+            if (e.kind != "enquiry" && e.action == "pay") {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onPay) { Text("Pay") }
             }
         }
     }
