@@ -143,7 +143,7 @@ private fun Milestone.complete() = stageState?.let { it == "reached" || it == "s
 
 @Composable
 private fun MilestonesReady(milestones: List<Milestone>) {
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val completed = remember(milestones) { milestones.filter { it.complete() } }
     val upcoming = remember(milestones) {
         milestones.filterNot { it.complete() }.sortedWith(compareBy({ it.dueDate == null }, { it.dueDate }))

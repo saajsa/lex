@@ -273,7 +273,7 @@ Controller `v1/Board.php` (585 lines) [CODE customers_api@5dee112 controllers/v1
 |---|---|---|---|---|---|---|
 | GET | board/summary | summary_get: today, cases, listed_today, listed_tomorrow, results_pending, results_entered, juniors, unassigned_today, credits (+ `statuses`, `counsel: true`, `workspace: "counsel"`) | none | 403 `paused`/`forbidden`, 404 | ✓ | BoardHub (workspace decision; `paused` → paused screen) |
 | GET | board/today | today_get (+ `format` {summary, paper, orientation, matched}): counsel, listed, credits (low, days_label, low_days), short, needs_eye[] | none | 403 | ✓ | Calendar: Needs Your Eye, low-credit banner, days line |
-| GET | board/home | home_get: profile, score, tiles, first_steps (REQ-111 A1, additive: `search_tenths` int, the district/number search price in tenths of a credit), `standing` {balance, on_check, days_left\|null, checked_today, checked_at\|null, today (server date, Y-m-d)} (REQ-090); analytics.specialty.side {civil, criminal} out of 10, null under 10 cases read, analytics.specialty.lean {side civil\|criminal\|even, degree, title, sentence (REQ-091 A5/A6; read by the client app since REQ-094, title is the fallback), civil, criminal, score (REQ-091 A6: winner's whole number out of 10, 5 when balanced; read by the client app since REQ-094, hidden when absent)}, and `analytics.specialty.trade` {forming, name} (read for the profile card's trade line) whole scores adding to 10, null when side is null (REQ-091 A2), and mix[].side (REQ-091); profile.home_district, profile.district_options[] (REQ-109 A4: Where You Practise) | none | none | ✓ | Counsel Home |
+| GET | board/home | home_get: profile, score, tiles, first_steps (REQ-111 A1, additive: `search_tenths` int, the district/number search price in tenths of a credit), `standing` {balance, on_check, days_left\|null, checked_today, checked_at\|null, today (server date, Y-m-d)} (REQ-090); analytics.specialty.side {civil, criminal} out of 10, null under 10 cases read, analytics.specialty.lean {side civil\|criminal\|even, degree, title, sentence (REQ-091 A5/A6; read by the client app since REQ-094, title is the fallback), civil, criminal, score (REQ-091 A6: winner's whole number out of 10, 5 when balanced; read by the client app since REQ-094, hidden when absent)}, and `analytics.specialty.trade` {forming, name} (read for the profile card's trade line) whole scores adding to 10, null when side is null (REQ-091 A2), and mix[].side (REQ-091); profile.home_district, profile.district_options[] (REQ-109 A4: Where You Practise), profile.address/city/zip (REQ-112 A2, additive: the chambers parts) | none | none | ✓ | Counsel Home |
 | POST | board/chambers | chambers_post → `{chambers}` | address, city, zip, district? (REQ-109 A4: Where You Practise, one of Home profile.district_options, '' clears) | 422 `address`, `district` | ✓ | ChambersWizard (Home) |
 | GET | board/day | day_get (+ `format`): date, items[], by_court[], by_junior[], counts {total, with_result, listed} | date | none | ✓ | Calendar day; saved-copy fallback |
 | GET | board/days | days_get `{from, n, days[{date, listed}]}`; superseded history dates do not count | from, n (1-62, default 7) | 422 `date` (field `from`) | ✓ | Calendar week row |
@@ -339,12 +339,12 @@ Server behaviour the app relies on (no shape change): the morning check charges 
 |---|---|---|---|---|---|---|---|
 | GET | workspace | Workspace::index_get `{items[{kind: counsel\|portal, label, status, enter, note, can_add, can_remove}], choose, counsel_only}` + eligibility, draft | auth | none | none | ✓ | Chooser, Profile "Workspaces" card |
 | POST | workspace/begin · document · discard | begin_post / document_post / discard_post | auth | document (file), document_type `bar_council_id` | 409, 422 | ✓ | Add Counsel Workspace wizard |
-| GET/POST | workspace/review | review_get / review_post | auth | enrollment_number, state_bar_council, state | 422 | ✓ | Add Counsel (Details) |
+| GET/POST | workspace/review | review_get / review_post (REQ-112 A9, additive: GET `district` + `districts` {state: [district]}; POST optional `district`, 422 field `district` when outside the state) | auth | enrollment_number, state_bar_council, state | 422 | ✓ | Add Counsel (Details) |
 | POST | workspace/submit | submit_post: opens at once, trial credits added | auth | terms=1 | 409, 422 | ✓ | Add Counsel (Confirm) |
 | POST | workspace/remove | remove_post: ledger and invoices kept, certificate deleted, number reserved | auth | none | 409, 422 | ✓ | Profile, Remove |
 | GET | lead/counsel | Lead_counsel::index_get: outcome new\|client\|counsel\|pending\|rejected\|staff | lead | none | 404 `board_off` | ✓ | Counsel door triage |
 | POST | lead/counsel/begin · document · remove · discard | *_post | lead | document (file), document_type `bar_council_id`\|`pan` | 409, 422 | ✓ | Counsel registration wizard |
-| GET/POST | lead/counsel/review | review_get / review_post | lead | full_name, enrollment_number, state_bar_council, pan_number, state | 422 | ✓ | Counsel wizard (Review) |
+| GET/POST | lead/counsel/review | review_get / review_post (REQ-112 A9: same `district`/`districts` as workspace/review) | lead | full_name, enrollment_number, state_bar_council, pan_number, state | 422 | ✓ | Counsel wizard (Review) |
 | POST | lead/counsel/phone/{request\|status\|sms\|verify} | phone_post | lead | number, code | 404, 409 | ✓ | Counsel wizard (Mobile) |
 | POST | lead/counsel/submit | submit_post: workspace opens at once; the answer carries the client token to switch to | lead | terms=1 | 409, 422 | ✓ | Counsel wizard (Confirm) |
 
@@ -379,6 +379,13 @@ Mismatches visible in code: (1) notice `fee`, "Awaiting Payment", `view_only`, `
 | customers_api 001ed0f · 8240796 · 3599b20 | 2026-11-09 | REQ-010 010.9: `workspace*` and `lead/counsel*` endpoints; begin 409 carries `next=add_counsel` | Built in the app at lex 954a106, f10203e |
 | customers_api 94ab097 · board 98771bd · cases 5c6e6c3 | 2026-11-10 | REQ-008 G1: juniors/courts/entries and `sheet?junior` → 410 `retired`; 422 `next_date` on a changed CNR-case date; `credits/history` paged; `day.counts.listed` = items shown | App follows at lex 08b9dc4 (paged history, Next Date locked, retired calls removed) |
 
+## 2026-12-15 REQ-112 web changes (additive)
+- `GET tasks/{id}`: `milestone` and `milestone_name` are null for a stage hidden from the client.
+- `POST projects/{id}/tasks`: 422 `bad_date`, `name_too_long` (over 255).
+- `GET documents`: `owner_type` `register` ("Signed copy") for the client's own register agreements, under the Agreements permission.
+- `GET consultations/do_session/{id}`: `failure_reason` holds a client-safe sentence; `failure_reason_client` added (same value).
+- Notifications attention items cover client-visible consultations only.
+
 ## Open questions
 
 - Nested `data` shapes are documented only where ApiService KDoc states them; full shapes are not in this table.
@@ -392,3 +399,6 @@ Mismatches visible in code: (1) notice `fee`, "Awaiting Payment", `view_only`, `
 **Litigation wall (REQ-103 A1, additive, web commit pending)**: `data.walls` also carries `litigation` {key, title, lines[], info, actions[{key, label, kind: enquiry|office|booking}], state: none} while the client has no matter or notice; no cta and no subscribe (404 `wall_unknown`). Start each action through its existing entry: enquiry = desk/enquiry flow, office = digital_office/sessions, booking = desk/direct. Actions are listed only when the contact may open consultations. Projects and Registry walls gain `key` and `actions: []`.
 
 **Walls in every inactive state (REQ-103 A2, additive)**: `data.walls` has an entry for each of litigation, projects, registry whenever it is not in `offered` (switch off, permission missing or empty). Projects and Registry: Subscribe in all three; `dashboard/subscribe` refuses `wall_open` only when the workspace is already offered.
+
+### REQ-112 (2026-12-15, additive)
+- Board `cnr/lookup`: a repeat of an open lookup returns the same `lookup_id` with `charged: 0`. Import confirm adds `cnr_max`. `board/home` `account.state == "pending"` is Awaiting Approval.

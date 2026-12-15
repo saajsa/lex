@@ -65,7 +65,7 @@ private val Ease = CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
 fun greetingName(name: String): String = if (name.isNotBlank()) "${name.trim()}," else "Welcome"
 
 @Composable
-fun WorkspaceChoiceScreen(onPick: (Mode) -> Unit, hour: Int = java.time.LocalTime.now().hour) {
+fun WorkspaceChoiceScreen(onPick: (Mode) -> Unit, hour: Int = java.time.LocalTime.now(com.legumlex.client.feature.board.BoardDates.IST).hour) {
     val ws by WorkspaceSession.workspaces.collectAsState()
     val name by WorkspaceSession.name.collectAsState()
     val note by WorkspaceSession.note.collectAsState()

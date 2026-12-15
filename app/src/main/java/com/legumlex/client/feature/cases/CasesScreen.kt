@@ -445,7 +445,7 @@ private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
 private val monthYearFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy")
 
 private fun relativeAgo(ts: LocalDateTime): String {
-    val mins = ChronoUnit.MINUTES.between(ts, LocalDateTime.now())
+    val mins = ChronoUnit.MINUTES.between(ts, LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST))
     return when {
         mins < 1 -> "just now"
         mins < 60 -> "${mins}m ago"

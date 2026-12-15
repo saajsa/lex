@@ -33,11 +33,16 @@ class InvoiceDetailViewModel(
     private val _pay = MutableStateFlow<PayOptions?>(null)
     val pay: StateFlow<PayOptions?> = _pay.asStateFlow()
 
+    /** REQ-112 A4: the pay options could not be read; the screen says so and offers Try Again. */
+    private val _payFailed = MutableStateFlow(false)
+    val payFailed: StateFlow<Boolean> = _payFailed.asStateFlow()
+
     init { load() }
 
-    private fun loadPay() = viewModelScope.launch {
+    fun loadPay() = viewModelScope.launch {
         val id = invoiceId.toIntOrNull() ?: return@launch
-        runCatching { payOptionsFrom(api.invoicePayOptions(id)) }.onSuccess { _pay.value = it }
+        _payFailed.value = false
+        runCatching { payOptionsFrom(api.invoicePayOptions(id)) }.onSuccess { _pay.value = it }.onFailure { _payFailed.value = true }
     }
 
     fun load() = viewModelScope.launch {

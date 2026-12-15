@@ -119,7 +119,7 @@ fun ConversationThreadScreen(
                     onSend = {
                         val msg = composing.trim()
                         if (msg.isNotBlank()) {
-                            vm.sendReply(msg)
+                            vm.sendReply(msg) { if (composing.isBlank()) composing = it }
                             composing = ""
                         }
                     },

@@ -10,7 +10,7 @@ import java.util.Locale
 class NotificationsRepository(private val api: ApiService) {
 
     /** Loads + groups the feed into time bands. */
-    suspend fun load(now: LocalDateTime = LocalDateTime.now()): Result<NotificationsUiState.Ready> = runCatching {
+    suspend fun load(now: LocalDateTime = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)): Result<NotificationsUiState.Ready> = runCatching {
         val resp = api.notifications()
         if (resp["status"] == false) error("Server rejected the request")
         @Suppress("UNCHECKED_CAST")
@@ -106,7 +106,7 @@ class NotificationsRepository(private val api: ApiService) {
 
     private fun bandOf(dt: LocalDateTime?): String {
         if (dt == null) return "Older"
-        val today = LocalDate.now()
+        val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
         val d = dt.toLocalDate()
         return when {
             d == today                       -> "Today"

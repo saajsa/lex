@@ -89,6 +89,12 @@ data class OnbReview(val entityType: String, val email: String, val givenName: S
 data class OnbPhone(val sent: Boolean = false, val to: String = "", val resendIn: Int = 0, val smsIn: Int = 0,
                     val verified: String? = null, val busy: Boolean = false, val error: String = "")
 
+/** REQ-112 A7: the Contact step keeps "code sent" across a rotation (busy never survives; a code is not asked for twice). */
+internal val OnbPhoneSaver = androidx.compose.runtime.saveable.listSaver<OnbPhone, Any>(
+    save = { listOf(it.sent, it.to, it.resendIn, it.smsIn, it.verified ?: "", it.error) },
+    restore = { OnbPhone(it[0] as Boolean, it[1] as String, it[2] as Int, it[3] as Int, (it[4] as String).ifEmpty { null }, false, it[5] as String) },
+)
+
 internal fun Any?.s(): String = (this as? String).orEmpty()
 
 @Suppress("UNCHECKED_CAST")
@@ -204,7 +210,7 @@ fun LeadOnboardingScreen(onClose: () -> Unit) {
     var notice by remember { mutableStateOf("") }
     var choice by rememberSaveable { mutableStateOf<String?>(null) }
     val f = rememberSaveable(saver = FieldsSaver) { mutableStateMapOf<String, String>() } // Review's fields
-    var phone by remember { mutableStateOf(OnbPhone()) }
+    var phone by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = OnbPhoneSaver) { mutableStateOf(OnbPhone()) }
     var confirmRemove by remember { mutableStateOf<OnbDoc?>(null) }
     val sentBack by SessionRole.status.collectAsState()
 

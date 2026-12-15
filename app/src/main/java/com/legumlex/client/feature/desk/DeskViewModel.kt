@@ -439,7 +439,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
     }
 
     private fun hour(): String {
-        val h = LocalTime.now().hour
+        val h = LocalTime.now(com.legumlex.client.feature.board.BoardDates.IST).hour
         return if (h < 12) "Good morning" else if (h < 17) "Good afternoon" else "Good evening"
     }
 
@@ -833,7 +833,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
                 // The server really notified an advocate: Lex says so, with the small "sent" animation (caption person_sent_caption and the time), and gathering goes on.
                 informed = true
                 val line = tl("person_informed")
-                say(Para.Text(line ?: PERSON_INFORMED), Para.Sent(tl("person_sent_caption") ?: PERSON_SENT_CAPTION, LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))), footer = ft(line != null))
+                say(Para.Text(line ?: PERSON_INFORMED), Para.Sent(tl("person_sent_caption") ?: PERSON_SENT_CAPTION, LocalTime.now(com.legumlex.client.feature.board.BoardDates.IST).format(DateTimeFormatter.ofPattern("HH:mm"))), footer = ft(line != null))
             } else sayKey("person_signed", PERSON_SIGNED)
         }
         var v = r?.verdict ?: "clear"
@@ -2217,7 +2217,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
 
         fun day(iso: String): String {
             val d = runCatching { LocalDate.parse(iso.take(10)) }.getOrNull() ?: return ""
-            val today = LocalDate.now()
+            val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
             return when (d) {
                 today -> "today"
                 today.plusDays(1) -> "tomorrow"

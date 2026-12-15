@@ -2,6 +2,7 @@ package com.legumlex.client.feature.registry
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,7 +182,7 @@ private fun AgreementRow(a: RegisterAgreement, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                 endsNote(a.expiry)?.let {
                     Text("  ·  $it", style = MaterialTheme.typography.bodySmall,
-                        color = if (a.expiry!!.isBefore(java.time.LocalDate.now())) Lex.colors.danger.softText else Lex.colors.mutedForeground)
+                        color = if (a.expiry!!.isBefore(java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST))) Lex.colors.danger.softText else Lex.colors.mutedForeground)
                 }
             }
             if (a.openDeadlines > 0) {
@@ -258,7 +259,7 @@ fun RegistryAgreementScreen() {
 @Composable
 private fun AgreementBody(d: RegistryDetail, stale: String?, onRetry: () -> Unit) {
     val a = d.agreement
-    val today = java.time.LocalDate.now()
+    val today = java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     Column(
         Modifier.fillMaxSize().background(Lex.colors.background).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -321,9 +322,26 @@ private fun AgreementBody(d: RegistryDetail, stale: String?, onRetry: () -> Unit
                 a.jurisdiction?.let { Triple("Jurisdiction", it, false) },
                 a.ownerName?.let { Triple("Owner", it, false) },
             )
+            // REQ-112 A10: the signed copy opens from the vault (type register), under the Agreements permission.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var opening by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            fun openSigned() {
+                if (opening) return
+                opening = true
+                scope.launch {
+                    val repo = com.legumlex.client.feature.documents.DocumentsRepository(com.legumlex.client.data.api.ApiClient.get(ctx), ctx)
+                    val doc = repo.listForRel("register", a.id).getOrNull()?.firstOrNull()
+                    val file = doc?.let { repo.download(it).getOrNull() }
+                    if (doc != null && file != null) com.legumlex.client.feature.documents.openWithViewer(ctx, file, doc.mimeType)
+                    else android.widget.Toast.makeText(ctx, "The signed copy could not be opened. Please try again.", android.widget.Toast.LENGTH_LONG).show()
+                    opening = false
+                }
+            }
             rows.forEachIndexed { i, (k, v, mono) ->
                 if (i > 0) HorizontalDivider(color = Lex.colors.border)
-                KeyValueRow(k, v, mono = mono)
+                if (k == "Signed Copy" && a.hasSignedCopy) KeyValueRow(k, if (opening) "Opening…" else "On File · Open", mono = mono, modifier = Modifier.clickable { openSigned() })
+                else KeyValueRow(k, v, mono = mono)
             }
         }
 

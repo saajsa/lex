@@ -302,7 +302,7 @@ private fun NextHearingCard(matter: CaseDetail, spacing: Spacing) {
 
 @Composable
 private fun CountdownPill(date: LocalDate) {
-    val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
+    val days = ChronoUnit.DAYS.between(LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST), date)
     val (label, palette) = when {
         days < 0   -> "Past" to StatusClosed
         days == 0L -> "Today" to StatusDanger

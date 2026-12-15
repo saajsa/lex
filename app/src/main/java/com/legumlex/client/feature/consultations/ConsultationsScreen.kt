@@ -751,7 +751,7 @@ private val dayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 
 private fun relativeAge(at: LocalDateTime?): String? {
     if (at == null) return null
-    val d = Duration.between(at, LocalDateTime.now())
+    val d = Duration.between(at, LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST))
     val hours = d.toHours(); val days = d.toDays()
     return when {
         hours < 1 -> "updated just now"
@@ -764,7 +764,7 @@ private fun relativeAge(at: LocalDateTime?): String? {
 
 private fun scheduledGlance(c: Consultation): String {
     val d = c.scheduledAt() ?: return ""
-    val date = d.toLocalDate(); val today = LocalDate.now()
+    val date = d.toLocalDate(); val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     val day = when (date) {
         today -> "Today"
         today.plusDays(1) -> "Tomorrow"

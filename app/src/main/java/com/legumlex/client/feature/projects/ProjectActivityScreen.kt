@@ -136,7 +136,7 @@ fun ProjectActivityScreen(projectId: String, onBack: () -> Unit, embedded: Boole
 @Composable
 private fun ActivityReady(items: List<ProjectActivityItem>) {
     if (items.isEmpty()) { ActEmpty(); return }
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     // Activity comes newest-first; groupBy preserves that day order.
     val groups = remember(items) { items.groupBy { it.dateAdded?.toLocalDate() } }
 

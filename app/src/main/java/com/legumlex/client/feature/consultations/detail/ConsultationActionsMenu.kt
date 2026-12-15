@@ -214,7 +214,7 @@ private fun ReschedulePreferredSheet(
     // The Material date picker works in UTC midnights: convert with UTC both
     // ways, or the chosen day shifts by one west of Greenwich.
     val zone = ZoneId.of("UTC")
-    val today = LocalDate.now()
+    val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     val initEpochMillis = (initialDate?.takeIf { !it.isBefore(today) } ?: today)
         .atStartOfDay(zone).toInstant().toEpochMilli()
     val datePickerState = rememberDatePickerState(

@@ -301,20 +301,23 @@ fun CounselWall() {
     var wallet by remember { mutableStateOf<CreditsData?>(null) }
     var deposit by remember { mutableStateOf<DepositSeed?>(null) }   // REQ-106 A6: the pill and a Quick Load circle open the deposit sheet
     var tick by remember { mutableStateOf(0) }
+    // REQ-112 A4: a failed read of the wallet says so and offers Try Again (the wall cannot be dismissed).
+    var failed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
+            failed = null
             wallet = c
             BoardHub.applyBalance(c.balance)
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
-        }
+        }.onFailure { failed = it.boardMessage() }
     }
     androidx.compose.runtime.DisposableEffect(deposit != null) { BoardHub.holdWall(deposit != null); onDispose { BoardHub.holdWall(false) } }
-    val open = { seed: DepositSeed -> if (view.custom != null) deposit = seed }
+    val open = { seed: DepositSeed -> if (view.custom != null) deposit = seed else { failed = "Credit packs could not be loaded just now."; tick++ } }
     WallDrawer(null) { WallBody(
         title = "Load Credits",
         lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
         rows = emptyList(), info = view.paywall?.message.orEmpty(),
-        buttons = emptyList(), busy = false, note = null, art = null,
+        buttons = if (failed != null && wallet == null) listOf(WallButton("Try Again") { failed = null; tick++ }) else emptyList(), busy = false, note = if (wallet == null) failed else null, art = null,
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))

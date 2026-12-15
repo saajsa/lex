@@ -146,7 +146,7 @@ private fun ProjectsReady(
     onFilter: (ProjectFilter) -> Unit,
     onOpenProject: (String) -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val active = remember(projects) { projects.filterNot { it.isFinished() } }
     val finished = remember(projects) { projects.filter { it.isFinished() } }
     val shown = remember(filter, projects) {
@@ -413,7 +413,7 @@ private fun Avatar(m: TeamMember, size: androidx.compose.ui.unit.Dp, ring: Boole
 
 /** "3 Aug" this year, "3 Aug 2027" otherwise. */
 private fun sdate(d: LocalDate): String =
-    if (d.year == LocalDate.now().year) d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)) else pdate(d)
+    if (d.year == LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST).year) d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)) else pdate(d)
 
 private fun pdate(d: LocalDate): String = d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))
 

@@ -130,7 +130,7 @@ private val ShortDate = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy
 private val SinceDate = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
 
 private fun dueLabel(d: java.time.LocalDate?): String {
-    val today = java.time.LocalDate.now()
+    val today = java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     return when {
         d == null -> ""
         d.isBefore(today) -> "Overdue · " + SinceDate.format(d)
@@ -160,7 +160,7 @@ private fun DayFeed(
     onMarkAll: () -> Unit,
     onOpen: (AppNotification) -> Unit,
 ) {
-    val today = remember { java.time.LocalDate.now() }
+    val today = remember { java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val first = today.minusDays(SpanDays - 1)
     val waiting = items.filter { it.type == NotifType.ATTENTION }
     val news = items.filterNot { it.type == NotifType.ATTENTION }

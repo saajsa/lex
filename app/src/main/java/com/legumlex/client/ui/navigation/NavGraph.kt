@@ -117,6 +117,7 @@ fun LegumNavGraph(navController: NavHostController) {
             SplashScreen(
                 onTimeout = {
                     scope.launch {
+                        val t0 = System.currentTimeMillis()
                         val signedIn = !tokens.read().isNullOrBlank()
                         tokens.loadRole()
                         // A lead asks the firm where they stand: approved since
@@ -124,7 +125,8 @@ fun LegumNavGraph(navController: NavHostController) {
                         var lead = signedIn && com.legumlex.client.data.auth.SessionRole.isLead
                         if (lead) {
                             val auth = AuthRepository(ApiClient.get(context), tokens, context.cacheDir)
-                            if (kotlinx.coroutines.withTimeoutOrNull(4_000) { auth.leadStanding() } == "client") lead = false
+                            // REQ-112: never cancelled (lead/me hands the client token over once; a cancelled call would lose it). The HTTP timeout bounds the wait.
+                            if (auth.leadStanding() == "client") lead = false
                         }
                         // A client's workspaces are asked at every opening: more than one means choosing.
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
@@ -132,7 +134,9 @@ fun LegumNavGraph(navController: NavHostController) {
                         // REQ-103 A5: no sign-in: the remembered side's splash, or the choice screen.
                         if (!signedIn) com.legumlex.client.feature.auth.VersusImages.warm(context)
                         val side = com.legumlex.client.feature.auth.launchSide(com.legumlex.client.feature.auth.SharedSideFlag(context), signedIn)
-                        val to = when { !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        // A401 met while opening: the sign-in is over, go to sign-in (the shell skips Splash).
+                        val over = signedIn && com.legumlex.client.data.auth.SessionEvents.endedSince(t0)
+                        val to = when { over -> Route.Login.path; !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
                         }

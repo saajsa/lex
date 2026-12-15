@@ -96,7 +96,7 @@ private fun statusIcon(s: InvoiceStatus): ImageVector = when (s) {
 
 /** Human status line for the pill — "Overdue · 5 days", "Due in 4 days", … */
 private fun statusLabel(inv: Invoice): String {
-    val today = LocalDate.now()
+    val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     return when (inv.status) {
         InvoiceStatus.PAID      -> "Paid In Full"
         InvoiceStatus.PARTIAL   -> "Partially Paid"
@@ -134,6 +134,7 @@ fun InvoiceDetailScreen(invoiceId: String, onBack: () -> Unit) {
     )
     val state by vm.state.collectAsState()
     val pay by vm.pay.collectAsState()
+    val payFailed by vm.payFailed.collectAsState()
     val snack = remember { SnackbarHostState() }
     // A payment made in the app (CheckoutActivity) comes back confirmed: say what came of it.
     LaunchedEffect(invoiceId) {
@@ -163,7 +164,7 @@ fun InvoiceDetailScreen(invoiceId: String, onBack: () -> Unit) {
             when (val s = state) {
                 is InvoiceDetailUiState.Loading -> Skeleton()
                 is InvoiceDetailUiState.Error   -> ErrorView(s.message, vm::load)
-                is InvoiceDetailUiState.Ready   -> Sheet(state = s, pay = pay)
+                is InvoiceDetailUiState.Ready   -> Sheet(state = s, pay = pay, payFailed = payFailed, onRetryPay = vm::loadPay)
             }
         }
     }
@@ -177,6 +178,8 @@ fun InvoiceDetailScreen(invoiceId: String, onBack: () -> Unit) {
 private fun Sheet(
     state: InvoiceDetailUiState.Ready,
     pay: PayOptions?,
+    payFailed: Boolean = false,
+    onRetryPay: () -> Unit = {},
 ) {
     val detail = state.detail
     val inv = detail.invoice
@@ -198,7 +201,7 @@ private fun Sheet(
                 StatusPill(inv)
                 if (!inv.projectName.isNullOrBlank()) MatterBlock(inv)
                 BalanceHero(detail)
-                ActionStack(state, pay)
+                ActionStack(state, pay, payFailed, onRetryPay)
                 AmountSummary(detail)
                 PaymentsSection(detail)
                 ExpandableBreakdown(detail)
@@ -375,7 +378,7 @@ private fun HeroSub(label: String, value: String, valueColor: Color, modifier: M
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActionStack(state: InvoiceDetailUiState.Ready, pay: PayOptions?) {
+private fun ActionStack(state: InvoiceDetailUiState.Ready, pay: PayOptions?, payFailed: Boolean = false, onRetryPay: () -> Unit = {}) {
     val context = LocalContext.current
     val inv = state.detail.invoice
     val sym = inv.currencySymbol
@@ -387,7 +390,7 @@ private fun ActionStack(state: InvoiceDetailUiState.Ready, pay: PayOptions?) {
             // The amount (all or part, when the firm allows) and the gateway are
             // chosen here; CheckoutActivity carries the payment and returns once
             // it is confirmed.
-            PayInline(inv, pay)
+            PayInline(inv, pay, payFailed, onRetryPay)
             Spacer(Modifier.height(11.dp))
             GhostRow(context, inv, settled = false)
         } else {
@@ -398,7 +401,7 @@ private fun ActionStack(state: InvoiceDetailUiState.Ready, pay: PayOptions?) {
 }
 
 @Composable
-private fun PayInline(inv: Invoice, pay: PayOptions?) {
+private fun PayInline(inv: Invoice, pay: PayOptions?, payFailed: Boolean = false, onRetry: () -> Unit = {}) {
     val context = LocalContext.current
     val sym = inv.currencySymbol
     var amount by rememberSaveable(inv.leftToPay) { mutableStateOf(plainAmount(inv.leftToPay)) }
@@ -414,7 +417,14 @@ private fun PayInline(inv: Invoice, pay: PayOptions?) {
     }
     val ready = pay != null && pay.refusal == null && pay.gateways.isNotEmpty() && problem.isEmpty()
 
-    if (pay?.refusal != null) {
+    if (pay == null && payFailed) {
+        Text("Payment options could not be loaded.", fontFamily = Inter, fontSize = 12.sp, lineHeight = 17.sp, color = LlColor.InkMuted)
+        Text("Try Again", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = LlColor.Ink,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onRetry() }.padding(vertical = 8.dp))
+    } else if (pay != null && pay.refusal == null && pay.gateways.isEmpty()) {
+        Text("Online payment is not open for this invoice. Please contact the firm to pay.", fontFamily = Inter, fontSize = 12.sp, lineHeight = 17.sp, color = LlColor.InkMuted)
+        Spacer(Modifier.height(10.dp))
+    } else if (pay?.refusal != null) {
         Text(pay.refusal, fontFamily = Inter, fontSize = 12.sp, lineHeight = 17.sp, color = LlColor.InkMuted)
         Spacer(Modifier.height(10.dp))
     } else if (pay != null) {

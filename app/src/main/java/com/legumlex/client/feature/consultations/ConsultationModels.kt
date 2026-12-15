@@ -205,7 +205,7 @@ fun Consultation.needsAction(): Boolean {
         hasUnreadReplies -> true
         kind == ConsultationKind.DOC_REQUEST && pendingDocCount > 0 -> true
         kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null -> {
-            val now = LocalDateTime.now()
+            val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
             val sched = LocalDateTime.of(scheduledDate, scheduledTime ?: LocalTime.NOON)
             val hours = ChronoUnit.HOURS.between(now, sched)
             hours in -1..24 // 24h before to during
@@ -233,7 +233,7 @@ fun Consultation.isScheduledUpcoming(): Boolean {
     if (status == ConsultationStatus.SCHEDULED) return true
     if (kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null) {
         val d = scheduledAt() ?: return false
-        return d.isAfter(LocalDateTime.now())
+        return d.isAfter(LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST))
     }
     return false
 }
@@ -280,7 +280,7 @@ fun Consultation.nextActionLabel(): String? = when {
     kind == ConsultationKind.DOC_REQUEST && pendingDocCount > 0 ->
         "$pendingDocCount document${if (pendingDocCount == 1) "" else "s"} left to upload"
     kind == ConsultationKind.DIGITAL_OFFICE && scheduledDate != null ->
-        scheduledAt()?.let { sessionHint(it, LocalDateTime.now()) }
+        scheduledAt()?.let { sessionHint(it, LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)) }
     else -> null
 }
 

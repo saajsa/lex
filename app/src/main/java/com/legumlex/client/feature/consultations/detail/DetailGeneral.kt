@@ -110,7 +110,7 @@ fun DetailGeneral(
                 onChange = { composing = it },
                 onSend = {
                     val msg = composing.trim()
-                    if (msg.isNotBlank()) { vm.sendReply(msg); composing = "" }
+                    if (msg.isNotBlank()) { vm.sendReply(msg) { if (composing.isBlank()) composing = it }; composing = "" }
                 },
                 onAttach = { filePicker.launch(arrayOf("*/*")) },
                 onNewConsultation = onNewConsultation,
@@ -496,7 +496,7 @@ private fun Thread(
 
 @Composable
 private fun DaySeparator(date: LocalDate) {
-    val label = if (date == LocalDate.now()) "Today · ${date.format(daySepFmt)}" else date.format(daySepFullFmt)
+    val label = if (date == LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) "Today · ${date.format(daySepFmt)}" else date.format(daySepFullFmt)
     Row(
         Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 15.dp),
         verticalAlignment = Alignment.CenterVertically,

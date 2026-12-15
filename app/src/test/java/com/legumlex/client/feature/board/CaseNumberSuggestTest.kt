@@ -64,7 +64,7 @@ class CaseNumberSuggestTest {
         assertEquals("In Your Diary · 9 Cases", courtMeta(s.courtsMine[0])); assertEquals("In Your Diary · 1 Case", courtMeta(SuggestCourt("x", "y", "Moga", 1))); assertEquals("Moga", courtMeta(s.courtsOther[0]))
         assertEquals("CC/52/2025", caseLabel("CC", "52", "2025")); assertEquals("?/52/?", caseLabel("", "52", ""))
         assertEquals(listOf("Connecting To eCourts", "Searching Chief Judicial Magistrate", "Matching CC 52 Of 2025", "Ranking Against Your Clients"), searchTicks("Chief Judicial Magistrate, Moga", "CC", "52", "2025"))
-        assertEquals("4 Matches · 0.6 Credit Used", matchesHeader(4, false)); assertEquals("1 Match · No Charge Today", matchesHeader(1, true))
+        assertEquals("4 Matches · 0.6 Credit Used", matchesHeader(4, false, 6)); assertEquals("4 Matches · Credits Used", matchesHeader(4, false)); assertEquals("1 Match · No Charge Today", matchesHeader(1, true))
     }
 
     @Test fun refusedFieldGoesBack() {

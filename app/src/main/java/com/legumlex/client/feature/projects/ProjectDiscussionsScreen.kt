@@ -463,7 +463,7 @@ private fun DiscError(message: String, onRetry: () -> Unit) {
 private val dayYearFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 private fun relativeAgo(ts: LocalDateTime): String {
-    val mins = ChronoUnit.MINUTES.between(ts, LocalDateTime.now())
+    val mins = ChronoUnit.MINUTES.between(ts, LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST))
     return when {
         mins < 1 -> "just now"
         mins < 60 -> "${mins}m ago"

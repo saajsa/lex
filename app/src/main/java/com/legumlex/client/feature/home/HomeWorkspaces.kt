@@ -74,7 +74,7 @@ import com.legumlex.client.ui.theme.Lex
  */
 @Composable
 internal fun HomeHeader(dateLabel: String, greeting: String, trailing: (@Composable () -> Unit)? = null) {
-    val today = java.time.LocalDate.now()
+    val today = java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         // REQ-048: the Digital Office button on the day's row, top right.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

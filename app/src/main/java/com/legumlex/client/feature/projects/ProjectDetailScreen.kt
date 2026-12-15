@@ -122,7 +122,7 @@ private fun ProjectDetailReady(
     val settings = detail.settings
     val pid = detail.summary.id
     val st = detail.summary.stages
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val actionInFlight by vm.actionInFlight.collectAsState()
 
     var seg by rememberSaveable(pid) { mutableStateOf("open") }
@@ -174,11 +174,12 @@ private fun ProjectDetailReady(
 
     if (showSheet) {
         // The app's wizard, full screen over the project (owner, 2026-10-24).
+        var taskError by remember { mutableStateOf<String?>(null) }
         com.legumlex.client.ui.components.WizardDialog(onDismiss = { showSheet = false }) {
             CreateTaskSheet(
-                projectName = detail.summary.name, milestones = s.milestones, inFlight = actionInFlight,
+                projectName = detail.summary.name, milestones = s.milestones, inFlight = actionInFlight, error = taskError,
                 onCancel = { showSheet = false },
-                onSubmit = { name, start, due, prio, ms, desc -> vm.createTask(name, start, due, prio, ms, desc, onDone = { showSheet = false }) },
+                onSubmit = { name, start, due, prio, ms, desc -> taskError = null; vm.createTask(name, start, due, prio, ms, desc, onDone = { showSheet = false }, onFailed = { taskError = it }) },
             )
         }
     }
@@ -486,7 +487,7 @@ private fun TaskRow(t: TaskSummary, onClick: () -> Unit) {
                 if (t.commentsCount > 0) add("${t.commentsCount} comment${if (t.commentsCount == 1) "" else "s"}")
                 t.milestoneName?.let { add(it) }
                 // A due date gone by says so, as the project card does.
-                t.dueDate?.let { add(if (it.isBefore(java.time.LocalDate.now()) && t.status != TaskStatus.Complete) "Due date passed ${it.let(::sday)}" else "Due ${it.let(::sday)}") }
+                t.dueDate?.let { add(if (it.isBefore(java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) && t.status != TaskStatus.Complete) "Due date passed ${it.let(::sday)}" else "Due ${it.let(::sday)}") }
             }.joinToString("  ·  ")
             if (meta.isNotBlank()) Text(meta, fontFamily = Inter, fontSize = 10.sp, color = Lex.colors.mutedForeground, modifier = Modifier.padding(top = 8.dp))
         }
@@ -500,7 +501,7 @@ private fun TaskRow(t: TaskSummary, onClick: () -> Unit) {
 
 @Composable
 private fun CreateTaskSheet(
-    projectName: String, milestones: List<Milestone>, inFlight: Boolean,
+    projectName: String, milestones: List<Milestone>, inFlight: Boolean, error: String? = null,
     onCancel: () -> Unit,
     onSubmit: (name: String, startDate: String, dueDate: String?, priority: Int, milestone: Int, description: String?) -> Unit,
 ) {
@@ -512,7 +513,7 @@ private fun CreateTaskSheet(
     var desc by rememberSaveable { mutableStateOf("") }
     var priority by rememberSaveable { mutableIntStateOf(2) }
     var milestoneId by rememberSaveable { mutableStateOf<String?>(null) }
-    var start by remember { mutableStateOf(LocalDate.now()) }
+    var start by remember { mutableStateOf(LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) }
     var due by remember { mutableStateOf<LocalDate?>(null) }
     val steps = listOf("Details", "Priority", "Dates", "Review")
     val milestone = milestones.firstOrNull { it.id == milestoneId }
@@ -533,7 +534,7 @@ private fun CreateTaskSheet(
         saving = inFlight,
         saveLabel = "Create Task",
         savingLabel = "Creating…",
-        error = null,
+        error = error,
         onClose = onCancel,
         onStep = { step = it },
         onSave = { onSubmit(name.trim(), start.format(iso), due?.format(iso), priority, milestone?.id?.let { jInt(it) } ?: 0, desc.trim().ifBlank { null }) },
@@ -702,7 +703,7 @@ private val dowFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM"
 private val dayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 
 /** "11 Aug" this year, "19 Nov 2025" otherwise, so a stage list reads in order. */
-private fun sday(d: LocalDate): String = if (d.year == LocalDate.now().year) d.format(dayFmt) else d.format(dayYearFmt)
+private fun sday(d: LocalDate): String = if (d.year == LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST).year) d.format(dayFmt) else d.format(dayYearFmt)
 private val dayYearFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 @androidx.compose.runtime.Composable private fun statusTone(s: ProjectStatus): Pair<Color, Color> = when (s) {

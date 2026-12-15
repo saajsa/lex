@@ -14,7 +14,7 @@ internal fun formatDate(d: LocalDate): String =
     d.format(DateTimeFormatter.ofPattern("d MMM"))
 
 internal fun relativeAgo(ts: LocalDateTime): String {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val mins = ChronoUnit.MINUTES.between(ts, now)
     return when {
         mins < 1            -> "just now"

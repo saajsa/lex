@@ -185,6 +185,7 @@ fun ImportWizard(onClose: () -> Unit, onDone: (ImportDone) -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 }
+                previewNotes(p).forEach { Spacer(Modifier.height(10.dp)); Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                 if (p.errors.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp)); WizardLabel("Problems")
                     p.errors.take(5).forEach { Text("Row ${it.row}: ${it.message}", color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp)) }
@@ -222,11 +223,12 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
-    var step by rememberSaveable { mutableStateOf(0) }
+    var step by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) 1 else 0) }
     var cnr by rememberSaveable { mutableStateOf("") }
     var cost by remember { mutableStateOf<Int?>(null) }
     var checkCost by remember { mutableStateOf<Int?>(null) }
-    var lookup by remember { mutableStateOf<CnrLookup?>(null) }
+    // REQ-112 A1: a paid lookup is kept (2 h) across rotation, a closed wizard and a dead process.
+    var lookup by remember { mutableStateOf(PaidStash.lookup(context)) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<String?>(null) }
@@ -241,13 +243,13 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
         saving = true; error = null; code = null; note = null
         scope.launch {
             repo.cnrLookup(cnr.trim())
-                .onSuccess { lookup = it; BoardHub.applyBalance(it.balance); step = 1 }
+                .onSuccess { lookup = it; PaidStash.save(context, it); BoardHub.applyBalance(it.balance); step = 1 }
                 .onFailure { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { find() } }
             saving = false
         }
     }
 
-    WizardDialog(onDismiss = onClose) {
+    WizardDialog(onDismiss = { if (!saving) onClose() }) {
         WizardFrame(
             title = "Add By CNR", steps = listOf("Find", "Add"), step = at, ready = at == 1 || cnr.length == 16,
             saving = saving, savingLabel = if (at == 0) "Reading The Court Record…" else "Adding…",
@@ -260,11 +262,11 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
                     saving = true; error = null; code = null
                     scope.launch {
                         repo.cnrConfirm(l.lookupId)
-                            .onSuccess { onAdded(it, l.balance) }
+                            .onSuccess { PaidStash.clear(context); onAdded(it, l.balance) }
                             .onFailure {
                                 error = it.boardMessage(); code = it.boardCode()
                                 // An expired lookup (2 hours) starts again at the CNR; the server's words are kept on screen.
-                                if (code == "lookup_expired") { lookup = null; step = 0 }
+                                if (code == "lookup_expired") { PaidStash.clear(context); lookup = null; step = 0 }
                             }
                         saving = false
                     }
@@ -290,7 +292,7 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
                 Text(cnrAddLine(l.charged), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(14.dp))
                 // Not This Case: no call; the credits used to find it are kept (said plainly).
-                LegumSecondaryButton("Not This Case", { lookup = null; cnr = ""; error = null; note = notThisCaseNote(l.charged); step = 0 }, enabled = !saving)
+                LegumSecondaryButton("Not This Case", { PaidStash.clear(context); lookup = null; cnr = ""; error = null; note = notThisCaseNote(l.charged); step = 0 }, enabled = !saving)
             }
         }
     }
@@ -471,7 +473,7 @@ fun AddCnrWizard(caseId: Int, caseName: String, onClose: () -> Unit, onDone: (Bo
 /** Where the counsel sits: address, then city and PIN code, then (REQ-109 A4) Where You Practise. The web's wizard, its wording and limits. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptions: List<String> = emptyList(), homeDistrict: String = "", startAtDistrict: Boolean = false) {
+fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptions: List<String> = emptyList(), homeDistrict: String = "", startAtDistrict: Boolean = false, addressNow: String = "", cityNow: String = "", zipNow: String = "") {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -479,9 +481,9 @@ fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptio
     // Only the district: the server keeps every field not sent, so the address is not touched.
     val only = startAtDistrict && withDistrict
     var step by rememberSaveable { mutableStateOf(if (startAtDistrict && withDistrict) 2 else 0) }
-    var address by rememberSaveable { mutableStateOf("") }
-    var city by rememberSaveable { mutableStateOf("") }
-    var zip by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf(addressNow) }
+    var city by rememberSaveable { mutableStateOf(cityNow) }
+    var zip by rememberSaveable { mutableStateOf(zipNow) }
     var district by rememberSaveable { mutableStateOf(homeDistrict) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -494,7 +496,7 @@ fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptio
             onSave = {
                 saving = true; error = null
                 scope.launch {
-                    (if (only) repo.districtSave(district) else repo.chambersSave(address, city, zip, if (withDistrict) district else null)).onSuccess(onSaved).onFailure {
+                    (if (only) repo.districtSave(district) else repo.chambersSave(address, chambersChanged(city, cityNow), chambersChanged(zip, zipNow), if (withDistrict) district else null)).onSuccess(onSaved).onFailure {
                         error = it.boardMessage()
                         if (it.boardCode() == "address") step = 0
                         if (it.boardCode() == "district") step = 2
@@ -526,6 +528,24 @@ fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptio
         }
     }
 }
+
+/** REQ-112 A2: a city or PIN is sent only when the counsel changed it from what is stored; an untouched blank is never sent over a stored value. */
+internal fun chambersChanged(now: String, stored: String): String? = if (now.trim() == stored.trim()) null else now
+
+/** REQ-112 A8: the cases an import left out, in the server's words (up to five named); empty when it added them all or the server says nothing. */
+internal fun notAddedText(d: ImportDone): String {
+    val n = maxOf(d.notAddedCount, d.notAdded.size)
+    if (n == 0) return ""
+    val head = "${creditsText(n)} ${if (n == 1) "case was" else "cases were"} not added" + if (d.cap > 0) " (one import takes up to ${creditsText(d.cap)} new CNRs)." else "."
+    return head + d.notAdded.take(5).joinToString("") { "\n${it.ref.ifBlank { "A row" }}: ${it.reason}" }
+}
+
+/** The preview's note on a file with more new CNRs than one import takes, and on credits that do not cover every check. */
+internal fun previewNotes(p: ImportPreview): List<String> = listOfNotNull(
+    if (p.overLimit > 0 && p.cap > 0) "${creditsText(p.overLimit)} more ${if (p.overLimit == 1) "case" else "cases"} are over the limit of ${creditsText(p.cap)} new CNRs in one import. Bring them in another import." else null,
+    if (p.refused > 0) "${creditsText(p.refused)} ${if (p.refused == 1) "row" else "rows"} cannot be added." else null,
+    p.cost?.takeIf { it.cases > 0 && it.covers < it.cases }?.let { "Your credits cover ${creditsText(it.covers)} of ${creditsText(it.cases)} checks." },
+)
 
 /** The line shown after an import is confirmed, in the web's words. */
 fun importDoneLine(d: ImportDone): String {
@@ -560,7 +580,7 @@ fun ImportFlow(onClose: () -> Unit, onChanged: () -> Unit) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = {},
             title = { Text("Cases Imported") },
-            text = { Text(importDoneLine(d)) },
+            text = { Text(importDoneLine(d) + notAddedText(d).let { if (it.isBlank()) "" else "\n\n$it" }) },
             confirmButton = {
                 TextButton({
                     done = null

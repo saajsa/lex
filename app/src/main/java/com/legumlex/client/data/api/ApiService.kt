@@ -967,10 +967,6 @@ interface ApiService {
     @POST("board/cases/{id}/date/accept")
     suspend fun boardDateAccept(@Path("id") id: String): Map<String, Any?>
 
-    /** Keep My Date: the counsel's date stays and eCourts' answer is not asked about again. */
-    @POST("board/cases/{id}/date/keep")
-    suspend fun boardDateKeep(@Path("id") id: String): Map<String, Any?>
-
     @GET("board/day")
     suspend fun boardDay(@Query("date") date: String): Map<String, Any?>
 

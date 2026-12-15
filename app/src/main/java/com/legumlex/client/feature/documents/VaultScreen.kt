@@ -618,7 +618,7 @@ private fun StepEmpty(header: String, body: String) {
 // Open with viewer
 // =============================================================================
 
-private fun openWithViewer(context: android.content.Context, file: File, mimeType: String?) {
+internal fun openWithViewer(context: android.content.Context, file: File, mimeType: String?) {
     val authority = "${context.packageName}.fileprovider"
     val uri: Uri = try {
         FileProvider.getUriForFile(context, authority, file)
@@ -641,7 +641,7 @@ private fun openWithViewer(context: android.content.Context, file: File, mimeTyp
 }
 
 internal fun relativeAgo(ts: LocalDateTime): String {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val mins = ChronoUnit.MINUTES.between(ts, now)
     return when {
         mins < 1               -> "just now"

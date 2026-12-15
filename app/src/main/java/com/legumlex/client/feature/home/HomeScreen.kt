@@ -733,7 +733,7 @@ private fun DismissBackground(direction: SwipeToDismissBoxValue) {
 
 @Composable
 private fun ActionMetaChip(item: ActionItem) {
-    val today = LocalDate.now()
+    val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     val (label, palette) = when (item.kind) {
         ActionKind.InvoiceOverdue -> "Overdue" to StatusDanger
         ActionKind.AhcReportReady -> "New"     to StatusOngoing
@@ -915,7 +915,7 @@ private fun NextEventBlock(
                     )
                 }
                 CountdownChip(
-                    daysOut = (event.date.toEpochDay() - LocalDate.now().toEpochDay()).toInt(),
+                    daysOut = (event.date.toEpochDay() - LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST).toEpochDay()).toInt(),
                     event   = event,
                     color   = stripPalette.softText,
                 )
@@ -1033,7 +1033,7 @@ private fun NextEventBlock(
 
 @Composable
 private fun CountdownChip(daysOut: Int, event: NextEvent, color: Color) {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val label = when {
         daysOut < 0 -> "Past"
         daysOut == 0 -> todayChipLabel(event, now)
@@ -1143,7 +1143,7 @@ private fun eventLocation(event: NextEvent): String = when (event) {
 }
 
 private fun formatEventDate(date: LocalDate): String {
-    val today = LocalDate.now()
+    val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     return when (date.toEpochDay() - today.toEpochDay()) {
         0L -> "Today"
         1L -> "Tomorrow"
@@ -1439,7 +1439,7 @@ internal fun HomeError(message: String, denied: Boolean, onRetry: () -> Unit) {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 private fun greetingForNow(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val hour = java.time.LocalTime.now(com.legumlex.client.feature.board.BoardDates.IST).hour
     return when (hour) {
         in 5..11  -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -1449,12 +1449,12 @@ private fun greetingForNow(): String {
 }
 
 private fun todayDateLabel(): String =
-    LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", java.util.Locale.ENGLISH))
+    LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", java.util.Locale.ENGLISH))
 
 // Opens the system "new calendar event" sheet (Google Calendar etc.),
 // pre-filled from a NextEvent. Used by the event's "Add To Calendar" (no alarm).
 private fun launchCalendarInsert(context: Context, event: NextEvent, withAlarm: Boolean) {
-    val zone  = ZoneId.systemDefault()
+    val zone  = com.legumlex.client.feature.board.BoardDates.IST
     val start = event.date.atTime(event.time ?: LocalTime.of(9, 0))
     val beginMillis = start.atZone(zone).toInstant().toEpochMilli()
     val endMillis = when (event) {

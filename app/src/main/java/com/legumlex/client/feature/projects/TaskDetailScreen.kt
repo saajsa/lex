@@ -97,7 +97,7 @@ fun TaskDetailScreen(taskId: String, canComment: Boolean = true, onBack: () -> U
 
 @Composable
 private fun TaskReady(task: TaskDetail, canComment: Boolean, posting: Boolean, onPost: (String) -> Unit, onBack: () -> Unit) {
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val complete = task.status == TaskStatus.Complete
     val awaiting = task.status == TaskStatus.AwaitingFeedback
 

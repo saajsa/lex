@@ -30,6 +30,7 @@ enum class DocCategory(
     LEGAL_NOTICE  ("Notices",       "legal_notice",   Icons.AutoMirrored.Outlined.Send),
     CONSULTATION  ("Sessions",      "consultation",   Icons.Outlined.Forum),
     AGREEMENT     ("Agreements",    "clm_contract",   Icons.Outlined.Handshake),
+    SIGNED        ("Signed Copies", "register",     Icons.Outlined.Handshake),
     DRAFT         ("Drafts",        "agreement_draft",Icons.AutoMirrored.Outlined.Article),
     SHARED        ("Shared",        "client",         Icons.Outlined.Share);
 
@@ -40,6 +41,7 @@ enum class DocCategory(
             "legal_notice"     -> LEGAL_NOTICE
             "consultation"     -> CONSULTATION
             "clm_contract"     -> AGREEMENT
+            "register"         -> SIGNED
             "agreement_draft"  -> DRAFT
             "client"           -> SHARED
             else               -> ALL

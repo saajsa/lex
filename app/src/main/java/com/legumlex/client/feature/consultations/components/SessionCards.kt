@@ -197,7 +197,7 @@ private fun CardDocReqBody(c: Consultation) {
 @Composable
 private fun CardDigitalBody(c: Consultation) {
     val sched = c.scheduledAt()
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val countdown = sched?.let {
         val mins = ChronoUnit.MINUTES.between(now, it)
         when {
@@ -374,7 +374,7 @@ private fun RiskThumbnail(level: RiskLevel) {
 }
 
 private fun relativeAgoShort(ts: LocalDateTime): String {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val mins = ChronoUnit.MINUTES.between(ts, now)
     return when {
         mins < 1               -> "now"

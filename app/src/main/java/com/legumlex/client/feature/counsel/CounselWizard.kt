@@ -72,7 +72,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
     var notice by remember { mutableStateOf("") }
     val f = rememberSaveable(saver = FieldsSaver) { mutableStateMapOf<String, String>() }
     var terms by rememberSaveable { mutableStateOf(false) }
-    var phone by remember { mutableStateOf(OnbPhone()) }
+    var phone by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = com.legumlex.client.feature.lead.OnbPhoneSaver) { mutableStateOf(OnbPhone()) }
     var target by rememberSaveable { mutableStateOf(CERT) }
     // The picked file is kept, so a failed upload is retried without choosing it again.
     var progress by remember { mutableStateOf<Float?>(null) }
@@ -112,7 +112,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
             review = r
             if (f.isEmpty()) {
                 f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar
-                f["pan_number"] = r.pan; f["state"] = r.state
+                f["pan_number"] = r.pan; f["state"] = r.state; f["district"] = r.district
             }
             step = 2
         }.onFailure { error = it.message.orEmpty() }
@@ -120,7 +120,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
     }
     // After a rotation the typed fields are kept; the readings are asked for again.
     LaunchedEffect(step, standing != null) { if (step in 2..4 && review == null && standing?.onb?.allUploaded == true) {
-        repo.review().onSuccess { review = it; if (f.isEmpty()) { f["full_name"] = it.fullName; f["enrollment_number"] = it.enrolment; f["state_bar_council"] = it.stateBar; f["pan_number"] = it.pan; f["state"] = it.state } }
+        repo.review().onSuccess { review = it; if (f.isEmpty()) { f["full_name"] = it.fullName; f["enrollment_number"] = it.enrolment; f["state_bar_council"] = it.stateBar; f["pan_number"] = it.pan; f["state"] = it.state; f["district"] = it.district } }
     } }
 
     fun saveReview() = scope.launch {
@@ -128,7 +128,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
         repo.saveReview(mapOf(
             "full_name" to f["full_name"].orEmpty(), "enrollment_number" to f["enrollment_number"].orEmpty(),
             "state_bar_council" to f["state_bar_council"].orEmpty(), "pan_number" to f["pan_number"].orEmpty(), "state" to f["state"].orEmpty(),
-        )).onSuccess { standing = it; step = 3 }.onFailure { error = it.message.orEmpty() }
+        ) + districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) }.orEmpty()).onSuccess { standing = it; step = 3 }.onFailure { error = it.message.orEmpty() }
         busy = ""
     }
 
@@ -163,7 +163,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
             when {
                 field == "phonenumber" || field == "phone_verify" || field == "phone_taken" -> { if (field == "phone_verify") phone = phone.copy(verified = null); step = 3 }
                 field == "pan_number" || field == "pan_taken" -> step = 2
-                field == "enrollment_number" || field == "bar_number" || field == "bar_number_taken" || field == "full_name" || field == "state" -> step = 2
+                field == "enrollment_number" || field == "bar_number" || field == "bar_number_taken" || field == "full_name" || field == "state" || field == "district" -> step = 2
             }
         }
         busy = ""
@@ -213,6 +213,10 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
                 Field(f, "state_bar_council", "State Bar Council", "The council that enrolled you.")
                 if (r?.panLocked == true) Locked("PAN", f["pan_number"].orEmpty(), "Read from your PAN card.") else Field(f, "pan_number", "PAN", "Ten characters, like ABCDE1234F.", upper = true)
                 WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
+                // REQ-112 A9: Where You Practise, as the web asks it; shown once the server offers districts for the state.
+                r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
+                    WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                }
             }
             3 -> {
                 WizardHeading("Confirm your mobile", "A code is sent to it. You can sign in with it afterwards.")
@@ -246,7 +250,8 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
                 WizardRows(listOfNotNull(
                     "Name" to f["full_name"].orEmpty(), "Enrolment Number" to f["enrollment_number"].orEmpty(),
                     f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
-                    "PAN" to f["pan_number"].orEmpty(), "State" to f["state"].orEmpty(), "Mobile" to (phone.verified ?: "+" + digits()),
+                    "PAN" to f["pan_number"].orEmpty(), "State" to f["state"].orEmpty(),
+                    districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { "Where You Practise" to it }, "Mobile" to (phone.verified ?: "+" + digits()),
                 ))
                 Spacer(Modifier.height(14.dp))
                 WizardTick(terms, "I confirm these details are correct and the documents are genuine and mine. I understand the firm verifies my enrolment.") { terms = it }

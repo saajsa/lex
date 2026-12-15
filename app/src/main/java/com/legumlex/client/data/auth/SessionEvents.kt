@@ -14,7 +14,14 @@ object SessionEvents {
 
     val notice = MutableStateFlow<String?>(null)
 
+    // When the last refusal came; Splash compares it with its own start so an
+    // expired sign-in met while opening goes to sign-in, not an empty Home.
+    @Volatile var endedAt = 0L
+
+    fun endedSince(t0: Long) = endedAt >= t0
+
     fun end() {
+        endedAt = System.currentTimeMillis()
         notice.value = "Your session has ended. Please sign in again."
         _ended.tryEmit(Unit)
     }

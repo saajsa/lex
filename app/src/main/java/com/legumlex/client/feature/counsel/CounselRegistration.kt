@@ -40,6 +40,8 @@ data class CounselReview(
     val state: String, val states: List<String>, val unread: List<String>,
     /** Add Counsel Workspace (REQ-085): no PAN on the account, so Review asks for it and review POST carries pan_number. */
     val panNeeded: Boolean = false,
+    /** REQ-112 A9 (optional): Where You Practise: the saved district and, per state, the districts to choose from (empty until the server sends them). */
+    val district: String = "", val districts: Map<String, List<String>> = emptyMap(),
 )
 
 /** The account that opened: the client token to switch to. */
@@ -79,7 +81,12 @@ internal fun reviewOf(d: Map<String, Any?>) = CounselReview(
     d["state_bar_council"].s(), d["enrollment_date"].s(), d["pan_number"].s(), d["pan_locked"] == true,
     d["state"].s(), (d["states"] as? List<*>).orEmpty().mapNotNull { it as? String }, (d["unread"] as? List<*>).orEmpty().mapNotNull { it as? String },
     d["pan_needed"] == true,
+    d["district"].s(), (d["districts"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (k as? String)?.let { it to (v as? List<*>).orEmpty().mapNotNull { x -> x as? String } } }.toMap(),
 )
+
+/** The district to send: only one the chosen state offers (a state change drops a district that no longer fits). */
+internal fun districtFor(r: CounselReview?, state: String, picked: String): String =
+    picked.takeIf { it.isNotBlank() && r?.districts?.get(state).orEmpty().contains(it) }.orEmpty()
 
 /** The outcome a 409 begin names (code outcome_<x>, REQ-085 adds company and client_first), or null for any other refusal. */
 internal fun outcomeOf(e: Throwable): String? = (e as? CounselRefused)?.code?.takeIf { it.startsWith("outcome_") }?.removePrefix("outcome_")?.takeIf { it.isNotBlank() }

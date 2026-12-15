@@ -185,7 +185,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                 if (x.needsEye && x.ecourtsDate != null && live) {
                     NeedsEyeCard(
                         listOf(NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate)), today,
-                        onKeep = { answering = it to DateAnswer.KeepMine }, onAccept = { answering = it to DateAnswer.EcourtsRight },
+                        onAccept = { answering = it to DateAnswer.EcourtsRight },
                     )
                 }
                 // Owner, 24 Nov 2026: the next date element is gone (the hearings list carries it): its share and refresh sit on the

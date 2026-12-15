@@ -111,7 +111,7 @@ class CounselHomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (_state.value !is HomeState.Ready) _state.value = HomeState.Loading
             repo.home()
-                .onSuccess { _state.value = HomeState.Ready(it) }
+                .onSuccess { _state.value = HomeState.Ready(it); if (it.accountSent) BoardHub.setNotice(it.account) }
                 .onFailure { e -> if (_state.value !is HomeState.Ready) _state.value = HomeState.Error(e.boardMessage(), e.isOffline()) }
         }
     }
@@ -182,7 +182,7 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     var editDistrict by rememberSaveable { mutableStateOf(false) }
     if (editChambers || editDistrict) ChambersWizard(
         onClose = { editChambers = false; editDistrict = false }, onSaved = { editChambers = false; editDistrict = false; onChambersSaved() },
-        districtOptions = p.districtOptions, homeDistrict = p.homeDistrict, startAtDistrict = editDistrict,
+        districtOptions = p.districtOptions, homeDistrict = p.homeDistrict, startAtDistrict = editDistrict, addressNow = p.address, cityNow = p.city, zipNow = p.zip,
     )
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
     val shape = RoundedCornerShape(12.dp)

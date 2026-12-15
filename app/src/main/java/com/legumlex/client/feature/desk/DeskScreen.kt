@@ -1055,7 +1055,7 @@ private fun DeadlineDock(error: String, onGive: (text: String, date: String) -> 
  */
 @Composable
 internal fun DeskCalendar(bounds: ClosedRange<java.time.LocalDate>?, onDay: (java.time.LocalDate?) -> Unit, clearKey: Int = 0) {
-    val today = remember { java.time.LocalDate.now() }
+    val today = remember { java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val firstDay = remember { java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek }
     var month by remember(bounds) { mutableStateOf(calStart(bounds, today)) }
     var sel by remember { mutableStateOf<java.time.LocalDate?>(null) }
@@ -1143,11 +1143,11 @@ private fun InputDock(d: Dock.Input, error: String, onPick: (text: String, isoDa
                 if (mi != null && showMissed) {
                     // I Missed It: a past calendar headed by the server's ask; a day answers in the server's words.
                     Text(mi.ask, style = body(15f, D.Ink, FontWeight.SemiBold), modifier = Modifier.padding(top = 4.dp))
-                    val past = remember(mi) { missedBounds(mi, java.time.LocalDate.now()) }
+                    val past = remember(mi) { missedBounds(mi, java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) }
                     key(mi) { DeskCalendar(past, { day -> if (day != null) onMissed(missedAnswer(mi, day)) }) }
                     MiniChips(listOf(ChipSpec(other, false, go = onType)))
                 } else {
-                    val bounds = remember(d.input) { inputBounds(d.input, java.time.LocalDate.now()) }
+                    val bounds = remember(d.input) { inputBounds(d.input, java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) }
                     // One tap on a day answers.
                     DeskCalendar(bounds, { day -> if (day != null) onPick(dateAnswer(day), day.toString()) })
                     // One row: I Missed It, then Something Else, Type It.
@@ -1221,7 +1221,7 @@ private fun KeyDatesDock(at: KdAt, how: String, onDay: (java.time.LocalDate) -> 
         // Quiet progress through the four.
         Text(progress, style = body(12f, D.Muted), modifier = Modifier.padding(top = 2.dp).semantics { contentDescription = progress })
         Text(if (at == KdAt.RECV_DATE && how == "returned") returned else q, style = body(15f, D.Ink, FontWeight.SemiBold), modifier = Modifier.padding(top = 4.dp))
-        if (at != KdAt.RECV) key(at) { DeskCalendar(kdBounds(java.time.LocalDate.now()), { day -> if (day != null) onDay(day) }) }
+        if (at != KdAt.RECV) key(at) { DeskCalendar(kdBounds(java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)), { day -> if (day != null) onDay(day) }) }
         // One row: the screen's own answers, then I Don't Know and Skip The Dates.
         MiniChips(chips + ChipSpec(dt("kd_dont_know", "I Don’t Know"), false, go = if (at == KdAt.RECV) onSkipAll else onDontKnow) + ChipSpec(dt("kd_skip_all", "Skip The Dates"), false, go = onSkipAll))
     }

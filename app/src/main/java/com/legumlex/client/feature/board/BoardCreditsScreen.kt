@@ -201,6 +201,11 @@ fun BoardCreditsScreen() {
         } else {
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
+            // REQ-112 A4: with the custom load off the packs are the way to buy (the wallet and chips only open the custom sheet).
+            if (d.creditView.custom == null) {
+                if (d.packs.isEmpty()) row { NoteLine("Credits cannot be loaded just now. Please try again later.", danger = false) }
+                else d.packs.forEach { k -> row { LegumSecondaryButton("Buy ${k.label}, ${creditsLabel(k.credits)}", { buy(k.key) }, enabled = buying == null && pending == null) } }
+            }
             if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, null, enabled = buying == null && pending == null) { q -> if (d.creditView.custom != null) deposit = DepositSeed(q.credits, q.pack) } }
             // REQ-106: the last 10 spends, then See All (the history below)
             if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }

@@ -218,7 +218,6 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     var byCnr by rememberSaveable { mutableStateOf(false) }
     var byNumber by rememberSaveable { mutableStateOf(false) }
     var byHand by rememberSaveable { mutableStateOf(false) }
-    var formatNote by rememberSaveable { mutableStateOf(false) }
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
@@ -264,10 +263,8 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
 
     if (t.empty) {
         LazyColumn(Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { DayHeading("Welcome", "Three steps to your first cause list") }
-            item { StepOne(onCnr = { byCnr = true }, onImport = { importing = true }) }
-            item { StepTwo(onSpecimen = { formatNote = true }) }
-            item { StepThree(t.credits) }
+            // REQ-112 A6: the same Start Your Diary cards as Home (REQ-111), not the old three-step Welcome.
+            item { FirstStepsBlock(FirstSteps(true, 0, t.credits.balance, 0, false), onRefresh = { tick++; onRefresh() }, onCredits = onCredits, onOpenCase = onOpenCase) }
         }
     } else Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -400,13 +397,6 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
         onRefresh()
     })
-    if (formatNote) AlertDialog(
-        onDismissRequest = { formatNote = false },
-        title = { Text("Set Your Format On The Web") },
-        text = { Text("For now, please set your cause-list format on the Legum Lex website. It will come to the app soon.") },
-        confirmButton = { TextButton({ formatNote = false }) { Text("Understood", color = Lex.colors.foreground) } },
-        containerColor = Lex.colors.card,
-    )
 }
 
 /** A search hit on the black sheet: case number and parties, the court and judge, and the next date. */
@@ -499,7 +489,7 @@ private fun LowBanner(text: String, onCredits: () -> Unit) {
 }
 
 @Composable
-internal fun NeedsEyeCard(items: List<NeedsEye>, today: LocalDate, onKeep: (NeedsEye) -> Unit, onAccept: (NeedsEye) -> Unit) {
+internal fun NeedsEyeCard(items: List<NeedsEye>, today: LocalDate, onAccept: (NeedsEye) -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(14.dp),
@@ -519,7 +509,6 @@ internal fun NeedsEyeCard(items: List<NeedsEye>, today: LocalDate, onKeep: (Need
                     Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                 }
                 IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { onAccept(c) }, look = ActionLook.Ink)
-                IconAction(Icons.Outlined.EventAvailable, "Keep my date", { onKeep(c) }, look = ActionLook.Outline)
             }
         }
     }
@@ -540,63 +529,10 @@ internal fun eyeLine(c: NeedsEye, today: LocalDate): String {
     }
 }
 
-// ---- the empty state: three steps -------------------------------------------------
-
-@Composable
-private fun StepOne(onCnr: () -> Unit, onImport: () -> Unit) {
-    val onDark = Lex.colors.primaryForeground
-    DarkCard {
-        Eyebrow("Step 1 · Bring Your Cases", color = onDark.copy(alpha = 0.8f))
-        Text(
-            "Import the case list you already keep in the eCourts app, or add a case by its CNR.",
-            style = MaterialTheme.typography.bodyLarge, color = onDark,
-        )
-        // REQ-101: while the registration is under review the paid buttons give way to the state.
-        if (awaitingApproval()) AwaitingApproval()
-        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            IconAction(Icons.Outlined.SavedSearch, "Add a case by its CNR", onCnr, look = ActionLook.OnDark, size = 48.dp)
-            IconAction(Icons.Outlined.FileUpload, "Import cases from the eCourts app", onImport, look = ActionLook.Gold, size = 48.dp)
-        }
-    }
-}
-
-@Composable
-private fun StepCard(number: Int, title: String, body: String, action: (@Composable RowScope.() -> Unit)? = null) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Lex.colors.card).border(1.dp, Lex.colors.border, shape).padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).border(1.dp, Lex.colors.ring, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-            Text(number.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-            action?.let { Row(Modifier.padding(top = 6.dp), content = it) }
-        }
-    }
-}
-
-@Composable
-private fun StepTwo(onSpecimen: () -> Unit) = StepCard(
-    2, "Set Your Cause-List Format",
-    "Upload a sample of the cause list you use. Choose its columns, portrait or landscape, and paper size.",
-) { IconAction(Icons.Outlined.UploadFile, "Upload a specimen of your cause list", onSpecimen, look = ActionLook.Outline) }
-
-/** Step 3's words: what a check costs, and no promise of credits (a held account has none yet). */
-internal fun stepThreeText(cost: Int) = "Your cause list is ready by 7 AM. Each case checked costs ${shownCost(cost)?.let { creditsLabel(it) } ?: "credits"}."
-
-@Composable
-private fun StepThree(c: TodayCredits) = StepCard(
-    3, "Your Court Check",
-    stepThreeText(c.cost),
-)
-
 // ---- Correct Date (a wizard) and eCourts Is Right (a confirm) -------------------------
 
-/** The two answers to a date eCourts disagreed about. */
-enum class DateAnswer { EcourtsRight, KeepMine }
+/** The one answer left (Keep My Date was retired on the web, REQ-079 R1b). */
+enum class DateAnswer { EcourtsRight }
 
 /** Settles one date: eCourts is right (its date is taken) or Keep my date (ours stays); the server's own refusal is shown. */
 @Composable
@@ -610,13 +546,10 @@ fun DateAnswerDialog(c: NeedsEye, answer: DateAnswer, today: LocalDate, onClose:
     val mine = BoardDates.show(c.earlierDate, today).takeIf { it.isNotBlank() }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(if (answer == DateAnswer.EcourtsRight) "eCourts Is Right?" else "Keep Your Date?") },
+        title = { Text("eCourts Is Right?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (answer == DateAnswer.EcourtsRight) "${c.heading} takes the date eCourts shows${ec?.let { ", $it" }.orEmpty()}, and stops needing a look."
-                    else "${c.heading} keeps your date${mine?.let { ", $it" }.orEmpty()}. eCourts' answer is not asked about again.",
-                )
+                Text("${c.heading} takes the date eCourts shows${ec?.let { ", $it" }.orEmpty()}, and stops needing a look.")
                 error?.let { Text(it, color = Lex.colors.danger.softText, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -624,13 +557,13 @@ fun DateAnswerDialog(c: NeedsEye, answer: DateAnswer, today: LocalDate, onClose:
             TextButton(enabled = !busy, onClick = {
                 busy = true; error = null
                 scope.launch {
-                    (if (answer == DateAnswer.EcourtsRight) repo.dateAccept(c.id) else repo.dateKeep(c.id))
+                    repo.dateAccept(c.id)
                         .onSuccess { onDone() }
                         // Already settled (on the web, or from another phone): that is the answer wanted, so reload.
                         .onFailure { if (alreadySettled(it)) onDone() else error = it.boardMessage() }
                     busy = false
                 }
-            }) { Text(if (busy) "Saving…" else if (answer == DateAnswer.EcourtsRight) "Accept Its Date" else "Keep My Date", color = Lex.colors.foreground) }
+            }) { Text(if (busy) "Saving…" else "Accept Its Date", color = Lex.colors.foreground) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel", color = Lex.colors.foreground) } },
         containerColor = Lex.colors.card,
@@ -654,7 +587,7 @@ fun MismatchDialog(items: List<Mismatch>, today: LocalDate, onDone: () -> Unit) 
     fun answer(m: Mismatch, a: DateAnswer) {
         busy = m.id; error = null
         scope.launch {
-            (if (a == DateAnswer.EcourtsRight) repo.dateAccept(m.id) else repo.dateKeep(m.id))
+            repo.dateAccept(m.id)
                 .onSuccess { left = left.filter { it.id != m.id } }
                 .onFailure { if (alreadySettled(it)) left = left.filter { x -> x.id != m.id } else error = it.boardMessage() }
             busy = null
@@ -674,7 +607,6 @@ fun MismatchDialog(items: List<Mismatch>, today: LocalDate, onDone: () -> Unit) 
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { if (busy == null) answer(m, DateAnswer.EcourtsRight) }, look = ActionLook.Ink)
-                            IconAction(Icons.Outlined.EventAvailable, "Keep my date", { if (busy == null) answer(m, DateAnswer.KeepMine) }, look = ActionLook.Outline)
                             if (busy == m.id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
                         }
                     }

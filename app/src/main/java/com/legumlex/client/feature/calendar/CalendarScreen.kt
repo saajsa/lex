@@ -139,7 +139,7 @@ fun CalendarScreen(
 private fun CalendarBody(hearings: List<Hearing>, onOpenHearing: (Hearing) -> Unit) {
     val spacing = LocalSpacing.current
 
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     var visibleMonth by rememberSaveable(stateSaver = YearMonthSaver) {
         mutableStateOf(YearMonth.from(today))
     }
@@ -394,7 +394,7 @@ private fun SheetHearingCard(h: Hearing, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(8.dp))
             // A past date still marked Scheduled reads Listed, as everywhere else.
-            val listed = h.date?.isBefore(java.time.LocalDate.now()) == true && h.status.label.equals("Scheduled", true)
+            val listed = h.date?.isBefore(java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)) == true && h.status.label.equals("Scheduled", true)
             StatusBadge(if (listed) "Listed" else h.statusLabel, h.status.palette)
         }
     }

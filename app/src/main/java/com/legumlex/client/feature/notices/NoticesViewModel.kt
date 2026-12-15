@@ -191,14 +191,22 @@ class NoticeDetailViewModel(app: Application) : AndroidViewModel(app) {
         repo.approve(nid)
             .onSuccess { _state.value = NoticeDetailUiState.Ready(it) }
             .onFailure { e ->
-                _approveError.value = when (e) {
-                    is HttpException -> if (e.code() == 401) "Your session has expired. Please sign in again."
-                        else if (e.code() == 403) e.apiError().message ?: NO_ACCESS
-                        else "Your response could not be sent to your advocate. Please try again shortly."
-                    is java.io.IOException -> "Your response could not be sent. Please check your connection and try again."
-                    else -> e.message?.takeIf { it.isNotBlank() } ?: "Your response could not be sent. Please try again."
-                }
+                _approveError.value = approveMessage(e)
+                // REQ-112 A8: a 409 means the notice moved on (approved, withdrawn, edited): show the server's words and read it again.
+                if (e is HttpException && e.code() == 409) repo.loadDetail(nid).onSuccess { _state.value = NoticeDetailUiState.Ready(it) }
             }
         _approving.value = false
     }
+}
+
+/** What the approve failure says; the server's own words for a refusal (403) and for a notice that moved on (409). */
+internal fun approveMessage(e: Throwable): String = when (e) {
+    is HttpException -> when (e.code()) {
+        401 -> "Your session has expired. Please sign in again."
+        403 -> e.apiError().message ?: NO_ACCESS
+        409 -> e.apiError().message ?: "This notice is no longer awaiting your approval."
+        else -> "Your response could not be sent to your advocate. Please try again shortly."
+    }
+    is java.io.IOException -> "Your response could not be sent. Please check your connection and try again."
+    else -> e.message?.takeIf { it.isNotBlank() } ?: "Your response could not be sent. Please try again."
 }

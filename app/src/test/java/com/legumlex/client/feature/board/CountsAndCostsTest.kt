@@ -10,8 +10,6 @@ import org.junit.Test
 class CountsAndCostsTest {
     @Test fun unsetCostShowsNoFigure() {
         assertNull(shownCost(0)); assertNull(shownCost(null)); assertEquals(4, shownCost(4))
-        assertEquals("Your cause list is ready by 7 AM. Each case checked costs credits.", stepThreeText(0))
-        assertEquals("Your cause list is ready by 7 AM. Each case checked costs 2 credits.", stepThreeText(2))
     }
 
     @Test fun pausedScreenUsesTheServerMessage() {

@@ -40,7 +40,7 @@ private val stampFmt = DateTimeFormatter.ofPattern("d MMM, h:mm a")
 private val dayFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 /** The time of day for today; the date and time for any other day (an item that is not from today carries its date). */
-internal fun LocalDateTime.atTime(today: java.time.LocalDate = java.time.LocalDate.now()): String =
+internal fun LocalDateTime.atTime(today: java.time.LocalDate = java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)): String =
     if (toLocalDate() == today) format(timeFmt) else format(stampFmt)
 private fun LocalDateTime.atStamp(): String = format(stampFmt)
 

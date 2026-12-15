@@ -208,7 +208,7 @@ fun ProjectFilesScreen(projectId: String, onBack: () -> Unit, embedded: Boolean 
 
 @Composable
 private fun FilesReady(s: FilesUiState.Ready, uploading: Boolean, onUpload: () -> Unit, onOpen: (ProjectFile) -> Unit) {
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST) }
     val chamber = s.files.filterNot { it.fromClient }
     val mine = s.files.filter { it.fromClient }
 

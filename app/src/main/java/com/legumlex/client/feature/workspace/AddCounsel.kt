@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.legumlex.client.feature.counsel.CounselReview
+import com.legumlex.client.feature.counsel.districtFor
 import com.legumlex.client.feature.counsel.CounselStanding
 import com.legumlex.client.feature.lead.DocCard
 import com.legumlex.client.feature.lead.Field
@@ -89,7 +90,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
     fun fill(r: CounselReview) {
         review = r
         panNeeded = r.panNeeded
-        if (f.isEmpty()) { f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar; f["state"] = r.state }
+        if (f.isEmpty()) { f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar; f["state"] = r.state; f["district"] = r.district }
     }
 
     fun upload(t: String, uri: Uri) = scope.launch {
@@ -129,7 +130,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     repo.saveReview(mapOf(
                         "full_name" to f["full_name"].orEmpty(), "enrollment_number" to f["enrollment_number"].orEmpty(),
                         "state_bar_council" to f["state_bar_council"].orEmpty(), "state" to f["state"].orEmpty(),
-                    ) + (if (panNeeded) mapOf("pan_number" to f["pan_number"].orEmpty().filterNot { it.isWhitespace() }.uppercase()) else emptyMap())).onSuccess { step = 2 }.onFailure { error = it.message.orEmpty() }
+                    ) + (districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) } ?: emptyMap()) + (if (panNeeded) mapOf("pan_number" to f["pan_number"].orEmpty().filterNot { it.isWhitespace() }.uppercase()) else emptyMap())).onSuccess { step = 2 }.onFailure { error = it.message.orEmpty() }
                     busy = ""
                 }
                 else -> {
@@ -137,7 +138,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     repo.submit().onSuccess { (_, msg) -> onAdded(msg.ifBlank { "Your Counsel workspace is open." }) }
                         .onFailure { e ->
                             error = e.message.orEmpty()
-                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" || it == "pan_number" }) step = 1
+                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" || it == "pan_number" || it == "district" }) step = 1
                         }
                     busy = ""
                 }
@@ -151,7 +152,8 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
         ready = busy.isEmpty() && !starting && (step != 0 || doc()?.uploaded == true), saving = busy == "submit" || busy == "save" || busy == "review",
         saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else "Checking…",
         error = error,
-        onClose = { scope.launch { if (busy.isEmpty()) repo.discard(); onClose() } },
+        // REQ-112 A7: closing keeps the draft on the server (begin() picks it up again); a stray tap loses nothing.
+        onClose = { onClose() },
         onStep = { i -> if (busy.isEmpty() && i <= step) { error = ""; step = i } },
         onNext = if (step < Steps.lastIndex) ({ go() }) else null,
         onSave = { go() },
@@ -192,6 +194,10 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                 else Field(f, "enrollment_number", "Enrolment Number", "Written like P&H/123/2015: state, number, year.", upper = true)
                 Field(f, "state_bar_council", "State Bar Council", "The council that enrolled you.")
                 WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
+                // REQ-112 A9: Where You Practise, as the web asks it; shown once the server offers districts for the state.
+                r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
+                    WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                }
             }
             else -> {
                 WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Trial credits follow once the firm verifies your enrolment, once per enrolment number. Your matters with the firm stay exactly as they are.")
@@ -201,6 +207,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     "Enrolment Number" to f["enrollment_number"].orEmpty(),
                     f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
                     "State" to f["state"].orEmpty(),
+                    districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { "Where You Practise" to it },
                 ))
                 Spacer(Modifier.height(14.dp))
                 WizardTick(terms, "I confirm these details are correct and the certificate is genuine and mine. I understand the firm verifies my enrolment.") { terms = it }

@@ -141,7 +141,10 @@ internal fun FirstStepsBlock(
     LaunchedEffect(Unit) { repo.credits().onSuccess { costAdd = shownCost(it.costAdd) } }
     val pager = rememberPagerState { 2 }
     val openCredits = {
-        scope.launch { repo.credits().onSuccess { c -> wallet = c; BoardHub.applyBalance(c.balance); if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView); if (c.creditView.custom != null || view.custom != null) deposit = DepositSeed(null) } }
+        scope.launch {
+            repo.credits().onSuccess { c -> wallet = c; BoardHub.applyBalance(c.balance); if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView); if (c.creditView.custom != null || view.custom != null) deposit = DepositSeed(null) }
+                .onFailure { Toast.makeText(context, it.boardMessage(), Toast.LENGTH_LONG).show() } // REQ-112 A4
+        }
         Unit
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -169,7 +172,7 @@ internal fun FirstStepsBlock(
         )
     }
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = onRefresh)
-    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, onAdded = { _, bal ->
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, searchTenths = fs.searchTenths, onAdded = { _, bal ->
         byNumber = false
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
@@ -308,7 +311,7 @@ private fun WaysSheet(f: FirstStepFigures, pending: Boolean, onClose: () -> Unit
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             repeat(6) { i -> Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 0) Ink else Ink.copy(alpha = 0.25f))) }
                         }
-                        Text("6 Steps", fontSize = 12.sp, color = Color(0xFF4A3F0C), maxLines = 1)
+                        Text("${CASE_NUMBER_STEPS.size} Steps", fontSize = 12.sp, color = Color(0xFF4A3F0C), maxLines = 1)
                     }
                 }
                 1 -> WayCard("Add By CNR", Icons.Outlined.QrCode2, Color(0xFFE4E3E1), Ink, Color(0xFF4A4945), true, pending, lift, onCnr) {
@@ -317,7 +320,7 @@ private fun WaysSheet(f: FirstStepFigures, pending: Boolean, onClose: () -> Unit
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             repeat(16) { Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(2.dp)).background(Ink.copy(alpha = 0.22f))) }
                         }
-                        Text("16 Characters", fontSize = 12.sp, color = Color(0xFF4A4945), maxLines = 1)
+                        Text("$CNR_LENGTH Characters", fontSize = 12.sp, color = Color(0xFF4A4945), maxLines = 1)
                     }
                 }
                 else -> WayCard("Import Cases", Icons.Outlined.FileDownload, Color(0xFFCFCDC8), Ink, Color(0xFF4A4945), false, pending, lift, onImport) {

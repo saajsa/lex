@@ -152,6 +152,8 @@ data class ImportPreview(
     val sample: List<ImportSample>,
     /** What the check right after confirming will cost, as the server words it (null from an older server). */
     val cost: ImportCost? = null,
+    /** REQ-112 A8 (optional): the most new CNRs one import takes, how many the file has beyond it, and rows that were refused. */
+    val cap: Int = 0, val overLimit: Int = 0, val refused: Int = 0,
 )
 
 /** The check after an import: [line] is the server's own sentence ("Each case is checked on eCourts now, 1 credit a case."); [covers] how many cases the balance pays for. */
@@ -165,7 +167,12 @@ data class Mismatch(val id: Int, val cnr: String, val caseNo: String, val title:
 /** What the check right after an import found: how many were checked on eCourts, how many were left (credits did not cover them), and why it stopped. */
 data class ImportCheck(val checked: Int = 0, val unchecked: Int = 0, val stopped: String? = null)
 
-data class ImportDone(val added: Int, val updated: Int, val total: Int, val mismatches: List<Mismatch> = emptyList(), val check: ImportCheck = ImportCheck(), val repeated: Boolean = false)
+data class ImportDone(val added: Int, val updated: Int, val total: Int, val mismatches: List<Mismatch> = emptyList(), val check: ImportCheck = ImportCheck(), val repeated: Boolean = false,
+    /** REQ-112 A8 (optional): what was not added and why, as the server words it, the full count, and the per-import cap. */
+    val notAdded: List<NotAdded> = emptyList(), val notAddedCount: Int = 0, val cap: Int = 0)
+
+/** One row an import did not add: its CNR or case number, and the server's reason. */
+data class NotAdded(val ref: String, val reason: String)
 
 /** A pack as the server words it: [lasts] is its own "how long this lasts" line, [bonusPct] the bonus (0 for none). */
 data class CreditPack(
@@ -331,6 +338,7 @@ internal fun parsePreview(d: Map<String, Any?>) = ImportPreview(
         ImportSample(it["cnr"].str(), it["case_no"].str(), it["court"].str(), it["next_date"].strOrNull(), it["is_new"] == true)
     },
     cost = d["cost"].map().takeIf { it.isNotEmpty() }?.let { ImportCost(it["per_case"].int(), it["cases"].int(), it["total"].int(), it["balance"].int(), it["covers"].int(), it["line"].str()) },
+    cap = d["cnr_max"].int(), overLimit = d["over_limit"].int(), refused = d["refused"].int(),
 )
 
 internal fun parseImportDone(d: Map<String, Any?>) = ImportDone(
@@ -338,6 +346,8 @@ internal fun parseImportDone(d: Map<String, Any?>) = ImportDone(
     d["mismatches"].list().map { Mismatch(it["id"].int(), it["cnr"].str(), it["case_no"].str(), it["title"].str(), it["ecourts_date"].strOrNull(), it["your_date"].strOrNull()) },
     d["check"].map().let { ImportCheck(it["checked"].int(), it["unchecked"].int(), it["stopped"].let { v -> if (v == null || v == false) null else v.toString().ifBlank { null } }) },
     d["repeated"] == true,
+    d["not_added"].list().map { NotAdded(it["cnr"].str().ifBlank { it["case_no"].str() }, it["reason"].str()) },
+    d["not_added_count"].int(), d["cnr_max"].int(),
 )
 
 internal fun parseLedgerRow(it: Map<String, Any?>) =
@@ -470,6 +480,8 @@ data class HomeProfile(
     val review: String = "",
     /** REQ-109 A4: Where You Practise, and the districts it may be set to (empty when the server offers none). */
     val homeDistrict: String = "", val districtOptions: List<String> = emptyList(),
+    /** REQ-112 A2: the stored chambers fields, when the server sends them (optional); the edit opens with them and never sends a blank over them. */
+    val address: String = "", val city: String = "", val zip: String = "",
 )
 
 data class HomeTiles(
@@ -497,6 +509,8 @@ data class CounselHome(
     val profile: HomeProfile, val tiles: HomeTiles, val specialty: HomeSpecialty,
     val firstSteps: FirstSteps? = null,
     val week: HomeWeek? = null,
+    /** REQ-112 A3 (optional): the account state board/home carries, so Awaiting Approval clears without a restart; [accountSent] says the key was there. */
+    val account: AccountNotice? = null, val accountSent: Boolean = false,
 )
 
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
@@ -515,6 +529,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             mobile = p["mobile"].str(), courts = p["courts"].int(), districts = (p["districts"] as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
             daysOnPlatform = p["days_on_platform"].int(),
             review = p["review"].str().takeIf { it in setOf("pending", "verified", "rejected") }.orEmpty(),
+            address = p["address"].str(), city = p["city"].str(), zip = p["zip"].str(),
             homeDistrict = p["home_district"].str(), districtOptions = (p["district_options"] as? List<*>)?.mapNotNull { (it as? String)?.takeIf { d -> d.isNotBlank() } }.orEmpty(),
         ),
         tiles = HomeTiles(
@@ -528,6 +543,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             trade = sp["trade"].map().let { tr -> if (tr["forming"] == true) "" else tr["name"].str() },
         ),
         firstSteps = parseFirstSteps(d["first_steps"]),
+        account = parseAccountNotice(d["account"].map()), accountSent = d.containsKey("account"),
         week = d["analytics"].map().let { a ->
             val days = a["week"].map()["days"].list().map { WeekDay(it["date"].str(), it["day"].str(), it["listed"].int()) }
             val cap = a["saturation"].map()["capacity"].int()
@@ -537,9 +553,10 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
 }
 
 /** The chambers request, as the web's wizard sends it: trimmed, cut to the server's limits (address 191, city 100, PIN 15). */
-internal fun chambersFields(address: String, city: String, zip: String, district: String? = null): Map<String, String> = mapOf(
-    "address" to address.trim().take(191), "city" to city.trim().take(100), "zip" to zip.trim().take(15),
-) + (if (district != null) mapOf("district" to district.trim()) else emptyMap())
+/** A null city or PIN is not sent (the server then keeps what is stored). */
+internal fun chambersFields(address: String, city: String?, zip: String?, district: String? = null): Map<String, String> = mapOf(
+    "address" to address.trim().take(191),
+) + (if (city != null) mapOf("city" to city.trim().take(100)) else emptyMap()) + (if (zip != null) mapOf("zip" to zip.trim().take(15)) else emptyMap()) + (if (district != null) mapOf("district" to district.trim()) else emptyMap())
 
 /** The line Counsel Home shows while the firm has not yet verified the enrolment (REQ-010); nothing is said for any other state. */
 const val ENROLMENT_PENDING_LINE = "Your enrolment is with our reviewers."

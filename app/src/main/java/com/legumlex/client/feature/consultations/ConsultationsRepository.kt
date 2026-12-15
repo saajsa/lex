@@ -245,7 +245,7 @@ internal fun parse(m: Map<String, Any?>): Consultation {
     val unreadReplies   = m["has_unread_replies"].asBool()
     val scheduledDate   = parseDate(m["date"] as? String)
     val scheduledTime   = parseTime(m["time"] as? String)
-    val now             = java.time.LocalDateTime.now()
+    val now             = java.time.LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
 
     val status = deriveStatus(
         phase = phase,

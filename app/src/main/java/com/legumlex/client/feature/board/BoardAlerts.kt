@@ -45,10 +45,10 @@ import com.legumlex.client.ui.theme.Lex
 
 // REQ-038 038.1: counsel alerts (the morning digest, a moved date), as pushes and as the Alerts list (GET board/alerts).
 
-data class BoardAlert(val id: Int, val kind: String, val ref: String, val title: String, val body: String, val route: String, val at: String)
+data class BoardAlert(val id: Int, val kind: String, val ref: String, val title: String, val body: String, val route: String, val at: String, val read: Boolean = true)
 
 internal fun parseAlerts(d: Map<String, Any?>): List<BoardAlert> = d["items"].list().map {
-    BoardAlert(it["id"].int(), it["kind"].str(), it["ref"].str(), it["title"].str(), it["body"].str(), it["data"].map()["route"].str().ifBlank { "board" }, it["at"].str())
+    BoardAlert(it["id"].int(), it["kind"].str(), it["ref"].str(), it["title"].str(), it["body"].str(), it["data"].map()["route"].str().ifBlank { "board" }, it["at"].str(), it["read"] != false)
 }
 
 /** Where an alert's route leads in the app: the board's Today, or one case. */
@@ -114,10 +114,16 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
     // REQ-108: the dates eCourts shows differently, from the same call the Calendar makes.
     LaunchedEffect(tick) { repo.today().onSuccess { eye = it.needsEye; BoardHub.setEye(it.needsEye.size) } }
     LaunchedEffect(tick) {
-        repo.alerts().onSuccess { items = it; error = null; repo.markAlertsRead().onSuccess { n -> BoardHub.setAlertsUnread(n) } }.onFailure { error = it.boardMessage() }
+        repo.alerts().onSuccess { items = it; error = null }.onFailure { error = it.boardMessage() }
     }
 
     var onEye by remember { mutableStateOf(startOnEye) }
+    // REQ-112 A8: only the alerts shown, and only on the Alerts tab, are marked read; the New badge stays until the list is read again.
+    var marked by remember { mutableStateOf(emptySet<Int>()) }
+    LaunchedEffect(items, onEye) {
+        val ids = if (onEye) emptyList() else items.orEmpty().filter { !it.read && it.id !in marked }.map { it.id }
+        if (ids.isNotEmpty()) repo.markAlertsRead(ids).onSuccess { n -> marked = marked + ids; BoardHub.setAlertsUnread(n) }
+    }
     val clearance = com.legumlex.client.ui.navigation.LocalCounselClearance.current
     LazyColumn(
         Modifier.fillMaxSize().background(Lex.colors.background),
@@ -144,7 +150,6 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
                         Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                     }
                     IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Ink)
-                    IconAction(Icons.Outlined.EventAvailable, "Keep my date", { answering = c to DateAnswer.KeepMine }, look = ActionLook.Outline)
                   }
                 }
             }
@@ -160,7 +165,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
                   androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     androidx.compose.material3.Icon(alertIcon(a.kind), contentDescription = null, tint = Lex.colors.mutedForeground)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(a.title, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                        Text(a.title + if (!a.read) "  ·  New" else "", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
                         if (a.body.isNotBlank()) Text(a.body, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                         BoardDates.checkedLabel(a.at, today)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground) }
                     }
@@ -173,7 +178,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
     answering?.let { (c, a) ->
         DateAnswerDialog(c, a, today, onClose = { answering = null }, onDone = {
             answering = null
-            android.widget.Toast.makeText(context, if (a == DateAnswer.EcourtsRight) "eCourts is right: its date is used" else "Your date is kept.", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, "eCourts is right: its date is used", android.widget.Toast.LENGTH_SHORT).show()
             tick++
         })
     }

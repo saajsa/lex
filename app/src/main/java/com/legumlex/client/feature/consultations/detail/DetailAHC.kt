@@ -669,7 +669,7 @@ internal fun ahcReviewTarget(c: Consultation, ahc: AhcAnalysis?): LocalDateTime?
 internal fun ahcSlaMinutes(ahc: AhcAnalysis?): Int = ahc?.reviewSlaMinutes ?: com.legumlex.client.ahc.components.AHC_TURNAROUND_FALLBACK_MINUTES
 
 private fun secondsUntil(target: LocalDateTime): Int =
-    Duration.between(LocalDateTime.now(), target).seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+    Duration.between(LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST), target).seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
 /**
  * Signed SLA seconds for the header — positive while the 30-min window remains,
@@ -689,4 +689,4 @@ private fun rememberSignedRemaining(target: LocalDateTime?): Int {
 }
 
 private fun signedSecondsUntil(target: LocalDateTime): Int =
-    Duration.between(LocalDateTime.now(), target).seconds.coerceIn(-86_400L, Int.MAX_VALUE.toLong()).toInt()
+    Duration.between(LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST), target).seconds.coerceIn(-86_400L, Int.MAX_VALUE.toLong()).toInt()

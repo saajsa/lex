@@ -24,12 +24,6 @@ class FirstStepsTest {
         assertEquals(0, home(mapOf("first_steps" to mapOf("show" to true, "balance" to 0))).firstSteps!!.balance)
     }
 
-    @Test fun step_three_promises_no_credits() {
-        assertEquals("Your cause list is ready by 7 AM. Each case checked costs 1 credit.", stepThreeText(1))
-        assertEquals("Your cause list is ready by 7 AM. Each case checked costs 2 credits.", stepThreeText(2))
-        assertFalse(stepThreeText(1).contains("start you off"))
-    }
-
     @Test fun search_price_comes_from_the_server_or_not_at_all() {
         val on = parseFirstSteps(mapOf("show" to true, "search_tenths" to 6))!!
         assertEquals(6, on.searchTenths); assertEquals("0.6", tenthsLabel(6)); assertEquals("1", tenthsLabel(10)); assertEquals("1.5", tenthsLabel(15))

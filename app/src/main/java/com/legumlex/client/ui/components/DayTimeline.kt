@@ -37,7 +37,7 @@ import java.util.Locale
 private val DateLine = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 /** "Today", "Yesterday", "Tomorrow", or the weekday. */
-fun dayTitle(d: LocalDate, today: LocalDate = LocalDate.now()): String = when (d) {
+fun dayTitle(d: LocalDate, today: LocalDate = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)): String = when (d) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"
     today.plusDays(1) -> "Tomorrow"

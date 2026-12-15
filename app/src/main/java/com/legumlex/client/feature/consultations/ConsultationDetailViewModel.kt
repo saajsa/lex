@@ -270,7 +270,7 @@ class ConsultationDetailViewModel(
      * success replaces the optimistic copy with the server's authoritative one.
      * On failure, removes the optimistic copy and surfaces a snackbar event.
      */
-    fun sendReply(message: String) {
+    fun sendReply(message: String, onFailed: (String) -> Unit = {}) {
         val trimmed = message.trim()
         if (trimmed.isBlank() || _isSending.value) return
 
@@ -281,7 +281,7 @@ class ConsultationDetailViewModel(
             fromClient  = true,
             authorName  = "You",
             authorImage = null,
-            createdAt   = java.time.LocalDateTime.now(),
+            createdAt   = java.time.LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST),
         )
         // copy(), not a new Ready: the AHC report, the document checklist,
         // the session and the shared files stay on screen while it sends.
@@ -314,6 +314,7 @@ class ConsultationDetailViewModel(
                             )
                         )
                     }
+                    onFailed(trimmed) // REQ-112 A7: the text goes back in the box
                     _events.emit(ReplyEvent.Failed(friendly(e)))
                 }
             _isSending.value = false

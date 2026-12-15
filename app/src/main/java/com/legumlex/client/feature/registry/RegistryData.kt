@@ -276,7 +276,7 @@ internal fun dueNote(days: Int?): String = when {
 /** Under the end date: "Ended 187 days ago" or "143 days left". */
 internal fun endsNote(expiry: LocalDate?): String? {
     expiry ?: return null
-    val d = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), expiry).toInt()
+    val d = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST), expiry).toInt()
     return when {
         d < 0 -> "Ended ${-d} ${if (d == -1) "day" else "days"} ago"
         d == 0 -> "Ends today"

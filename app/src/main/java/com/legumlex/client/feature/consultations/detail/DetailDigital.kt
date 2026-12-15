@@ -378,7 +378,7 @@ private fun formatDateTime(dt: LocalDateTime): String =
     dt.format(DateTimeFormatter.ofPattern("d MMM · h:mm a"))
 
 private fun formatRelativePast(dt: LocalDateTime): String {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(com.legumlex.client.feature.board.BoardDates.IST)
     val mins = java.time.Duration.between(dt, now).toMinutes()
     return when {
         mins < 1     -> "moments ago"

@@ -125,13 +125,15 @@ class ProjectDetailViewModel(
         milestone: Int,
         description: String?,
         onDone: () -> Unit = {},
+        onFailed: (String) -> Unit = {},
     ) {
         if (_actionInFlight.value) return
         viewModelScope.launch {
             _actionInFlight.value = true
             repo.createTask(projectId, name, startDate, dueDate, priority, milestone, description)
                 .onSuccess { _toast.value = "Task created"; onDone(); refresh() }
-                .onFailure { e -> _toast.value = serverMessage(e, "The task could not be created. Please try again.") }
+                // REQ-112 A7: the wizard is a full-screen dialog above the snackbar, so the reason goes into the wizard itself.
+                .onFailure { e -> onFailed(serverMessage(e, "The task could not be created. Please try again.")) }
             _actionInFlight.value = false
         }
     }

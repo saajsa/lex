@@ -21,7 +21,7 @@ enum class InvoiceStatus(val label: String, private val tone: (LexColors) -> Sta
         // Combine the raw Perfex status code with a due-date check so a still-
         // marked-Unpaid invoice past its due date is shown as Overdue.
         fun derive(rawCode: String?, dueDate: LocalDate?): InvoiceStatus {
-            val today = LocalDate.now()
+            val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
             return when (rawCode) {
                 "2" -> PAID
                 "3" -> PARTIAL

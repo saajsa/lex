@@ -41,8 +41,6 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     /** eCourts Is Right: the case takes the date eCourts showed. */
     suspend fun dateAccept(id: Int): Result<Unit> = runCatching { api.boardDateAccept(id.toString()); Unit }
 
-    /** Keep My Date: the counsel's date stays. */
-    suspend fun dateKeep(id: Int): Result<Unit> = runCatching { api.boardDateKeep(id.toString()); Unit }
 
     suspend fun day(date: String): Result<BoardDay> = runCatching {
         val raw = data(api.boardDay(date))
@@ -92,7 +90,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     suspend fun home(): Result<CounselHome> = runCatching { parseHome(data(api.boardHome())) }
 
     /** Save the chambers (the web wizard's own method); returns the chambers line as Home shows it. */
-    suspend fun chambersSave(address: String, city: String, zip: String, district: String? = null): Result<String> = runCatching {
+    suspend fun chambersSave(address: String, city: String?, zip: String?, district: String? = null): Result<String> = runCatching {
         data(api.boardChambers(chambersFields(address, city, zip, district)))["chambers"].str()
     }
 
@@ -230,7 +228,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     suspend fun alertsUnread(): Result<Int> = runCatching { parseUnread(data(api.boardAlerts(1))) }
 
     /** Marks every alert read; the unread count left comes back. */
-    suspend fun markAlertsRead(): Result<Int> = runCatching { parseUnread(data(api.boardAlertsRead())) }
+    suspend fun markAlertsRead(ids: List<Int>? = null): Result<Int> = runCatching { parseUnread(data(api.boardAlertsRead(ids?.joinToString(",")))) }
 
     suspend fun filters(): Result<BoardFilters> = runCatching { parseFilters(data(api.boardFilters())) }
 
@@ -302,7 +300,8 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
         withContext(Dispatchers.IO) {
             val sheets = File(dir() ?: error("No cache directory"), "sheets").apply { mkdirs() }
             val file = File(sheets, "cause-list-$from-to-$to.pdf")
-            api.boardRangeSheet(from, to).use { body -> body.byteStream().use { input -> file.outputStream().use { input.copyTo(it) } } }
+            // REQ-112 A8: a dropped download never replaces the saved PDF.
+            download(file) { api.boardRangeSheet(from, to) }
             file
         }
     }
@@ -313,9 +312,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
             val root = dir() ?: error("No cache directory")
             val sheets = File(root, "sheets").apply { mkdirs() }
             val file = File(sheets, "daily-board-$date-own.pdf")
-            api.boardSheet(date).use { body ->
-                body.byteStream().use { input -> file.outputStream().use { input.copyTo(it) } }
-            }
+            download(file) { api.boardSheet(date) }
             file
         }
     }

@@ -122,7 +122,7 @@ private fun Ready(state: InvoicesUiState.Ready, onOpenInvoice: (String) -> Unit)
     val overdue = all.filter { it.status == InvoiceStatus.OVERDUE }
     // The list carries no payment dates, so this is what has been paid on this
     // year's invoices — said as such, not as money received this year.
-    val year = java.time.LocalDate.now().year
+    val year = java.time.LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST).year
     val paidThisYear = billable.filter { it.date?.year == year }.sumOf { it.total - it.owed() }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -260,7 +260,7 @@ private fun rowIcon(s: InvoiceStatus): ImageVector = when (s) {
 
 /** Relative hint shown after the issue date, in the severity colour. */
 private fun rowHint(inv: Invoice): String? {
-    val today = LocalDate.now()
+    val today = LocalDate.now(com.legumlex.client.feature.board.BoardDates.IST)
     return when (inv.status) {
         InvoiceStatus.OVERDUE -> {
             val d = inv.dueDate?.let { ChronoUnit.DAYS.between(it, today).toInt() } ?: 0
