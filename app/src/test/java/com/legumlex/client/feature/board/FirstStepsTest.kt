@@ -29,4 +29,21 @@ class FirstStepsTest {
         assertEquals("Your cause list is ready by 7 AM. Each case checked costs 2 credits.", stepThreeText(2))
         assertFalse(stepThreeText(1).contains("start you off"))
     }
+
+    @Test fun search_price_comes_from_the_server_or_not_at_all() {
+        val on = parseFirstSteps(mapOf("show" to true, "search_tenths" to 6))!!
+        assertEquals(6, on.searchTenths); assertEquals("0.6", tenthsLabel(6)); assertEquals("1", tenthsLabel(10)); assertEquals("1.5", tenthsLabel(15))
+        assertNull(parseFirstSteps(mapOf("show" to true))!!.searchTenths)
+        assertNull(parseFirstSteps(mapOf("show" to true, "search_tenths" to 0))!!.searchTenths)
+    }
+
+    @Test fun figures_map_the_servers_numbers() {
+        val f = firstStepFigures(fs(100).copy(searchTenths = 6), "", listOf("Moga"), trialLeft = 25, costAdd = 4)
+        assertEquals("Moga", f.district); assertEquals("0.6", f.searchPrice); assertEquals(4, f.cnrCredits); assertEquals(0.25f, f.balanceFill, 0.001f)
+        assertEquals("Ludhiana", firstStepFigures(fs(0), "Ludhiana", listOf("Moga"), null, null).district)
+        val bare = firstStepFigures(fs(0), "", emptyList(), null, 0)
+        assertEquals("", bare.district); assertNull(bare.searchPrice); assertNull(bare.cnrCredits); assertEquals(0f, bare.balanceFill, 0f)
+        assertEquals(1f, firstStepFigures(fs(60), "", emptyList(), null, null).balanceFill, 0f)
+        assertEquals(0.04f, firstStepFigures(fs(1), "", emptyList(), trialLeft = 1, costAdd = null).balanceFill, 0.001f)
+    }
 }
