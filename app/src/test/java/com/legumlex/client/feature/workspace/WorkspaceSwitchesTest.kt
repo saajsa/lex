@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.workspace
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import com.legumlex.client.feature.home.parseWorkspaces
 import com.legumlex.client.feature.notifications.NotifType
 import org.junit.Assert.assertEquals
@@ -31,7 +32,7 @@ class WorkspaceSwitchesTest {
     }
 
     @Test fun a_403_is_a_refusal_not_a_crash() {
-        val e = retrofit2.HttpException(retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.create(null, "")))
+        val e = retrofit2.HttpException(retrofit2.Response.error<Any>(403, "".toResponseBody(null)))
         assertTrue(com.legumlex.client.feature.projects.isForbidden(e))
         assertFalse(com.legumlex.client.feature.projects.isForbidden(IllegalStateException()))
     }

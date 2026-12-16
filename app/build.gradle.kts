@@ -178,7 +178,7 @@ android {
 // answer 403. A pinned version resolves with a plain GET.
 configurations.all {
     resolutionStrategy {
-        force("com.razorpay:standard-core:1.7.14")
+        force("com.razorpay:standard-core:1.7.23")
     }
 }
 
@@ -233,7 +233,7 @@ dependencies {
 
     // Razorpay Checkout: an invoice paid in the app (feature/finance/Checkout.kt).
     // The host Activity implements PaymentResultWithDataListener.
-    implementation("com.razorpay:checkout:1.6.40")
+    implementation("com.razorpay:checkout:1.6.41")
     // The pay-first hosted page opens in a browser tab (Custom Tab), no SDK (REQ-008).
     implementation("androidx.browser:browser:1.8.0")
     // Google's code scanner: reads a QR (the CNR) with no camera permission of ours (REQ-008).

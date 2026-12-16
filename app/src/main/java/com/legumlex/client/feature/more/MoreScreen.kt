@@ -90,8 +90,8 @@ fun MoreScreen(
     LaunchedEffect(Unit) { if (ProfileHub.profile.value == null) ProfileHub.refresh(context) }
     val offered by produceState<Set<String>?>(initialValue = null) {
         value = runCatching {
-            val d = ApiClient.get(context).workspaces()["data"] as? Map<*, *>
-            com.legumlex.client.feature.home.parseWorkspaces(d as? Map<String, Any?>).let { if (d?.get("offered") == null) null else it.offered }
+            val d = (ApiClient.get(context).workspaces()["data"] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v }
+            com.legumlex.client.feature.home.parseWorkspaces(d).let { if (d?.get("offered") == null) null else it.offered }
         }.getOrNull()
     }
     val perms = profile?.permissions?.map { it.lowercase() }?.toSet()

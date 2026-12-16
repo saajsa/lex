@@ -14,6 +14,8 @@ import org.junit.Test
 /** REQ-103: the counsel wall and offer from credit_view, the wall's release line, and the client walls. */
 class WallTest {
     private val moshi = com.squareup.moshi.Moshi.Builder().build().adapter(Map::class.java)
+    @Suppress("UNCHECKED_CAST")
+    private fun obj(j: String) = moshi.fromJson(j) as Map<String, Any?>
     private fun view(j: String) = parseCreditView(moshi.fromJson(j))
 
     @Test fun wallStaysWhileDepositSheetIsOpen() {
@@ -40,15 +42,15 @@ class WallTest {
     }
 
     @Test fun creditsDataCarriesPerHearingAndMatch() {
-        val d = parseCredits(moshi.fromJson("""{"balance":10,"first_load_matched":true,"per_hearing":{"active":true,"credits":5,"from":"2026-12-13"},"costs":{}}""") as Map<String, Any?>)
+        val d = parseCredits(obj("""{"balance":10,"first_load_matched":true,"per_hearing":{"active":true,"credits":5,"from":"2026-12-13"},"costs":{}}"""))
         assertTrue(d.firstLoadMatched); assertTrue(d.perHearing!!.active); assertEquals(5, d.perHearing!!.credits)
     }
 
     @Test fun walletParsesAndWords() {
-        val d = parseCredits(moshi.fromJson("""{"balance":1240,"costs":{},"card":{"name":"A Counsel","enrolment":""},
+        val d = parseCredits(obj("""{"balance":1240,"costs":{},"card":{"name":"A Counsel","enrolment":""},
             "quick_load":[{"credits":50,"price":59,"matched":50},{"credits":1000,"price":1100.5,"matched":0}],
             "recent_spends":[{"label":"State v. Rao","case_id":null,"date":"2026-12-10","credits":3}],
-            "forecast":{"month_end":"2026-12-31","spent":400,"expected":1240,"short_by":50}}""") as Map<String, Any?>)
+            "forecast":{"month_end":"2026-12-31","spent":400,"expected":1240,"short_by":50}}"""))
         assertEquals("", d.card!!.enrolment); assertEquals(2, d.quickLoad.size); assertEquals(50, d.quickLoad[0].matched)
         assertNull(d.recentSpends[0].caseId); assertEquals("\u22123", spendText(d.recentSpends[0].credits))
         assertEquals("By 31 Dec \u00b7 1,240", forecastSlot(d.forecast!!)); assertEquals("Load 50 More", pillLabel(d.forecast)); assertEquals("Load Credits", pillLabel(null)); assertEquals(50, d.forecast!!.shortBy)
@@ -57,8 +59,8 @@ class WallTest {
     }
 
     @Test fun packAndYearsParseAndSelectionIsOneChoice() {
-        val d = parseCredits(moshi.fromJson("""{"balance":1,"costs":{},"card":{"name":"A","enrolment":"X","years":11},
-            "quick_load":[{"credits":50,"price":59,"matched":50,"pack":null},{"credits":100,"price":118,"matched":0},{"credits":500,"price":590,"matched":0,"pack":"starter"}]}""") as Map<String, Any?>)
+        val d = parseCredits(obj("""{"balance":1,"costs":{},"card":{"name":"A","enrolment":"X","years":11},
+            "quick_load":[{"credits":50,"price":59,"matched":50,"pack":null},{"credits":100,"price":118,"matched":0},{"credits":500,"price":590,"matched":0,"pack":"starter"}]}"""))
         assertEquals(11, d.card!!.years); assertEquals("11 Years", yearsSlot(11)); assertEquals("1 Year", yearsSlot(1)); assertNull(yearsSlot(null))
         assertNull(d.quickLoad[0].pack); assertNull(d.quickLoad[1].pack); assertEquals("starter", d.quickLoad[2].pack)
         val q = d.quickLoad
