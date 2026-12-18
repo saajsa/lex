@@ -44,4 +44,16 @@ class CounselSaturationTest {
         assertNull(busiestDay(week(0, 0, 0, 0, 0, 0, 0)))
         assertEquals(7, bellCount(3, 4)); assertEquals(0, bellCount(-1, 0))
     }
+
+    @Test fun monotoneSlopesFlattenAtTurnsAndPlateaus() {
+        val m = monotoneSlopes(listOf(0f, 1f, 1f, 0.2f, 0.9f))
+        assertEquals(0f, m[1], 0f); assertEquals(0f, m[2], 0f); assertEquals(0f, m[3], 0f)
+        // every Bezier handle stays inside its segment's range (no overshoot)
+        val y = listOf(0.03f, 1f, 0.5f, 0.52f, 0f); val s = monotoneSlopes(y)
+        for (k in 0 until y.size - 1) {
+            val lo = minOf(y[k], y[k + 1]) - 1e-6f; val hi = maxOf(y[k], y[k + 1]) + 1e-6f
+            assert(y[k] + s[k] / 3f in lo..hi && y[k + 1] - s[k + 1] / 3f in lo..hi)
+        }
+        assertEquals(0, monotoneSlopes(emptyList()).size)
+    }
 }

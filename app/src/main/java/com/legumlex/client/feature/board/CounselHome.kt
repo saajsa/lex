@@ -61,6 +61,8 @@ import com.legumlex.client.feature.counsel.isVerified
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -159,25 +161,37 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val steps = h.firstSteps
-        ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload)
-        if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase, homeDistrict = h.profile.homeDistrict, districts = h.profile.districts) else {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases)
-                HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar)
+        // REQ-119 A1: two panels; the light profile panel and its notch lie over the top of the dark panel.
+        Column(Modifier.fillMaxWidth()) {
+            ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload, Modifier.zIndex(1f))
+            if (steps == null) {
+                val pull = NotchHit + 12.dp
+                Column(
+                    Modifier.fillMaxWidth().layout { m, c -> val px = pull.roundToPx(); val pl = m.measure(c); layout(pl.width, pl.height - px) { pl.place(0, -px) } }
+                        .clip(RoundedCornerShape(12.dp)).background(PanelInk).padding(start = 16.dp, end = 16.dp, top = pull + 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
+                    // The tiles in a checkerboard: dark grey with white text, yellow with black text.
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases, gold = false)
+                        HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar, gold = true)
+                    }
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Caught Before eCourts", Modifier.weight(1f).fillMaxHeight(), null, gold = true)
+                        HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null, gold = false)
+                    }
+                }
             }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Caught Before eCourts", Modifier.weight(1f).fillMaxHeight(), null, dark = false)
-                HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null, dark = false)
-            }
-            h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
         }
+        if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase, homeDistrict = h.profile.homeDistrict, districts = h.profile.districts)
     }
 }
 
 // ---- the profile card (7f) -------------------------------------------------------------------
 
 @Composable
-private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onChambersSaved: () -> Unit) {
+private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onChambersSaved: () -> Unit, modifier: Modifier = Modifier) {
     val trade = sp.trade
     val context = LocalContext.current
     var editChambers by rememberSaveable { mutableStateOf(false) }
@@ -188,11 +202,12 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     )
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
     val shape = RoundedCornerShape(12.dp)
-    // The web's ink card (REQ-091 A7): white on black, a gold tick as the one accent; the same pairing in both themes.
-    val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
-    val onInk = Color(0xFFFAFAFA)
+    // REQ-119 A1: the light panel (the card surface, ink text) in both themes; gold stays the one accent.
+    val surface = Lex.colors.card
+    val onInk = Lex.colors.foreground
     val soft = onInk.copy(alpha = 0.7f)
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(ink).border(1.dp, if (Lex.colors.isDark) Color(0xFF2E2E32) else ink, shape)) {
+    Column(modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(surface)) {
     // REQ-095: the ring joins the card (right edge, below the name row); a narrow card shrinks the ring and the number.
     val ring = ringSizeDp(maxWidth.value).dp
     val hasLean = sp.lean != null
@@ -203,7 +218,7 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                 Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
             }
             Box(Modifier.weight(1f)) {
-                Column(Modifier.fillMaxWidth().padding(end = 34.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // REQ-116/119: the Verified mark sits inline after the name's last word and wraps with it (a word joiner keeps them together).
                     val name = p.displayName.ifBlank { p.name }
                     if (BoardHub.notice.collectAsState().value.isVerified()) {
@@ -217,14 +232,6 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                         )
                     } else Text(name, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
                     profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = soft) }
-                }
-                // REQ-119: the chevron at the card's top right, centred on the name's first line (22 sp line, so 11 dp down), a 48 dp target.
-                Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-13).dp).size(48.dp).clip(CircleShape)
-                        .clickable { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, contentDescription = if (open) "Hide Details" else "Show Details", tint = soft, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -275,7 +282,25 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
         }
     }
     }
+    // The notch on the panel's bottom edge carries the arrow that folds the details; a 48 dp target, the visible tab 28 dp.
+    val turn by animateFloatAsState(if (open) 180f else 0f, if (rememberReducedMotion()) snap() else tween(200, easing = WizardEase), label = "notch")
+    Box(
+        Modifier.align(Alignment.CenterHorizontally).width(80.dp).height(NotchHit)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() }
+            .semantics { contentDescription = if (open) "Hide Details" else "Show Details" },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(Modifier.fillMaxWidth().height(NotchTab).clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(surface), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = onInk, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
+        }
+    }
+    }
 }
+
+private val NotchTab = 28.dp
+private val NotchHit = 48.dp
+/** The dark panel: near-black in both themes. */
+internal val PanelInk = Color(0xFF18181B)
 
 @Composable
 private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, name: String, ink: Color, trailing: (@Composable () -> Unit)? = null) {
@@ -296,11 +321,12 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, ri
     val rows = remember(s.mix) { ringRows(s.mix) }
     val owners = remember(rows) { tickOwners(rows.map { it.share }) }
     // Each tick's colour: its row's side and rank, 'both' alternating ink and gold by the tick's place in its row.
-    val colours = remember(owners, rows) {
+    val dark = Lex.colors.isDark
+    val colours = remember(owners, rows, dark) {
         val rank = HashMap<TraitSide, Int>()
         val rowRank = rows.map { r -> val side = traitSide(r.side); val n = rank.getOrDefault(side, 0); rank[side] = n + 1; n }
         val seen = IntArray(rows.size)
-        owners.map { o -> o?.let { tickColour(traitSide(rows[it].side), rowRank[it], seen[it]++, true) } }
+        owners.map { o -> o?.let { tickColour(traitSide(rows[it].side), rowRank[it], seen[it]++, dark) } }
     }
     // Ticks appear 18 ms apart, each fading in over 400 ms; one clock in milliseconds drives them all, and the score counts up on it.
     val total = (TickCount - 1) * 18f + 400f
@@ -313,7 +339,7 @@ private fun TraitRing(s: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, ri
     LaunchedEffect(picked) { if (picked != null) last = picked }
     val shown = picked ?: last
     val winning = remember(rows, s.lean) { rows.map { isWinningRow(s.lean, it) } }
-    // The card is ink in both themes: off ticks are white at 20 percent.
+    // On the light panel off ticks are ink at 20 percent.
     val off = onInk.copy(alpha = 0.2f)
     val muted = onInk.copy(alpha = 0.6f)
     val description = ringDescription(s.lean)
@@ -392,30 +418,31 @@ private fun RingSentence(sentence: String, onInk: Color) {
 }
 
 @Composable
-private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?, dark: Boolean = true) {
+private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?, gold: Boolean) {
     val shape = RoundedCornerShape(12.dp)
-    // REQ-119: the action tiles stay ink; the stat tiles are light cards (ink text on the card surface) for contrast.
-    val ink = if (!dark) Lex.colors.card else if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
-    val onInk = if (dark) Color(0xFFFAFAFA) else Lex.colors.foreground
+    // REQ-119 A1: on the dark panel, dark grey with white text or yellow with black text.
+    val fill = if (gold) CounselGold else Color(0xFF2E2E32)
+    val onInk = if (gold) Color(0xFF09090B) else Color(0xFFFAFAFA)
     Column(
-        modifier.clip(shape).background(ink).then(if (dark) Modifier else Modifier.border(1.dp, Lex.colors.border, shape))
+        modifier.clip(shape).background(fill)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
-            if (onClick != null) Box(Modifier.size(28.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open $title", tint = Color(0xFF09090B), modifier = Modifier.size(16.dp))
+            Text(title, fontSize = 14.sp, lineHeight = 20.sp, color = if (gold) onInk else onInk.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
+            // The corner arrow: gold on the grey tile, ink on the yellow one.
+            if (onClick != null) Box(Modifier.size(28.dp).clip(CircleShape).background(if (gold) PanelInk else CounselGold), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open $title", tint = if (gold) CounselGold else Color(0xFF09090B), modifier = Modifier.size(16.dp))
             }
         }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(number, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
-            Text(unit, fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 6.dp))
+            Text(unit, fontSize = 12.sp, lineHeight = 16.sp, color = if (gold) onInk else onInk.copy(alpha = 0.75f), modifier = Modifier.padding(bottom = 6.dp))
         }
         // one line: step the font down to 11sp until it fits, never an ellipsis
         var size by remember(line) { mutableStateOf(12f) }
-        Text(line, fontSize = size.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f), maxLines = 1, softWrap = false,
+        Text(line, fontSize = size.sp, lineHeight = 16.sp, color = if (gold) onInk else onInk.copy(alpha = 0.7f), maxLines = 1, softWrap = false,
             onTextLayout = { if (it.hasVisualOverflow && size > 11f) size = maxOf(11f, size - 0.5f) })
     }
 }

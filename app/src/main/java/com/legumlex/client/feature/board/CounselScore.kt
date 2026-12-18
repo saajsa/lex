@@ -73,6 +73,8 @@ internal fun tickOwners(shares: List<Int>): List<Int?> {
 private val CivilInk = listOf(0xFF18181BL, 0xFF52525BL, 0xFF71717AL, 0xFFA1A1AAL)
 private val CivilInkDark = listOf(0xFFFAFAFAL, 0xFFD4D4D8L, 0xFFA1A1AAL, 0xFF71717AL)
 private val CriminalGold = listOf(0xFFF5C518L, 0xFFFDE68AL, 0xFFFEF3C7L)
+// REQ-119 A1: the ring sits on the light panel in the light theme; pale golds vanish there, so the steps deepen instead.
+private val CriminalGoldLight = listOf(0xFFF5C518L, 0xFFC9A013L, 0xFF9C7C0FL)
 
 /**
  * The colour (ARGB) of the [k]th tick of a row, [rank] being the row's rank among rows of its side (0 for the largest; later
@@ -81,7 +83,7 @@ private val CriminalGold = listOf(0xFFF5C518L, 0xFFFDE68AL, 0xFFFEF3C7L)
  */
 internal fun tickColour(side: TraitSide, rank: Int, k: Int, dark: Boolean): Long? {
     val ink = (if (dark) CivilInkDark else CivilInk).let { it[rank.coerceIn(0, it.lastIndex)] }
-    val gold = CriminalGold[rank.coerceIn(0, CriminalGold.lastIndex)]
+    val gold = (if (dark) CriminalGold else CriminalGoldLight).let { it[rank.coerceIn(0, it.lastIndex)] }
     return when (side) { TraitSide.Civil -> ink; TraitSide.Criminal -> gold; TraitSide.Both -> if (k % 2 == 0) ink else gold; TraitSide.Unknown -> null }
 }
 
