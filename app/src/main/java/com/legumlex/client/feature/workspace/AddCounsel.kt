@@ -105,7 +105,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
             flow.sub != SUB_PLACE -> ""   // the number step and the match are checked by advance()
             enrolKeyOf(f).isEmpty() -> "Your Bar Council enrolment number is needed."
             f["state"].isNullOrBlank() -> "Choose the state you practise in."
-            else -> ""
+            else -> com.legumlex.client.feature.counsel.panProblem(f["pan_number"].orEmpty())
         }
         CONFIRM -> if (!terms) "Tick to confirm before opening your Counsel workspace." else ""
         else -> ""
@@ -123,7 +123,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
             when (step) {
                 DETAILS -> {
                     busy = "save"
-                    repo.saveReview(mapOf("full_name" to f["full_name"].orEmpty(), "state" to f["state"].orEmpty()) + enrolFields(f, review?.numberLocked == true, flow.choice) +
+                    repo.saveReview(mapOf("full_name" to f["full_name"].orEmpty(), "state" to f["state"].orEmpty()) + enrolFields(f, review?.numberLocked == true, flow.choice) + com.legumlex.client.feature.counsel.panField(f) +
                         (districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) } ?: emptyMap())).onSuccess { step = CONFIRM }.onFailure { error = it.message.orEmpty(); if ((it as? com.legumlex.client.feature.counsel.CounselRefused)?.field == "enrollment_number") flow.sub = SUB_NUMBER }
                     busy = ""
                 }
@@ -132,7 +132,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                     repo.submit().onSuccess { (_, msg) -> added = msg.ifBlank { "Your Counsel workspace is open." }; step = CERTIFICATE }
                         .onFailure { e ->
                             error = e.message.orEmpty()
-                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" || it == "district" }) step = DETAILS
+                            if ((e as? com.legumlex.client.feature.counsel.CounselRefused)?.field.orEmpty().let { it == "enrollment_number" || it == "state" || it == "full_name" || it == "district" || it == "pan_number" }) step = DETAILS
                         }
                     busy = ""
                 }
@@ -173,23 +173,26 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
                         r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
                             WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
                         }
+                        // REQ-116 A4: asked only when no PAN is on the account; optional now, Verified needs it.
+                        if (r?.panAsked == true) com.legumlex.client.feature.lead.Field(f, "pan_number", "PAN (Optional)", "", upper = true, placeholder = "ABCDE1234F")
                     }
                 }
             }
             CONFIRM -> {
-                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Paid actions open once you verify your account with your certificate. Your matters with the firm stay exactly as they are.")
+                WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Paid actions open once you verify your account with your certificate and PAN. Your matters with the firm stay exactly as they are.")
                 WizardRows(listOfNotNull(
                     "Name" to f["full_name"].orEmpty(),
                     "Enrolment Number" to enrolKeyOf(f),
                     enrolCouncilOf(f).takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
                     "State" to f["state"].orEmpty(),
                     districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { "Where You Practise" to it },
+                    f["pan_number"].orEmpty().takeIf { it.isNotBlank() }?.let { "PAN" to it.uppercase() },
                 ))
                 Spacer(Modifier.height(14.dp))
                 WizardTick(terms, "I confirm these details are correct and mine. I understand the firm verifies my enrolment from my certificate.") { terms = it }
             }
             else -> {
-                WizardHeading("Your Counsel workspace is open", "Add your Bar Council certificate to verify your account, show the Verified mark and open paid actions. You can also do it later from your Counsel home.")
+                WizardHeading("Your Counsel workspace is open", "Add your Bar Council certificate and PAN to verify your account, show the Verified mark and open paid actions. You can also do it later from your Counsel home.")
                 CertificatePanel(onSent = { onAdded(added.orEmpty()) }, skip = { onAdded(added.orEmpty()) })
             }
         }

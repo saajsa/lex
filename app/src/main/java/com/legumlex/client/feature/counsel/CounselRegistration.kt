@@ -40,6 +40,8 @@ data class CounselReview(
     val state: String, val states: List<String>, val unread: List<String>,
     /** REQ-112 A9 (optional): Where You Practise: the saved district and, per state, the districts to choose from (empty until the server sends them). */
     val district: String = "", val districts: Map<String, List<String>> = emptyMap(),
+    /** REQ-116 A4: the PAN read or saved (pan_locked: read from the card), and pan_asked (Add Counsel: none on file, so it is asked, optional). */
+    val pan: String = "", val panLocked: Boolean = false, val panAsked: Boolean = false,
 )
 
 /** The account that opened: the client token to switch to. */
@@ -79,7 +81,12 @@ internal fun reviewOf(d: Map<String, Any?>) = CounselReview(
     d["state_bar_council"].s(), d["enrollment_date"].s(),
     d["state"].s(), (d["states"] as? List<*>).orEmpty().mapNotNull { it as? String }, (d["unread"] as? List<*>).orEmpty().mapNotNull { it as? String },
     d["district"].s(), (d["districts"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (k as? String)?.let { it to (v as? List<*>).orEmpty().mapNotNull { x -> x as? String } } }.toMap(),
+    d["pan_number"].s(), d["pan_locked"] == true, d["pan_asked"] == true || d["pan_needed"] == true,
 )
+
+/** REQ-116 A4: pan_number for the review POST when one was typed (optional; Verified needs it later). */
+internal fun panField(f: Map<String, String>): Map<String, String> =
+    f["pan_number"].orEmpty().trim().uppercase().takeIf { it.isNotEmpty() }?.let { mapOf("pan_number" to it) }.orEmpty()
 
 /** The district to send: only one the chosen state offers (a state change drops a district that no longer fits). */
 internal fun districtFor(r: CounselReview?, state: String, picked: String): String =

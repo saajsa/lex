@@ -418,3 +418,9 @@ Fee endpoints (desk/pay, ahc/pay/init, digital_office sessions/{id}/invoice, des
 - POST board/plan/play {product_id, base_plan_id (may be empty on restore), purchase_token}: server verifies with Google, binds to the account, acknowledges; returns credit_view.plan. Errors: 403 <subscribe_refusal code>, 403 not_counsel, 409 plan_other_source, 422 play_invalid, 503 play_unavailable.
 - POST board/plan/cancel: trial or admin grant ends now; website (Razorpay) plan ends at cycle end (ends_at); Play plan → 409 cancel_in_play (open Play's subscription centre); no plan → 422 no_plan.
 - Import preview/confirm: `plan_import` (one free import up to the cap under a live plan).
+
+## Counsel Verify With PAN (REQ-116 A4, 2026-12-18, additive)
+- account gains needs {certificate: bool, pan: bool}; verification gains pan (bool: a PAN is on file) and needs; state unverified also covers a missing PAN.
+- POST workspace/certificate/send accepts optional pan_number (PAN alone allowed when a certificate is on file); 422 codes pan, pan_taken on field pan_number.
+- workspace GET and review gain pan_asked.
+- A rejected certificate keeps the account open: account reads pending_approval / unverified (not registration_rejected); devices, number and diary stay.

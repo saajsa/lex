@@ -430,10 +430,15 @@ data class CounselToday(
 )
 
 /** The web's counsel-page notice (board_account_notice): state, title and message, in the server's words. */
-data class AccountNotice(val state: String, val title: String, val message: String)
+data class AccountNotice(val state: String, val title: String, val message: String, val needs: VerifyNeeds? = null)
+
+/** REQ-116 A4: what Verified still needs (account.needs / verification.needs); null when the server does not say. */
+data class VerifyNeeds(val certificate: Boolean, val pan: Boolean)
+
+internal fun parseNeeds(v: Any?): VerifyNeeds? = (v as? Map<*, *>)?.let { VerifyNeeds(it["certificate"] == true, it["pan"] == true) }
 
 internal fun parseAccountNotice(d: Map<String, Any?>): AccountNotice? =
-    d.takeIf { it.isNotEmpty() }?.let { AccountNotice(it["state"].str(), it["title"].str(), it["message"].str()) }?.takeIf { it.state.isNotBlank() }
+    d.takeIf { it.isNotEmpty() }?.let { AccountNotice(it["state"].str(), it["title"].str(), it["message"].str(), parseNeeds(it["needs"])) }?.takeIf { it.state.isNotBlank() }
 
 /** The web shows its notice on every counsel page only while the firm has suspended paid actions (account_notice.php). */
 fun shownNotice(n: AccountNotice?): AccountNotice? = n?.takeIf { it.state == "suspended" && (it.title.isNotBlank() || it.message.isNotBlank()) }

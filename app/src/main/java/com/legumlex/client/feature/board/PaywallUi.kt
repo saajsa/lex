@@ -54,6 +54,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.legumlex.client.feature.counsel.VerifyBus
 import com.legumlex.client.feature.counsel.awaitsApproval
 import com.legumlex.client.feature.counsel.canAddCertificate
+import com.legumlex.client.feature.counsel.verifyAction
+import com.legumlex.client.feature.counsel.verifyTitle
 import com.legumlex.client.feature.counsel.lockLabel
 import com.legumlex.client.feature.finance.formatMoney
 import com.legumlex.client.feature.workspace.WorkspaceSwitches
@@ -137,7 +139,7 @@ fun PaywallHost(onCredits: () -> Unit) {
     val first: WallButton? = when (primary) {
         is Primary.Open -> WallButton(primary.label) { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
         // REQ-116: a refusal for want of verification offers the certificate, while one can still be added.
-        Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton("Add Certificate") { close(); VerifyBus.show() } }
+        Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton(verifyAction(it)) { close(); VerifyBus.show() } }
             else if (plain && view.plan != null) WallButton("See Plans") { close(); BoardHub.openPlans() } else null
     }
     WallDrawer(close) {
@@ -161,7 +163,7 @@ fun AwaitingApproval(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         // REQ-116: the stage names its own word; Verify To Unlock opens the certificate sheet.
         val label = lockLabel(n?.state) ?: "Awaiting Approval"
-        Box(if (n.canAddCertificate()) Modifier.clickable(role = Role.Button, onClickLabel = "Add Certificate") { VerifyBus.show() } else Modifier) {
+        Box(if (n.canAddCertificate()) Modifier.clickable(role = Role.Button, onClickLabel = verifyAction(n)) { VerifyBus.show() } else Modifier) {
             com.legumlex.client.ui.components.StatusChip(label, Lex.colors.neutral)
         }
         n?.message?.takeIf { it.isNotBlank() }?.let { InfoTip(it, label = "About approval") }
@@ -192,8 +194,9 @@ fun CreditBanners() {
         }
     }
     if (pending) {
-        notice?.let { n -> Strip(n.title.ifBlank { "Awaiting Approval" }, n.message) {
-            if (n.canAddCertificate()) TextButton({ VerifyBus.show() }) { Text("Add Certificate", color = Lex.colors.foreground, fontWeight = FontWeight.SemiBold) }
+        // REQ-116 A4: the title says what is missing (certificate, PAN or both); the server's words stay behind the (i).
+        notice?.let { n -> Strip(verifyTitle(n).ifBlank { "Awaiting Approval" }, n.message) {
+            if (n.canAddCertificate()) TextButton({ VerifyBus.show() }) { Text(verifyAction(n), color = Lex.colors.foreground, fontWeight = FontWeight.SemiBold) }
         } }
         return
     }

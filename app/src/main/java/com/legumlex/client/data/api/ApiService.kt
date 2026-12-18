@@ -941,7 +941,7 @@ interface ApiService {
 
     // --- Verify Your Account (REQ-116): the certificate of an open Counsel workspace ---
 
-    /** {data:{verification:{state unverified|in_review|verified, title, message, certificate}|null}} */
+    /** {data:{verification:{state unverified|in_review|verified, title, message, certificate, pan, needs{certificate, pan}}|null}} */
     @GET("workspace/certificate")
     suspend fun certificateState(): Map<String, Any?>
 
@@ -951,10 +951,10 @@ interface ApiService {
     @POST("workspace/certificate")
     suspend fun certificateUpload(@Part parts: List<MultipartBody.Part>): Map<String, Any?>
 
-    /** Sends the certificate read above for review (In Review). */
+    /** Sends the certificate read above for review (In Review); REQ-116 A4: with pan_number (alone when the certificate is on file). 422 pan | pan_taken on field pan_number. */
     @FormUrlEncoded
     @POST("workspace/certificate/send")
-    suspend fun certificateSend(@Field("go") go: String = "1"): Map<String, Any?>
+    suspend fun certificateSend(@Field("pan_number") pan: String? = null, @Field("go") go: String = "1"): Map<String, Any?>
 
     /** Takes the certificate back (also drops an unsent one). */
     @FormUrlEncoded

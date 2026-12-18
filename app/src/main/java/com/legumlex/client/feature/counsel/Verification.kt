@@ -45,6 +45,20 @@ import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.feature.auth.DeskYellow
 import com.legumlex.client.feature.board.AccountNotice
 import com.legumlex.client.feature.board.BoardHub
+import com.legumlex.client.feature.board.InfoTip
+import com.legumlex.client.feature.board.VerifyNeeds
+import com.legumlex.client.feature.board.parseNeeds
+import com.legumlex.client.ui.components.WizardTextField
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import com.legumlex.client.feature.lead.DocCard
 import com.legumlex.client.feature.lead.OnbDoc
 import com.legumlex.client.feature.lead.s
@@ -83,14 +97,75 @@ fun AccountNotice?.canAddCertificate(): Boolean = this?.state == STATE_UNVERIFIE
 /** The paid-action refusal that names the stage (403, same body as pending_approval). */
 const val CODE_VERIFY_REQUIRED = "verify_required"
 
-/** The server's verification stage: {state, title, message, certificate (is one on file)}. */
-data class Verification(val state: String, val title: String, val message: String, val certificate: Boolean)
+/**
+ * The server's verification stage: {state, title, message, certificate (is one on file)}; REQ-116 A4: pan (on file; the contract
+ * says masked, so a string is shown as sent) and needs {certificate, pan}.
+ */
+data class Verification(
+    val state: String, val title: String, val message: String, val certificate: Boolean,
+    val pan: Boolean = false, val panShown: String = "", val needs: VerifyNeeds? = null,
+)
 
 @Suppress("UNCHECKED_CAST")
 internal fun verificationOf(d: Map<String, Any?>?): Verification? {
     val v = (d?.get("verification") as? Map<String, Any?>) ?: return null
     val state = v["state"].s().takeIf { it.isNotBlank() } ?: return null
-    return Verification(state, v["title"].s(), v["message"].s(), v["certificate"] == true)
+    val panShown = (v["pan"] as? String).orEmpty().trim()
+    return Verification(state, v["title"].s(), v["message"].s(), v["certificate"] == true, v["pan"] == true || panShown.isNotEmpty(), panShown, parseNeeds(v["needs"]))
+}
+
+/** The PAN's shape, as the staff app and the server check it (Registration_service::counsel_review_check). */
+private val PAN_RE = Regex("[A-Z]{5}[0-9]{4}[A-Z]")
+
+/** The server's words for a PAN of the wrong shape, or "" (blank is allowed: the PAN is optional until verification). */
+internal fun panProblem(pan: String): String =
+    if (pan.isBlank() || PAN_RE.matches(pan.trim().uppercase())) "" else "The PAN should be ten characters, like ABCDE1234F."
+
+/** The web's own reading (Counsel_verify): no certificate on file, and the stage's words say the last one was not accepted. */
+internal fun certificateRefused(certificate: Boolean, message: String): Boolean = !certificate && message.contains("was not accepted")
+
+/** One line of the Verify checklist: what Verified needs and where it stands. */
+data class CheckRow(val label: String, val status: String, val done: Boolean, val refused: Boolean = false)
+
+/** The two things Verified needs, each with its state, as the web's checklist shows them (Counsel_verify). */
+internal fun checklist(v: Verification): List<CheckRow> {
+    val refused = certificateRefused(v.certificate, v.message)
+    val cert = when {
+        v.certificate && v.pan -> "In Review"
+        v.certificate -> "On File"
+        refused -> "Not Accepted"
+        else -> "Needed"
+    }
+    return listOf(CheckRow("Bar Council Enrolment Certificate", cert, v.certificate, refused), CheckRow("PAN", if (v.pan) "On File" else "Needed", v.pan))
+}
+
+/** "1 of 2": how many of the checklist are in. */
+internal fun checkCount(rows: List<CheckRow>): String = "${rows.count { it.done }} of ${rows.size}"
+
+/** What the account still needs, from account.needs (an older server without needs: the certificate). */
+private fun AccountNotice.missing(): VerifyNeeds = needs ?: VerifyNeeds(certificate = true, pan = false)
+
+/** The notice's title says what is missing (REQ-116 A4); the server's words stay behind the (i). Other stages keep the server's title. */
+fun verifyTitle(n: AccountNotice): String {
+    if (n.state != STATE_UNVERIFIED) return n.title
+    val m = n.missing()
+    return when {
+        certificateRefused(!m.certificate, n.message) -> "Certificate Not Accepted"
+        m.certificate && m.pan -> "Certificate And PAN Needed"
+        m.pan -> "PAN Needed"
+        m.certificate -> "Certificate Needed"
+        else -> n.title
+    }
+}
+
+/** The action that opens Verify Your Account, named for what is missing. */
+fun verifyAction(n: AccountNotice?): String {
+    val m = n?.missing() ?: return "Add Certificate"
+    return when {
+        m.certificate && m.pan -> "Add Certificate And PAN"
+        m.pan -> "Add PAN"
+        else -> "Add Certificate"
+    }
 }
 
 /** The one place anything asks for the certificate sheet (banner, First Steps, paywall). */
@@ -117,7 +192,8 @@ class VerifyRepository(private val context: Context) {
     }.recoverCatching { throw it.counselRefusal("The file could not be uploaded. Please try again.") }
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun send(): Result<Verification?> = runCatching { verificationOf(api.certificateSend()["data"] as? Map<String, Any?>) }
+    /** Sends the certificate read above and/or the PAN (null: none typed); a refusal about the PAN names field pan_number. */
+    suspend fun send(pan: String? = null): Result<Verification?> = runCatching { verificationOf(api.certificateSend(pan)["data"] as? Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your certificate could not be sent. Please try again.") }
 
     @Suppress("UNCHECKED_CAST")
@@ -128,11 +204,13 @@ class VerifyRepository(private val context: Context) {
 internal const val CERT_TYPE = "bar_council_id"
 
 /** What a stage becomes on the shared banner state once the server has changed it (the next board load confirms it). */
-internal fun noticeFor(v: Verification?): AccountNotice? = v?.let { AccountNotice(it.state, it.title, it.message) }
+internal fun noticeFor(v: Verification?): AccountNotice? = v?.let { AccountNotice(it.state, it.title, it.message, it.needs) }
 
 /**
- * The certificate, in one panel: the stage in the server's words, then Scan or Choose File, Send For Review, Remove. [skip] is the
- * wizard's Add Later; [onSent] runs once the certificate has gone for review.
+ * Verify Your Account, in one panel (REQ-116, A4): the stage's title (its words behind the (i)), the checklist of the two things
+ * Verified needs, then the certificate (Scan or Choose File, or Remove once on file) and the PAN (typed, or shown once on file), and
+ * Send For Review. A PAN alone can be sent when the certificate is on file. [skip] is the wizard's Add Later; [onSent] runs once the
+ * account has left Unverified.
  */
 @Composable
 fun CertificatePanel(onSent: () -> Unit, skip: (() -> Unit)? = null, skipLabel: String = "Add Later") {
@@ -148,6 +226,8 @@ fun CertificatePanel(onSent: () -> Unit, skip: (() -> Unit)? = null, skipLabel: 
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
+    var pan by remember { mutableStateOf("") }
+    var panError by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { repo.state().onSuccess { v = it }.onFailure { error = it.message.orEmpty() }; loaded = true }
 
@@ -159,32 +239,47 @@ fun CertificatePanel(onSent: () -> Unit, skip: (() -> Unit)? = null, skipLabel: 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) upload(uri) }
     val scan = rememberDocumentScannerLauncher { uri -> if (uri != null) upload(uri) }
 
+    fun send(stage: Verification) {
+        panError = panProblem(pan)
+        if (panError.isNotEmpty()) return
+        busy = "send"; error = ""
+        scope.launch {
+            repo.send(pan.trim().uppercase().ifBlank { null }).onSuccess { n ->
+                v = n; doc = null; pan = ""; BoardHub.setNotice(noticeFor(n))
+                if (n?.state != STATE_UNVERIFIED) onSent()
+            }.onFailure { e -> if ((e as? CounselRefused)?.field == "pan_number") panError = e.message.orEmpty() else error = e.message.orEmpty() }
+            busy = ""
+        }
+    }
+
     val stage = v
     // Our own title and line: the server's document label says "(Optional)", which the sheet and Add Later already say.
     val shown = (doc ?: OnbDoc(CERT_TYPE, "", "", true, false, false, null, null, emptyList(), null))
         .copy(label = "Bar Council Certificate Or ID Card", description = "Scan it with the camera, or choose a PDF, JPG or PNG of up to 10 MB.", required = true)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (stage != null) {
-            Text(stage.title, style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-            if (stage.message.isNotBlank()) Text(stage.message, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.mutedForeground)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stage.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
+                if (stage.message.isNotBlank()) InfoTip(stage.message, label = "About ${stage.title}")
+            }
+            if (stage.state != STATE_VERIFIED) Checklist(checklist(stage))
         }
         when {
             !loaded -> Unit
             stage == null || stage.state == STATE_VERIFIED -> if (skip != null) LegumSecondaryButton("Done", { skip() })
             stage.state == STATE_IN_REVIEW -> {
                 TextButton({ confirm = true }, enabled = busy.isEmpty()) { Text("Remove Certificate", color = Lex.colors.danger.softText) }
+                if (stage.panShown.isNotEmpty()) PanOnFile(stage.panShown)
                 if (skip != null) LegumSecondaryButton("Done", { skip() })
             }
             else -> {
-                DocCard(shown, busy, since, false, onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) },
+                if (stage.certificate) TextButton({ confirm = true }, enabled = busy.isEmpty()) { Text("Remove Certificate", color = Lex.colors.danger.softText) }
+                else DocCard(shown, busy, since, false, onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) },
                     onRemove = { confirm = true }, canRemove = true, progress = progress, replace = true)
-                if (doc?.uploaded == true && doc?.problem == null) LegumPrimaryButton(if (busy == "send") "Sending…" else "Send For Review", {
-                    busy = "send"; error = ""
-                    scope.launch {
-                        repo.send().onSuccess { n -> v = n; BoardHub.setNotice(noticeFor(n)); onSent() }.onFailure { error = it.message.orEmpty() }
-                        busy = ""
-                    }
-                }, enabled = busy.isEmpty())
+                if (stage.pan) { if (stage.panShown.isNotEmpty()) PanOnFile(stage.panShown) }
+                else WizardTextField("Your PAN", pan, { pan = it.uppercase().take(10); panError = "" }, error = panError, placeholder = "ABCDE1234F", enabled = busy.isEmpty())
+                val fresh = doc?.uploaded == true && doc?.problem == null
+                if (fresh || (stage.certificate && pan.isNotBlank())) LegumPrimaryButton(if (busy == "send") "Sending…" else "Send For Review", { send(stage) }, enabled = busy.isEmpty())
                 if (skip != null) LegumSecondaryButton(skipLabel, { skip() }, enabled = busy.isEmpty())
             }
         }
@@ -207,6 +302,30 @@ fun CertificatePanel(onSent: () -> Unit, skip: (() -> Unit)? = null, skipLabel: 
         containerColor = Lex.colors.card,
     )
 }
+
+/** The checklist: "1 of 2", then each thing Verified needs with its state (On File, In Review, Not Accepted, Needed). */
+@Composable
+private fun Checklist(rows: List<CheckRow>) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Lex.colors.border, RoundedCornerShape(8.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Checklist", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+            Text(checkCount(rows), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+        }
+        rows.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(when { r.done -> Icons.Filled.CheckCircle; r.refused -> Icons.Filled.Error; else -> Icons.Outlined.Circle }, null, Modifier.size(18.dp),
+                    tint = when { r.done -> Lex.colors.success.softText; r.refused -> Lex.colors.danger.softText; else -> Lex.colors.mutedForeground })
+                Text(r.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground)
+                Text(r.status, style = MaterialTheme.typography.bodySmall, color = if (r.refused) Lex.colors.danger.softText else Lex.colors.mutedForeground)
+            }
+        }
+    }
+}
+
+/** The PAN once on file, masked as the server sends it. */
+@Composable
+private fun PanOnFile(masked: String) = Text("PAN On File: $masked", style = MaterialTheme.typography.bodyMedium, color = Lex.colors.mutedForeground)
 
 /** Verify Your Account: the certificate panel in a sheet, mounted once in the app's root and opened by [VerifyBus]. */
 @OptIn(ExperimentalMaterial3Api::class)

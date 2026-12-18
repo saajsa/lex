@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.counsel
 
 import com.legumlex.client.feature.board.AccountNotice
+import com.legumlex.client.feature.board.VerifyNeeds
 import com.legumlex.client.feature.board.parseAccountNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +57,7 @@ class VerificationTest {
         assertEquals("verify_required", p?.code)
     }
 
-    @Test fun the_wizard_has_no_pan_and_ends_on_an_optional_certificate() {
+    @Test fun the_wizard_has_no_pan_step_and_ends_on_an_optional_certificate() {
         assertEquals(listOf("Details", "Mobile", "Confirm", "Certificate"), Steps)
         assertFalse(Steps.any { it.contains("PAN", ignoreCase = true) })
         assertEquals(Steps.lastIndex, STEP_CERTIFICATE)
