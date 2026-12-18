@@ -81,7 +81,7 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
 
     fun fill(r: CounselReview) {
         review = r
-        if (f.isEmpty()) { f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar; f["state"] = r.state; f["district"] = r.district }
+        if (f.isEmpty()) { f["full_name"] = r.fullName; f["state_bar_council"] = r.stateBar; f["state"] = r.state; f["district"] = r.district; enrolFill(f, r.enrolment, r.stateBar) }
     }
     LaunchedEffect(Unit) {
         repo.triage().onSuccess { t ->
@@ -93,12 +93,11 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
     // After a rotation the typed fields are kept; the readings are asked for again.
     LaunchedEffect(step, standing != null) { if (!opened && step in STEP_DETAILS..STEP_CONFIRM && review == null && standing != null) repo.review().onSuccess { fill(it) } }
 
+    val flow = remember { EnrolFlow() }
     fun saveReview() = scope.launch {
         busy = "save"; error = ""
-        repo.saveReview(mapOf(
-            "full_name" to f["full_name"].orEmpty(), "enrollment_number" to f["enrollment_number"].orEmpty(),
-            "state_bar_council" to f["state_bar_council"].orEmpty(), "state" to f["state"].orEmpty(),
-        ) + districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) }.orEmpty()).onSuccess { standing = it; step = STEP_MOBILE }.onFailure { error = it.message.orEmpty() }
+        repo.saveReview(mapOf("full_name" to f["full_name"].orEmpty(), "state" to f["state"].orEmpty()) +
+            enrolFields(f, review?.numberLocked == true, flow.choice) + districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) }.orEmpty()).onSuccess { standing = it; step = STEP_MOBILE }.onFailure { error = it.message.orEmpty(); if ((it as? CounselRefused)?.field == "enrollment_number") flow.sub = SUB_NUMBER }
         busy = ""
     }
 
@@ -108,8 +107,9 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
 
     fun problem(): String = when (step) {
         STEP_DETAILS -> when {
+            flow.sub != SUB_PLACE -> ""   // the number step and the match are checked by advance()
             f["full_name"].isNullOrBlank() -> "Your full name is needed."
-            f["enrollment_number"].isNullOrBlank() -> "Your Bar Council enrolment number is needed."
+            enrolKeyOf(f).isEmpty() -> "Your Bar Council enrolment number is needed."
             f["state"].isNullOrBlank() -> "Choose the state you practise in."
             else -> ""
         }
@@ -140,21 +140,23 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
         val p = problem()
         when {
             p.isNotEmpty() -> error = p
-            step == STEP_DETAILS -> saveReview()
+            step == STEP_DETAILS -> flow.advance(scope, f, review?.numberLocked == true, review?.nameLocked == true, repo::roll, { error = it }, { saveReview() })
             step == STEP_CONFIRM -> submit()
             else -> { error = ""; step += 1 }
         }
     }
 
+    fun close() { if (opened) onOpened() else scope.launch { if (!CounselFlow.keepSession) auth.forget(); onClose() } }
     WizardFrame(
         title = "Register As Counsel", steps = Steps, step = step,
-        ready = busy.isEmpty() && (step != STEP_MOBILE || confirmed), saving = busy == "submit" || busy == "save" || busy == "review",
-        saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else "Checking…",
+        ready = busy.isEmpty() && !flow.looking && (step != STEP_MOBILE || confirmed), saving = busy == "submit" || busy == "save" || busy == "review" || flow.looking,
+        saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else if (flow.looking) "Looking Up…" else "Checking…",
         error = error,
         // Once opened the account is the person's own: closing goes into it, and the earlier steps are done.
-        onClose = { if (opened) onOpened() else scope.launch { if (!CounselFlow.keepSession) auth.forget(); onClose() } },
+        onClose = { close() },
+        onBackFirst = { if (flow.back()) error = "" else close() },
         onStep = { i -> if (busy.isEmpty() && !opened) { error = ""; step = i } },
-        nextLabel = if (step == STEP_CONFIRM) "Open Counsel Workspace" else "Next",
+        nextLabel = if (step == STEP_CONFIRM) "Open Counsel Workspace" else if (step == STEP_DETAILS && flow.sub == SUB_MATCH) "Yes, This Is Me" else "Next",
         onNext = { next() },
         onSave = { next() },
         showActions = step != STEP_CERTIFICATE,
@@ -162,16 +164,23 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
         when (step) {
             STEP_DETAILS -> {
                 val r = review
-                WizardHeading("Your details", "As they appear on your Bar Council enrolment. The firm checks them when you add your certificate.")
-                Spacer(Modifier.height(12.dp))
-                if (r?.nameLocked == true) Locked("Full Name", f["full_name"].orEmpty(), "As on your certificate.") else Field(f, "full_name", "Full Name", "As on your Bar Council enrolment.")
-                if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "Read from your certificate.")
-                else Field(f, "enrollment_number", "Enrolment Number", "Written like P&H/123/2015: state, number, year.", upper = true)
-                Field(f, "state_bar_council", "State Bar Council", "The council that enrolled you.")
-                WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
-                // REQ-112 A9: Where You Practise, as the web asks it; shown once the server offers districts for the state.
-                r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
-                    WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                val sub = if (flow.sub == SUB_MATCH && flow.roll?.match == null) SUB_PLACE else flow.sub
+                when (sub) {
+                    SUB_NUMBER -> {
+                        SubHeading(SUB_NUMBER)
+                        if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "")
+                        else EnrolBlocksForm(f) { flow.reset(f, r?.nameLocked == true) }
+                    }
+                    SUB_MATCH -> RollMatchCard(flow.roll!!.match!!) { flow.notMe(f, r?.nameLocked == true) }
+                    else -> {
+                        SubHeading(SUB_PLACE)
+                        RollNote(flow)
+                        if (r?.nameLocked == true) Locked("Full Name", f["full_name"].orEmpty(), "") else Field(f, "full_name", "Full Name", "")
+                        WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
+                        r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
+                            WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                        }
+                    }
                 }
             }
             STEP_MOBILE -> {
@@ -204,8 +213,8 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
             STEP_CONFIRM -> {
                 WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Your diary and the free features are ready at once. Paid actions open once you verify your account with your certificate.")
                 WizardRows(listOfNotNull(
-                    "Name" to f["full_name"].orEmpty(), "Enrolment Number" to f["enrollment_number"].orEmpty(),
-                    f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
+                    "Name" to f["full_name"].orEmpty(), "Enrolment Number" to enrolKeyOf(f),
+                    enrolCouncilOf(f).takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
                     "State" to f["state"].orEmpty(),
                     districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { "Where You Practise" to it }, "Mobile" to (phone.verified ?: "+" + digits()),
                 ))

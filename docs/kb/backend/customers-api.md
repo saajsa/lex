@@ -345,6 +345,7 @@ Server behaviour the app relies on (no shape change): the morning check charges 
 | GET | lead/counsel | Lead_counsel::index_get: outcome new\|client\|counsel\|pending\|rejected\|staff | lead | none | 404 `board_off` | ✓ | Counsel door triage |
 | POST | lead/counsel/begin · document · remove · discard | *_post | lead | document (file), document_type `bar_council_id`\|`pan` | 409, 422 | ✓ | Counsel registration wizard |
 | GET/POST | lead/counsel/review | review_get / review_post (REQ-112 A9: same `district`/`districts` as workspace/review) | lead | full_name, enrollment_number, state_bar_council, pan_number, state | 422 | ✓ | Counsel wizard (Review) |
+| POST | lead/counsel/roll · workspace/roll | roll_post (REQ-117, additive): body `enrol_prefix`/`enrol_number`/`enrol_suffix`/`enrol_year` (or `enrollment_number`); data {parsed, match {name, station, district, state}\|null, claimed, list}; never an address; review POSTs also take the four `enrol_*` fields and `roll_choice` (yes\|not_me\|not_on_roll) | lead / auth | enrol_* | 401, 422 `bad_number`, 429 `rate_limited` | ✓ | Counsel wizard and Add Counsel (Enrolment Number) |
 | POST | lead/counsel/phone/{request\|status\|sms\|verify} | phone_post | lead | number, code | 404, 409 | ✓ | Counsel wizard (Mobile) |
 | POST | lead/counsel/submit | submit_post: workspace opens at once; the answer carries the client token to switch to | lead | terms=1 | 409, 422 | ✓ | Counsel wizard (Confirm) |
 

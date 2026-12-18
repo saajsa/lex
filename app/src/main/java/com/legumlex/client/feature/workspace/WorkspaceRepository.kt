@@ -5,6 +5,8 @@ import android.net.Uri
 import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.feature.counsel.CounselReview
 import com.legumlex.client.feature.counsel.CounselStanding
+import com.legumlex.client.feature.counsel.RollAnswer
+import com.legumlex.client.feature.counsel.rollBody
 import com.legumlex.client.feature.counsel.counselRefusal
 import com.legumlex.client.feature.counsel.documentParts
 import com.legumlex.client.feature.counsel.reviewOf
@@ -46,6 +48,9 @@ class WorkspaceRepository(private val context: Context) {
     @Suppress("UNCHECKED_CAST")
     suspend fun review(): Result<CounselReview> = runCatching { reviewOf(api.workspaceReview()["data"] as Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your details could not be loaded. Please try again.") }
+
+    suspend fun roll(fields: Map<String, String>): Result<RollAnswer> = runCatching { rollBody(api.workspaceRoll(fields)) }
+        .recoverCatching { throw it.counselRefusal("The number could not be looked up just now.") }
 
     @Suppress("UNCHECKED_CAST")
     suspend fun saveReview(fields: Map<String, String>): Result<CounselStanding> = runCatching { standingOfCounsel(api.workspaceReviewSave(fields)["data"] as Map<String, Any?>) }

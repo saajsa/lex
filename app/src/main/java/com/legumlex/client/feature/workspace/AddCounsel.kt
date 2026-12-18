@@ -22,6 +22,19 @@ import androidx.compose.ui.unit.dp
 import com.legumlex.client.feature.counsel.CounselReview
 import com.legumlex.client.feature.counsel.districtFor
 import com.legumlex.client.feature.counsel.CertificatePanel
+import com.legumlex.client.feature.counsel.EnrolBlocksForm
+import com.legumlex.client.feature.counsel.EnrolFlow
+import com.legumlex.client.feature.counsel.RollMatchCard
+import com.legumlex.client.feature.counsel.RollNote
+import com.legumlex.client.feature.counsel.SUB_MATCH
+import com.legumlex.client.feature.counsel.SUB_NUMBER
+import com.legumlex.client.feature.counsel.SUB_PLACE
+import com.legumlex.client.feature.counsel.SubHeading
+import com.legumlex.client.feature.counsel.advance
+import com.legumlex.client.feature.counsel.enrolCouncilOf
+import com.legumlex.client.feature.counsel.enrolFields
+import com.legumlex.client.feature.counsel.enrolFill
+import com.legumlex.client.feature.counsel.enrolKeyOf
 import com.legumlex.client.feature.lead.Field
 import com.legumlex.client.feature.lead.Locked
 import com.legumlex.client.ui.components.WizardDropdown
@@ -68,7 +81,7 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
 
     fun fill(r: CounselReview) {
         review = r
-        if (f.isEmpty()) { f["full_name"] = r.fullName; f["enrollment_number"] = r.enrolment; f["state_bar_council"] = r.stateBar; f["state"] = r.state; f["district"] = r.district }
+        if (f.isEmpty()) { f["full_name"] = r.fullName; f["state_bar_council"] = r.stateBar; f["state"] = r.state; f["district"] = r.district; enrolFill(f, r.enrolment, r.stateBar) }
     }
 
     LaunchedEffect(Unit) {
@@ -86,9 +99,11 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
         starting = false
     }
 
+    val flow = remember { EnrolFlow() }
     fun problem(): String = when (step) {
         DETAILS -> when {
-            f["enrollment_number"].isNullOrBlank() -> "Your Bar Council enrolment number is needed."
+            flow.sub != SUB_PLACE -> ""   // the number step and the match are checked by advance()
+            enrolKeyOf(f).isEmpty() -> "Your Bar Council enrolment number is needed."
             f["state"].isNullOrBlank() -> "Choose the state you practise in."
             else -> ""
         }
@@ -100,14 +115,16 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
         val p = problem()
         if (p.isNotEmpty()) { error = p; return }
         error = ""
+        if (step == DETAILS && flow.sub != SUB_PLACE) {
+            flow.advance(scope, f, review?.numberLocked == true, true, repo::roll, { error = it }, {})
+            return
+        }
         scope.launch {
             when (step) {
                 DETAILS -> {
                     busy = "save"
-                    repo.saveReview(mapOf(
-                        "full_name" to f["full_name"].orEmpty(), "enrollment_number" to f["enrollment_number"].orEmpty(),
-                        "state_bar_council" to f["state_bar_council"].orEmpty(), "state" to f["state"].orEmpty(),
-                    ) + (districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) } ?: emptyMap())).onSuccess { step = CONFIRM }.onFailure { error = it.message.orEmpty() }
+                    repo.saveReview(mapOf("full_name" to f["full_name"].orEmpty(), "state" to f["state"].orEmpty()) + enrolFields(f, review?.numberLocked == true, flow.choice) +
+                        (districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { mapOf("district" to it) } ?: emptyMap())).onSuccess { step = CONFIRM }.onFailure { error = it.message.orEmpty(); if ((it as? com.legumlex.client.feature.counsel.CounselRefused)?.field == "enrollment_number") flow.sub = SUB_NUMBER }
                     busy = ""
                 }
                 else -> {
@@ -125,13 +142,14 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
 
     WizardFrame(
         title = "Add Counsel Workspace", steps = Steps, step = step,
-        ready = busy.isEmpty() && !starting, saving = busy == "submit" || busy == "save",
-        saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else "Checking…",
+        ready = busy.isEmpty() && !starting && !flow.looking, saving = busy == "submit" || busy == "save" || flow.looking,
+        saveLabel = "Open Counsel Workspace", savingLabel = if (busy == "submit") "Opening…" else if (flow.looking) "Looking Up…" else "Checking…",
         error = error,
         // REQ-112 A7: closing keeps the draft on the server (begin() picks it up again); once open, closing goes on into the account.
         onClose = { added?.let(onAdded) ?: onClose() },
+        onBackFirst = { if (flow.back()) error = "" else onClose() },
         onStep = { i -> if (busy.isEmpty() && added == null && i <= step) { error = ""; step = i } },
-        nextLabel = if (step == CONFIRM) "Open Counsel Workspace" else "Next",
+        nextLabel = if (step == CONFIRM) "Open Counsel Workspace" else if (step == DETAILS && flow.sub == SUB_MATCH) "Yes, This Is Me" else "Next",
         onNext = { go() },
         onSave = { go() },
         showActions = step != CERTIFICATE,
@@ -139,24 +157,31 @@ fun AddCounselScreen(onClose: () -> Unit, onAdded: (String) -> Unit) {
         when (step) {
             DETAILS -> if (starting) com.legumlex.client.ui.components.WizardPlaceholder() else com.legumlex.client.ui.components.WizardReveal {
                 val r = review
-                WizardHeading("Your details", "As they appear on your Bar Council enrolment. The firm checks them when you add your certificate.")
-                Spacer(Modifier.height(12.dp))
-                Locked("Name", f["full_name"].orEmpty(), "As on your account.")
-                if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "Read from your certificate.")
-                else Field(f, "enrollment_number", "Enrolment Number", "Written like P&H/123/2015: state, number, year.", upper = true)
-                Field(f, "state_bar_council", "State Bar Council", "The council that enrolled you.")
-                WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
-                // REQ-112 A9: Where You Practise, as the web asks it; shown once the server offers districts for the state.
-                r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
-                    WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                val sub = if (flow.sub == SUB_MATCH && flow.roll?.match == null) SUB_PLACE else flow.sub
+                when (sub) {
+                    SUB_NUMBER -> {
+                        SubHeading(SUB_NUMBER)
+                        if (r?.numberLocked == true) Locked("Enrolment Number", f["enrollment_number"].orEmpty(), "")
+                        else EnrolBlocksForm(f) { flow.reset(f, true) }
+                    }
+                    SUB_MATCH -> RollMatchCard(flow.roll!!.match!!) { flow.notMe(f, true) }
+                    else -> {
+                        SubHeading(SUB_PLACE)
+                        RollNote(flow)
+                        Locked("Name", f["full_name"].orEmpty(), "")
+                        WizardDropdown("State You Practise In", (r?.states.orEmpty()).map { it to it }, f["state"].orEmpty(), placeholder = "Choose your state") { f["state"] = it }
+                        r?.districts?.get(f["state"].orEmpty())?.takeIf { it.isNotEmpty() }?.let { ds ->
+                            WizardDropdown("Where You Practise", ds.map { it to it }, districtFor(r, f["state"].orEmpty(), f["district"].orEmpty()), placeholder = "Choose A District") { f["district"] = it }
+                        }
+                    }
                 }
             }
             CONFIRM -> {
                 WizardHeading("Check and open", "Your Counsel workspace opens as soon as you send this. Paid actions open once you verify your account with your certificate. Your matters with the firm stay exactly as they are.")
                 WizardRows(listOfNotNull(
                     "Name" to f["full_name"].orEmpty(),
-                    "Enrolment Number" to f["enrollment_number"].orEmpty(),
-                    f["state_bar_council"].orEmpty().takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
+                    "Enrolment Number" to enrolKeyOf(f),
+                    enrolCouncilOf(f).takeIf { it.isNotBlank() }?.let { "State Bar Council" to it },
                     "State" to f["state"].orEmpty(),
                     districtFor(review, f["state"].orEmpty(), f["district"].orEmpty()).takeIf { it.isNotBlank() }?.let { "Where You Practise" to it },
                 ))

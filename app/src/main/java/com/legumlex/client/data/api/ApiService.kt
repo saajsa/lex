@@ -875,6 +875,11 @@ interface ApiService {
     @POST("lead/counsel/review")
     suspend fun counselReviewSave(@FieldMap fields: Map<String, String>): Map<String, Any?>
 
+    /** REQ-117: the Bar Council roll's answer for the number (enrol_prefix, enrol_number, enrol_suffix, enrol_year): {data:{parsed, match|null, claimed, list}}; 422 bad_number, 429 rate_limited. */
+    @FormUrlEncoded
+    @POST("lead/counsel/roll")
+    suspend fun counselRoll(@FieldMap fields: Map<String, String>): Map<String, Any?>
+
     /** step = request | status | sms | verify. */
     @FormUrlEncoded
     @POST("lead/counsel/phone/{step}")
@@ -915,6 +920,11 @@ interface ApiService {
     @FormUrlEncoded
     @POST("workspace/review")
     suspend fun workspaceReviewSave(@FieldMap fields: Map<String, String>): Map<String, Any?>
+
+    /** REQ-117: as lead/counsel/roll, for a signed-in client. */
+    @FormUrlEncoded
+    @POST("workspace/roll")
+    suspend fun workspaceRoll(@FieldMap fields: Map<String, String>): Map<String, Any?>
 
     @FormUrlEncoded
     @POST("workspace/submit")

@@ -100,6 +100,8 @@ fun WizardFrame(
     saveLabel: String,
     error: String?,
     onClose: () -> Unit,
+    /** Back or Cancel on the first step, when it has inner steps of its own (default: close). */
+    onBackFirst: (() -> Unit)? = null,
     onStep: (Int) -> Unit,
     onSave: () -> Unit,
     /** What the busy last step says while it works (default "Saving…"). */
@@ -134,7 +136,7 @@ fun WizardFrame(
         }
     }
     // While a call is running (a paid read, an import) nothing closes or steps back: the call finishes first.
-    val back: () -> Unit = { if (!saving) { if (step == 0) onClose() else onStep(step - 1) } }
+    val back: () -> Unit = { if (!saving) { if (step == 0) (onBackFirst ?: onClose)() else onStep(step - 1) } }
     BackHandler(onBack = back)
 
     Column(Modifier.fillMaxSize().background(BodyBg).imePadding()) {

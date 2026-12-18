@@ -163,6 +163,10 @@ class CounselRepository(private val context: Context) {
     suspend fun saveReview(fields: Map<String, String>): Result<CounselStanding> = runCatching { standingOfCounsel(api.counselReviewSave(fields)["data"] as Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your details could not be saved. Please try again.") }
 
+    /** REQ-117: what the Bar Council roll holds for the number typed (a convenience: a refusal here only means "type the details"). */
+    suspend fun roll(fields: Map<String, String>): Result<RollAnswer> = runCatching { rollBody(api.counselRoll(fields)) }
+        .recoverCatching { throw it.counselRefusal("The number could not be looked up just now.") }
+
     /** The mobile's code: request (number) | status | sms | verify (code). The server's data, or its words. */
     @Suppress("UNCHECKED_CAST")
     suspend fun phone(step: String, fields: Map<String, String> = emptyMap()): Result<Map<String, Any?>> = runCatching {
