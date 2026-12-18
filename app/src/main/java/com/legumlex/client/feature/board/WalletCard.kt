@@ -183,15 +183,9 @@ private val NOTCH_GAP = 6.dp
 @Composable
 fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, enabled: Boolean, onLoad: (Int) -> Unit, modifier: Modifier = Modifier, shadow: Boolean = false) {
     val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
-    val shape = NotchShape(20.dp, PILL_W + NOTCH_GAP, PILL_H + NOTCH_GAP, 12.dp, 20.dp)
     val soft = OffWhite.copy(alpha = 0.6f)
-    // ID-1 proportions (1.586:1); one neutral, a tone shift from the top-left
-    Box(modifier.fillMaxWidth().aspectRatio(1.586f)) {
-    Box(
-        Modifier.fillMaxSize().then(if (shadow) Modifier.shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f)) else Modifier)
-            .clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1E1E20), Color(0xFF161617)))).grain()
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
-    ) {
+    // ID-1 proportions (1.586:1)
+    NotchedCard(pillLabel(forecast), Icons.Outlined.Add, enabled, { onLoad(forecast?.shortBy ?: 0) }, modifier.fillMaxWidth().aspectRatio(1.586f), shadow) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             sparkle(size.width * 0.72f, size.height * 0.43f, 9.dp.toPx(), DeskYellow)
             sparkle(size.width * 0.63f, size.height * 0.67f, 5.dp.toPx(), DeskYellow.copy(alpha = 0.4f))
@@ -219,22 +213,45 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
                 Text(gaugeCaption(f), fontSize = 12.sp, color = soft, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            if (card != null) Column(Modifier.padding(end = PILL_W + NOTCH_GAP + 16.dp)) {
+            if (card != null) Column(Modifier.padding(end = NOTCH_CLEAR)) {
                 if (card.enrolment.isNotBlank()) Text(card.enrolment, fontSize = 13.sp, letterSpacing = 0.52.sp, color = soft, maxLines = 1)
                 if (card.name.isNotBlank()) Text(card.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
+}
+
+/** Room a bottom row leaves for the notch and its pill. */
+internal val NOTCH_CLEAR = PILL_W + NOTCH_GAP + 16.dp
+
+/**
+ * The dark card with the notched bottom-right corner and the DeskYellow pill in it (the credits card, and REQ-118 A2's Plan card).
+ * [modifier] sizes it; [content] draws inside the card's clip.
+ */
+@Composable
+internal fun NotchedCard(
+    pill: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onPill: () -> Unit, modifier: Modifier,
+    shadow: Boolean = false, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val shape = NotchShape(20.dp, PILL_W + NOTCH_GAP, PILL_H + NOTCH_GAP, 12.dp, 20.dp)
+    Box(modifier) {
+        // one neutral, a tone shift from the top-left
+        Box(
+            Modifier.fillMaxSize().then(if (shadow) Modifier.shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f)) else Modifier)
+                .clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1E1E20), Color(0xFF161617)))).grain()
+                .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+            content = content,
+        )
         // the pill sits in the notch, outside the card's clip
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Row(
             Modifier.align(Alignment.BottomEnd).width(PILL_W).height(PILL_H).pressScale(src)
                 .clip(RoundedCornerShape(16.dp)).background(DeskYellow)
-                .clickable(interactionSource = src, indication = null, enabled = enabled) { onLoad(forecast?.shortBy ?: 0) }.padding(start = 4.dp, end = 10.dp),
+                .clickable(interactionSource = src, indication = null, enabled = enabled) { onPill() }.padding(start = 4.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box1(Modifier.size(24.dp).clip(CircleShape).background(BarBlack)) { Icon(Icons.Outlined.Add, null, tint = OffWhite, modifier = Modifier.size(16.dp)) }
-            ChipLine(pillLabel(forecast), BarBlack, FontWeight.SemiBold, start = 13f)
+            Box1(Modifier.size(24.dp).clip(CircleShape).background(BarBlack)) { Icon(icon, null, tint = OffWhite, modifier = Modifier.size(16.dp)) }
+            ChipLine(pill, BarBlack, FontWeight.SemiBold, start = 13f)
         }
     }
 }

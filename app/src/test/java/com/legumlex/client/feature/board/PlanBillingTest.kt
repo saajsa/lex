@@ -96,4 +96,22 @@ class PlanBillingTest {
         assertEquals("₹399", planRupees(399.0)); assertEquals("₹249", planRupees(249.0))
         assertTrue(planRupees(399.5).startsWith("₹399.5"))
     }
+
+    // REQ-118 A2: the Credits screen's Plan card
+    private fun card(status: String, code: String? = "plan50", source: String? = "play", renews: Boolean = true, end: String? = "2027-01-18 10:00:00") =
+        PlanView(code, if (code == "plan25") "Small" else "Plan", 399.0, 50, null, status, source, end, false, 14, null, emptyList(), null, renews = renews)
+
+    @Test fun planCardLabelsAndLines() {
+        card("active").let { assertEquals("Plan", planCardTitle(it)); assertEquals("Active", planCardState(it)); assertEquals("Renews 18 Jan 2027", planCardLine(it)); assertEquals("Change Plan", planCardButton(it)) }
+        assertEquals("Upgrade", planCardButton(card("active", code = "plan25")))
+        assertEquals("Ends 18 Jan 2027, Will Not Renew", planCardLine(card("active", renews = false)))
+        assertEquals("Trial Ends 18 Jan 2027", planCardLine(card("trial", source = "trial")))
+        assertEquals("Granted Until 18 Jan 2027", planCardLine(card("active", source = "admin")))
+        assertEquals("Renews 18 Jan 2027", planCardLine(card("grace")))
+        card("none", code = null, source = null, end = null).let {
+            assertEquals("No Plan", planCardTitle(it)); assertNull(planCardState(it)); assertEquals("You Are On Credits", planCardLine(it)); assertEquals("More Plans", planCardButton(it))
+        }
+        card("expired").let { assertEquals("No Plan", planCardTitle(it)); assertEquals("Ended 18 Jan 2027", planCardLine(it)); assertEquals("More Plans", planCardButton(it)) }
+        assertNull(planCardLine(card("on_hold")))
+    }
 }

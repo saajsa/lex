@@ -52,6 +52,35 @@ internal fun planBadge(status: String): String = when (status) {
     else -> status.replace('_', ' ').split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 }
 
+/** REQ-118 A2, the Credits screen's Plan card: a plan that is no longer the counsel's shows as No Plan. */
+private fun PlanView.held(): Boolean = status !in setOf("none", "expired", "cancelled")
+
+internal fun planCardTitle(p: PlanView): String = if (p.held()) p.name ?: "Plan" else "No Plan"
+
+/** The state under the name; none for No Plan (the title says it). */
+internal fun planCardState(p: PlanView): String? = if (p.status == "none") null else planBadge(p.status)
+
+/** The renewal or end line: "Renews 18 Jan 2027", "Ends 18 Jan 2027, Will Not Renew", "Trial Ends …", "Granted Until …". */
+internal fun planCardLine(p: PlanView): String? {
+    val on = planDay(p.periodEnd)
+    return when {
+        p.status == "none" -> "You Are On Credits"
+        on.isEmpty() || p.status == "on_hold" -> null
+        !p.held() -> "Ended $on"
+        p.status == "trial" -> if (p.renews) "Trial Ends $on" else "Trial Ends $on, Will Not Renew"
+        p.source == "admin" -> "Granted Until $on"
+        p.renews -> "Renews $on"
+        else -> "Ends $on, Will Not Renew"
+    }
+}
+
+/** The pill: the larger plan changes, the smaller upgrades, no plan looks at plans. */
+internal fun planCardButton(p: PlanView): String = when {
+    !p.held() -> "More Plans"
+    p.code == "plan25" -> "Upgrade"
+    else -> "Change Plan"
+}
+
 /** The sources cancelled through the server (board/plan/cancel); a Play plan is cancelled in Google Play. */
 internal fun cancelInApp(p: PlanView): Boolean = p.isLive() && (p.source in setOf("trial", "admin") || (p.source == "razorpay" && p.renews))
 

@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InfoTip(text: String, modifier: Modifier = Modifier, label: String = "More information", hit: Dp = 32.dp) {
+fun InfoTip(text: String, modifier: Modifier = Modifier, label: String = "More information", hit: Dp = 32.dp, tint: androidx.compose.ui.graphics.Color = Lex.colors.mutedForeground) {
     val state = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
     TooltipBox(
@@ -43,6 +43,6 @@ fun InfoTip(text: String, modifier: Modifier = Modifier, label: String = "More i
             Modifier.size(hit).clip(androidx.compose.foundation.shape.CircleShape)
                 .clickable { scope.launch { state.show() } }.semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Info, contentDescription = null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(18.dp)) }
+        ) { Icon(Icons.Outlined.Info, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
     }
 }

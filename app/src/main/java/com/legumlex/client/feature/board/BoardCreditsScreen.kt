@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.layout
 import kotlin.math.abs
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -199,10 +200,12 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            // REQ-118: with plans on, what credits are for, and See Plans (as the web's Credits page).
-            d.creditView.plan?.let { pv -> row { PlanBanner(pv, onPlan) } }
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
+            // REQ-118 A2: with the Plan card on, a lot about to lapse is still warned of under the balance (About Credits is behind the (i)).
+            if (d.creditView.plan != null && lapseIsNear(d.nextLapse, BoardDates.today())) row {
+                Text(nextLapseLine(d.nextLapse), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = Lex.colors.danger.softText)
+            }
             // REQ-112 A4: with the custom load off the packs are the way to buy (the wallet and chips only open the custom sheet).
             if (d.creditView.custom == null) {
                 if (d.packs.isEmpty()) row { NoteLine("Credits cannot be loaded just now. Please try again later.", danger = false) }
@@ -211,7 +214,18 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
             if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, null, enabled = buying == null && pending == null) { q -> if (d.creditView.custom != null) deposit = DepositSeed(q.credits, q.pack) } }
             // REQ-106: the last 10 spends, then See All (the history below)
             if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }
-            row {
+            val perHearing = d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
+                "${creditsText(ph.credits)} Credits A Case, Once Per Hearing" to
+                    "A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}."
+            }
+            val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
+            val checkedLine = if (at == null) "eCourts not checked yet"
+                else "eCourts checked $at" + if (d.checked.cases > 0) " · ${creditsText(d.checked.cases)} ${if (d.checked.cases == 1) "case" else "cases"}" else ""
+            val plan = d.creditView.plan
+            // REQ-118 A2: with plans on, the Plan card takes About Credits' place and its facts go behind the card's (i).
+            if (plan != null) row {
+                PlanCard(plan, listOfNotNull(CREDITS_NOTE, FIRST_LOAD_INFO.takeIf { d.firstLoadMatched }, perHearing?.second, checkedLine, nextLapseLine(d.nextLapse)).joinToString("\n\n"), onPlan)
+            } else row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -224,19 +238,8 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
                         }
                         if (d.firstLoadMatched) AboutRow("First Load Matched", FIRST_LOAD_INFO, "About First Load Matched")
                         // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
-                        d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
-                            AboutRow(
-                                "${creditsText(ph.credits)} Credits A Case, Once Per Hearing",
-                                "A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}.",
-                                "About the check price",
-                            )
-                        }
-                        val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
-                        Text(
-                            if (at == null) "eCourts not checked yet"
-                            else "eCourts checked $at" + if (d.checked.cases > 0) " · ${creditsText(d.checked.cases)} ${if (d.checked.cases == 1) "case" else "cases"}" else "",
-                            style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground,
-                        )
+                        perHearing?.let { (t, tip) -> AboutRow(t, tip, "About the check price") }
+                        Text(checkedLine, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                         Text(
                             nextLapseLine(d.nextLapse), style = MaterialTheme.typography.bodySmall,
                             color = if (lapseIsNear(d.nextLapse, BoardDates.today())) Lex.colors.danger.softText else Lex.colors.mutedForeground,
@@ -411,17 +414,22 @@ private fun OutcomeBanner(o: PayOutcome, onClose: () -> Unit) {
 }
 
 
-/** The web Credits page's plan line: what the plan includes, or what a plan would, and See Plans. */
+/** REQ-118 A2: the Plan card, a small credits card: plan name, state, renewal or end, and the pill that opens the Plan screen. [about] is About Credits, behind the (i). */
 @Composable
-private fun PlanBanner(p: PlanView, onPlan: () -> Unit) {
-    LexCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                if (p.isLive()) "${p.name.orEmpty()} Includes Court Check For ${p.casesCap} ${if (p.casesCap == 1) "Case" else "Cases"}. Credits Pay For Extras And Cases Above The Cap"
-                else "A Plan Includes Court Check For Your Cases. Credits Pay For Extras",
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground,
-            )
-            LegumSecondaryButton("See Plans", onPlan)
+private fun PlanCard(p: PlanView, about: String, onPlan: () -> Unit) {
+    val soft = OffWhite.copy(alpha = 0.6f)
+    NotchedCard(planCardButton(p), Icons.AutoMirrored.Outlined.ArrowForward, true, onPlan, Modifier.fillMaxWidth().height(148.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 12.dp, end = 8.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Your Plan", Modifier.weight(1f), fontSize = 12.sp, color = soft)
+                InfoTip(about, label = "About Credits", tint = soft)
+            }
+            Text(planCardTitle(p), fontSize = 24.sp, fontWeight = FontWeight.Medium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(end = NOTCH_CLEAR)) {
+                planCardState(p)?.let { Text(it, fontSize = 13.sp, color = soft, maxLines = 1) }
+                planCardLine(p)?.let { Text(it, fontSize = 13.sp, color = OffWhite, maxLines = 2) }
+            }
         }
     }
 }
