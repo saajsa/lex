@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -165,8 +166,8 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar)
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Caught Before eCourts", Modifier.weight(1f).fillMaxHeight(), null)
-                HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null)
+                HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Caught Before eCourts", Modifier.weight(1f).fillMaxHeight(), null, dark = false)
+                HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null, dark = false)
             }
             h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
         }
@@ -201,20 +202,31 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
             Box(Modifier.size(56.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
                 Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // REQ-116: the Verified mark follows the name on the profile card, once the firm has checked the certificate.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.displayName.ifBlank { p.name }, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
-                    if (BoardHub.notice.collectAsState().value.isVerified()) com.legumlex.client.feature.counsel.VerifiedMark(Modifier.padding(start = 6.dp))
+            Box(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth().padding(end = 34.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // REQ-116/119: the Verified mark sits inline after the name's last word and wraps with it (a word joiner keeps them together).
+                    val name = p.displayName.ifBlank { p.name }
+                    if (BoardHub.notice.collectAsState().value.isVerified()) {
+                        val markW = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toSp() }
+                        Text(
+                            androidx.compose.ui.text.buildAnnotatedString { append(name); append("\u2060"); appendInlineContent("verified", "Verified") },
+                            fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk,
+                            inlineContent = mapOf("verified" to androidx.compose.foundation.text.InlineTextContent(
+                                androidx.compose.ui.text.Placeholder(markW, markW, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+                            ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) { com.legumlex.client.feature.counsel.VerifiedMark() } }),
+                        )
+                    } else Text(name, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
+                    profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = soft) }
                 }
-                profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = soft) }
+                // REQ-119: the chevron at the card's top right, centred on the name's first line (22 sp line, so 11 dp down), a 48 dp target.
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-13).dp).size(48.dp).clip(CircleShape)
+                        .clickable { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, contentDescription = if (open) "Hide Details" else "Show Details", tint = soft, modifier = Modifier.size(20.dp))
+                }
             }
-            // A small chevron, no box: the touch area is the usual 48 dp around it (Compose widens a small target).
-            Icon(
-                if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                contentDescription = if (open) "Hide Details" else "Show Details", tint = soft,
-                modifier = Modifier.size(20.dp).clickable { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() },
-            )
         }
         val council = councilLine(p); val years = yearsLine(p)
         Box(Modifier.fillMaxWidth()) {
@@ -380,12 +392,13 @@ private fun RingSentence(sentence: String, onInk: Color) {
 }
 
 @Composable
-private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?) {
+private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?, dark: Boolean = true) {
     val shape = RoundedCornerShape(12.dp)
-    val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
-    val onInk = Color(0xFFFAFAFA)
+    // REQ-119: the action tiles stay ink; the stat tiles are light cards (ink text on the card surface) for contrast.
+    val ink = if (!dark) Lex.colors.card else if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
+    val onInk = if (dark) Color(0xFFFAFAFA) else Lex.colors.foreground
     Column(
-        modifier.clip(shape).background(ink)
+        modifier.clip(shape).background(ink).then(if (dark) Modifier else Modifier.border(1.dp, Lex.colors.border, shape))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

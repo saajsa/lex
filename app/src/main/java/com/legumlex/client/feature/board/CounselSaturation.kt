@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.board
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,14 +58,14 @@ fun bellCount(unread: Int, eye: Int): Int = unread.coerceAtLeast(0) + eye.coerce
 
 @Composable
 internal fun SaturationCard(w: HomeWeek, today: String, modifier: Modifier = Modifier) {
-    val ink = if (Lex.colors.isDark) Color(0xFF232326) else Color(0xFF18181B)
-    val onInk = Color(0xFFFAFAFA)
-    val muted = onInk.copy(alpha = 0.6f)
+    // REQ-119: a light card (ink text on the card surface); today's bar stays gold.
+    val onInk = Lex.colors.foreground
+    val muted = Lex.colors.mutedForeground
     val busy = busiestDay(w.days)
     val smax = w.days.maxOfOrNull { minOf(120, dayPercent(it.listed, w.capacity)) } ?: 1
     val pct = weekPercent(w.days, w.capacity, today)
     fun full(d: String) = runCatching { LocalDate.parse(d).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }.getOrDefault(d)
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.card).border(1.dp, Lex.colors.border, RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cause-List Saturation", fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.7f))
         Text("$pct%", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
         Text(busy?.let { "Busiest: ${full(it.date)}, ${dayPercent(it.listed, w.capacity)}%" } ?: "Nothing Listed This Week", fontSize = 12.sp, lineHeight = 16.sp, color = muted)
