@@ -215,6 +215,7 @@ fun CounselWall() {
     var tick by remember { mutableStateOf(0) }
     // REQ-112 A4: a failed read of the wallet says so and offers Try Again (the wall cannot be dismissed).
     var failed by remember { mutableStateOf<String?>(null) }
+    val plan = BoardHub.view.collectAsState().value.plan   // REQ-118: a plan is bought in the app (Play), so the wall offers See Plans
     LaunchedEffect(tick) {
         repo.credits().onSuccess { c ->
             failed = null
@@ -226,7 +227,8 @@ fun CounselWall() {
     // REQ-118: credits are bought on the website only, so the wall is a plain state (title only, no buy action, no mention of where).
     WallDrawer(null) { WallBody(
         title = CREDITS_SHORT_TITLE, lead = "", rows = emptyList(), info = "",
-        buttons = if (failed != null && wallet == null) listOf(WallButton("Try Again") { failed = null; tick++ }) else emptyList(), busy = false, note = if (wallet == null) failed else null, art = null,
+        buttons = if (failed != null && wallet == null) listOf(WallButton("Try Again") { failed = null; tick++ })
+            else listOfNotNull(plan?.let { WallButton("See Plans") { BoardHub.openPlans() } }), busy = false, note = if (wallet == null) failed else null, art = null,
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))

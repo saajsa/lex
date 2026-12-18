@@ -61,6 +61,9 @@ object BoardHub {
     /** REQ-118: the plan as the server returned it after a Play purchase. */
     fun setPlan(p: PlanView) { _view.value = _view.value.copy(plan = p) }
 
+    /** REQ-118: opens the Plan screen (set by the app's root, which holds the navigation). */
+    var openPlans: () -> Unit = {}
+
     /** REQ-103: a board route answered 402 `board_wall` (set by the HTTP layer); cleared when the server's credit_view says the wall is gone. */
     private val _wallFlag = MutableStateFlow(false)
     val wallFlag: StateFlow<Boolean> = _wallFlag.asStateFlow()

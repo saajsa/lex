@@ -104,10 +104,13 @@ fun PaywallCard(
             Text(paywallTitle(p), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
             if (!plain && p.message.isNotBlank() && p.message != p.line) InfoTip(p.message, label = "About ${p.title}")
         }
+        val plans = plain && BoardHub.view.collectAsState().value.plan != null
         if (!plain && p.line.isNotBlank()) Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
         buyer.note?.let { NoteLine(it, danger = true) }
         // REQ-103 Amendment 2: the primary and Not Now share one row, primary first; alone, a button is full width
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // REQ-118: a credits refusal has no buy action; a plan, when the server offers one, is bought in the app (Play).
+            if (plans) LegumPrimaryButton("See Plans", { onClose?.invoke(); BoardHub.openPlans() }, Modifier.weight(1f))
             if (primary is Primary.Open) LegumPrimaryButton(primary.label, { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
             onClose?.let { LegumSecondaryButton("Not Now", it, Modifier.weight(1f)) }
         }
@@ -134,7 +137,8 @@ fun PaywallHost(onCredits: () -> Unit) {
     val first: WallButton? = when (primary) {
         is Primary.Open -> WallButton(primary.label) { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
         // REQ-116: a refusal for want of verification offers the certificate, while one can still be added.
-        Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton("Add Certificate") { close(); VerifyBus.show() } } else null
+        Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton("Add Certificate") { close(); VerifyBus.show() } }
+            else if (plain && view.plan != null) WallButton("See Plans") { close(); BoardHub.openPlans() } else null
     }
     WallDrawer(close) {
         WallBody(
@@ -193,10 +197,13 @@ fun CreditBanners() {
         } }
         return
     }
-    view.trial?.let { Strip(trialLine(it), view.importGate?.message) }
+    // REQ-118: the import gate's own words ask for a purchase; the tip says only that import is not open yet.
+    view.trial?.let { Strip(trialLine(it), view.importGate?.let(::paywallTitle)) }
     val card = view.paywall
     if (card != null && view.state in setOf(CreditState.Low, CreditState.Exhausted)) {
         // REQ-118: a plain state, no buy action (credits are bought on the website only).
-        Strip(if (view.state == CreditState.Low && paywallSells(card)) "Credits Running Low" else paywallTitle(card), null, danger = true)
+        Strip(if (view.state == CreditState.Low && paywallSells(card)) "Credits Running Low" else paywallTitle(card), null, danger = true) {
+            if (paywallSells(card) && view.plan != null) TextButton({ BoardHub.openPlans() }) { Text("See Plans", color = Lex.colors.danger.softText, fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
