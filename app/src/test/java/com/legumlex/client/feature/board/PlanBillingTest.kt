@@ -114,4 +114,16 @@ class PlanBillingTest {
         card("expired").let { assertEquals("No Plan", planCardTitle(it)); assertEquals("Ended 18 Jan 2027", planCardLine(it)); assertEquals("More Plans", planCardButton(it)) }
         assertNull(planCardLine(card("on_hold")))
     }
+
+    // REQ-118 A3: the paywall
+    @Test fun paywallBenefitsButtonAndDisclosure() {
+        assertEquals("Court Check For Up To 25 Cases", planBenefits(25).first().first)
+        assertEquals(listOf("Results And Alerts", "One Free Import", "Extras On Credits"), planBenefits(50).drop(1).map { it.first })
+        assertEquals("Start Free Trial", planCta(trial = true, name = "Plan", available = true))
+        assertEquals("Subscribe To Small", planCta(trial = false, name = "Small", available = true))
+        assertEquals("Not Available Just Now", planCta(trial = true, name = "Plan", available = false))
+        val end = java.time.LocalDate.of(2027, 1, 1)
+        assertEquals("Free until ${planDay(end)}, then ₹399 a month. Auto-renews monthly until you cancel. Cancel anytime in Google Play settings.", planDisclosure(true, "₹399", end))
+        assertEquals("Auto-renews monthly until you cancel. Cancel anytime in Google Play settings.", planDisclosure(false, "₹399", end))
+    }
 }

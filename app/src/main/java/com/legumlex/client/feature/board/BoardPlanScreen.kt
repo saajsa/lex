@@ -15,7 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Toll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import com.legumlex.client.feature.auth.DeskYellow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
@@ -49,8 +63,8 @@ import com.legumlex.client.ui.theme.Lex
 import kotlinx.coroutines.launch
 
 /**
- * Plan (REQ-118), the web's Plan page in the app: Your Plan and its state, the Plan and Small cards with Play's price, and
- * Subscribe / Start Free Trial through Google Play only. Manage and Cancel open Play's subscription centre. Shown only while the
+ * Plan (REQ-118), the web's Plan page in the app: Your Plan and its state above a paywall (A3: benefits, a Plan / Small selector
+ * with Play's price, the Play disclosure, one Subscribe / Start Free Trial button through Google Play only, Terms, Privacy, Restore Purchase). Manage and Cancel open Play's subscription centre. Shown only while the
  * server sends credit_view.plan; buying needs credit_view.plan.play.
  */
 @Composable
@@ -125,8 +139,21 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
         }
     }
 
+    // Restore Purchase: owned Play purchases the server has not acknowledged go to it (as on sign-in).
+    fun restore() {
+        val pp = plan?.play ?: return
+        busy = true; error = null
+        scope.launch {
+            val r = verifyPurchases(billing.owned().map { it.toPlay() }, pp.productId, "") { pid, bp, t -> repo.planPlay(pid, bp, t) }
+            if (r == null) note = "No Purchase To Restore"
+            else r.onSuccess { p -> p?.let { BoardHub.setPlan(it) }; note = null }.onFailure { error = it.boardMessage() }
+            busy = false
+        }
+    }
+
     val offers = details?.offers().orEmpty()
     fun playPrice(code: String): String? = plan?.play?.basePlanIds?.get(code)?.let { b -> offers.firstOrNull { it.basePlanId == b && it.offerId == null }?.price }
+    var picked by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Lex.colors.background),
@@ -142,39 +169,116 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
         }
         val main = plan.catalog.firstOrNull { it.code == "plan50" } ?: plan.catalog.firstOrNull()
         val mainPrice = main?.let { playPrice(it.code) ?: planRupees(it.price) }
-        item { YourPlan(plan, mainPrice, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel) }
-        if (plan.play != null && playChecked && details == null) item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Not Available Just Now", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.secondaryForeground); InfoTip("Plans cannot be bought in the app just now. Please try again later.", label = "About plans in the app") } }
-        plan.catalog.forEach { c ->
-            item {
-                val mine = plan.isLive() && plan.code == c.code
-                val price = playPrice(c.code)
-                PlanCard(c, price ?: planRupees(c.price), mine)
-                // REQ-118: a refused Subscribe shows the existing refusal (verification or approval), or the server's words, not the button.
-                val refused = plan.subscribeRefusal
-                if (!plan.isLive() && refused != null) {
-                    if (refused == "verify_required" || refused == "pending_approval") AwaitingApproval(Modifier.padding(top = 8.dp))
-                    else plan.subscribeRefusalMessage?.let { NoteLine(it, modifier = Modifier.padding(top = 8.dp)) }
-                } else if (!plan.isLive() && price != null) {
-                    val trial = plan.trialAvailable && plan.play?.offerId != null
-                    LegumPrimaryButton(if (trial) "Start Free Trial" else "Subscribe", { subscribe(c.code) }, Modifier.padding(top = 8.dp), enabled = !busy)
+        val live = plan.isLive()
+        if (plan.status != "none") item { YourPlan(plan, mainPrice, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel) }
+        // The selector starts on the counsel's own plan, else the main one.
+        val sel = plan.catalog.firstOrNull { it.code == picked } ?: plan.catalog.firstOrNull { live && it.code == plan.code } ?: main ?: return@LazyColumn
+        val trial = !live && plan.trialAvailable && plan.play?.offerId != null
+        val selPrice = playPrice(sel.code)
+        item {
+            Text("Court Check On Every Case", Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, textAlign = TextAlign.Center)
+        }
+        item { Benefits(sel.casesCap, onCredits) }
+        item {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.muted).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                plan.catalog.forEach { c ->
+                    PlanOption(c, playPrice(c.code) ?: planRupees(c.price), selected = c.code == sel.code, badge = if (trial && c.code == sel.code) "${plan.trialDays} Days Free" else null, Modifier.weight(1f)) { picked = c.code }
                 }
             }
         }
         item {
-            LexCard(title = "Extras Use Credits") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Order Copies", "Case Look-Ups, Update From Court And Add By CNR", "Cases Above Your Plan's Cap").forEach { Line(it) }
-                    LegumSecondaryButton("See Credits", onCredits)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${selPrice ?: planRupees(sel.price)} A Month, Including GST", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+                Text(planDisclosure(trial, selPrice ?: planRupees(sel.price), BoardDates.today().plusDays(plan.trialDays.toLong())),
+                    style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, textAlign = TextAlign.Center)
+            }
+        }
+        item {
+            // REQ-118: a refused Subscribe shows the existing refusal (verification or approval), or the server's words, not the button.
+            val refused = plan.subscribeRefusal
+            when {
+                live && plan.source == "play" -> LegumPrimaryButton("Manage In Google Play", { openPlay(context, plan.play?.productId) })
+                live -> Unit   // trial, admin and website plans: Your Plan carries Cancel
+                refused == "verify_required" || refused == "pending_approval" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AwaitingApproval() }
+                refused != null -> plan.subscribeRefusalMessage?.let { NoteLine(it) }
+                else -> {
+                    val checking = plan.play != null && !playChecked
+                    LegumPrimaryButton(planCta(trial, sel.name, available = selPrice != null || checking), { subscribe(sel.code) }, enabled = !busy && selPrice != null)
                 }
             }
         }
         item {
-            LexCard(title = "Cancelling") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(if (cancelInApp(plan)) "Cancel Online Here, Under Your Plan" else "Cancel In Google Play, Under Subscriptions", "A Free Trial Cancelled Before It Ends Is Not Charged", "Your Diary, Cases And Credits Stay").forEach { Line(it) }
-                }
+            val uri = LocalUriHandler.current
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton({ runCatching { uri.openUri(TERMS_URL) } }) { Text("Terms", style = MaterialTheme.typography.labelMedium, color = Lex.colors.secondaryForeground) }
+                TextButton({ runCatching { uri.openUri(PRIVACY_URL) } }) { Text("Privacy", style = MaterialTheme.typography.labelMedium, color = Lex.colors.secondaryForeground) }
+                if (plan.play != null) TextButton(::restore, enabled = !busy) { Text("Restore Purchase", style = MaterialTheme.typography.labelMedium, color = Lex.colors.secondaryForeground) }
             }
         }
+    }
+}
+
+private const val TERMS_URL = "https://www.legumlex.com/website-terms"
+private const val PRIVACY_URL = "https://www.legumlex.com/privacy"
+
+/** The paywall's benefits: true features only; the case count follows the selected plan. */
+internal fun planBenefits(cap: Int): List<Pair<String, String>> = listOf(
+    "Court Check For Up To ${casesLabel(cap)}" to "Your cases checked with the court",
+    "Results And Alerts" to "Each Court Check's result, with an alert",
+    "One Free Import" to "Bring your cases in once, free",
+    "Extras On Credits" to "Order copies, look-ups and cases above your cap",
+)
+
+/** The primary button's words. */
+internal fun planCta(trial: Boolean, name: String, available: Boolean): String = when {
+    !available -> "Not Available Just Now"
+    trial -> "Start Free Trial"
+    else -> "Subscribe To $name"
+}
+
+/** The Play disclosure under the price line. */
+internal fun planDisclosure(trial: Boolean, price: String, trialEnd: java.time.LocalDate): String =
+    (if (trial) "Free until ${planDay(trialEnd)}, then $price a month. " else "") + "Auto-renews monthly until you cancel. Cancel anytime in Google Play settings."
+
+@Composable
+private fun Benefits(cap: Int, onCredits: () -> Unit) {
+    val icons = listOf(Icons.Outlined.Gavel, Icons.Outlined.NotificationsNone, Icons.Outlined.FileUpload, Icons.Outlined.Toll)
+    LexCard {
+        planBenefits(cap).forEachIndexed { i, (title, sub) ->
+            val credits = i == 3
+            Row(
+                Modifier.fillMaxWidth().then(if (credits) Modifier.clickable(role = Role.Button, onClickLabel = "See Credits", onClick = onCredits) else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icons[i], null, Modifier.size(22.dp), tint = Lex.colors.foreground)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+                }
+                Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), tint = Lex.colors.foreground)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanOption(c: PlanOffer, price: String, selected: Boolean, badge: String?, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(8.dp))
+                .then(if (selected) Modifier.background(Lex.colors.card).border(1.dp, Lex.colors.foreground, RoundedCornerShape(8.dp)) else Modifier)
+                .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(12.dp),
+        ) {
+            val ink = if (selected) Lex.colors.foreground else Lex.colors.secondaryForeground
+            Text(c.name, style = MaterialTheme.typography.bodySmall, color = ink)
+            Text(price, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink)
+            Text("Up To ${casesLabel(c.casesCap)}", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+        }
+        // Black on yellow, as the app's other gold marks.
+        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).padding(end = 8.dp).clip(RoundedCornerShape(4.dp)).background(DeskYellow).padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.Black)
     }
 }
 
@@ -183,7 +287,6 @@ private var chosenBasePlan: String? = null
 
 @Composable
 private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancelling: Boolean, onCancel: () -> Unit) {
-    val context = LocalContext.current
     var asking by remember { mutableStateOf(false) }
     val trial = p.status == "trial"
     if (asking) AlertDialog(
@@ -231,7 +334,6 @@ private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancell
                     InfoTip("Your plan covers your first ${p.casesCap} cases on Court Check, oldest first. A case decided or disposed frees its place. Each case above the cap is checked with credits.", label = "About the cap")
                 }
                 if (cancelInApp(p)) LegumSecondaryButton(if (trial && p.source == "trial") "Cancel Trial" else "Cancel Plan", { asking = true }, Modifier.padding(top = 6.dp), enabled = !cancelling)
-                else if (p.source == "play") LegumSecondaryButton("Manage Or Cancel In Google Play", { openPlay(context, p.play?.productId) }, Modifier.padding(top = 6.dp))
             } else {
                 Text(if (p.status == "none") "You Are On Credits" else "Your ${p.name ?: "Plan"} Ended ${planDay(p.periodEnd)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
                 Line("Each Court Check Uses Credits")
@@ -240,24 +342,6 @@ private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancell
                     if (mainPrice != null) Line("Then $mainPrice A Month Including GST To Continue")
                     Line("Once Per Enrolment Number")
                 } else if (!p.trialAvailable) Line("Free Trial Used")
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlanCard(c: PlanOffer, price: String, mine: Boolean) {
-    LexCard(title = c.name, borderColor = if (mine) Lex.colors.foreground else Lex.colors.border, trailing = { if (mine) StatusChip("Your Plan", Lex.colors.success) }) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(price, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-                Text(" / Month", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-            }
-            listOf("Court Check For Up To ${casesLabel(c.casesCap)}", "Price Includes GST", "Billed Monthly", "Renews Automatically Until You Cancel", "Cancel Anytime In Google Play").forEach { t ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = Lex.colors.secondaryForeground)
-                    Text("  $t", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                }
             }
         }
     }
