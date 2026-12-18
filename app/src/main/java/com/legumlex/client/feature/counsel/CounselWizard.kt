@@ -3,6 +3,12 @@ package com.legumlex.client.feature.counsel
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import com.legumlex.client.feature.board.InfoTip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -184,7 +190,11 @@ fun CounselWizardScreen(onClose: () -> Unit, onOpened: () -> Unit, onSignIn: () 
                 }
             }
             STEP_MOBILE -> {
-                WizardHeading("Confirm your mobile", "A code is sent to it. You can sign in with it afterwards.")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Box(Modifier.weight(1f)) { WizardHeading("Confirm Your Mobile", "") }
+                    InfoTip("A code is sent to this number. You can sign in with it afterwards.", label = "About Confirm Your Mobile")
+                }
+                Spacer(Modifier.height(12.dp))
                 MobileStep(f, phone, nri = false, codes = standing?.codes == true, confirmed = confirmed,
                     onNumber = { phone = phone.copy(sent = false, error = "") },
                     send = { resend ->

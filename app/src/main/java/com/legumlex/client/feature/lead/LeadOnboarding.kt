@@ -41,6 +41,7 @@ import com.legumlex.client.ui.components.WizardChoice
 import com.legumlex.client.ui.components.WizardDropdown
 import com.legumlex.client.ui.components.WizardFrame
 import com.legumlex.client.ui.components.WizardHeading
+import com.legumlex.client.ui.components.WizardLabel
 import com.legumlex.client.ui.components.WizardRows
 import com.legumlex.client.ui.components.WizardTextField
 import com.legumlex.client.ui.components.WizardTick
@@ -619,14 +620,16 @@ internal fun MobileStep(f: MutableMap<String, String>, p: OnbPhone, nri: Boolean
                        onNumber: () -> Unit, send: (resend: Boolean) -> Unit, sms: () -> Unit, verify: (String) -> Unit,
                        change: () -> Unit, tick: () -> Unit) {
     if (confirmed) {
-        Locked("Mobile Number", p.verified ?: f["phonenumber"].orEmpty(), "Confirmed. You can sign in with a code sent to it.")
+        Locked("Mobile Number", p.verified ?: f["phonenumber"].orEmpty(), "Confirmed")
         TextButton(onClick = { change() }, contentPadding = PaddingValues(0.dp)) { Text("Change Number", color = Lex.colors.foreground) }
         return
     }
     if (!p.sent) {
         WizardTextField("Mobile Number", f["phonenumber"].orEmpty(),
-            { v -> f["phonenumber"] = if (nri) v.filter { it.isDigit() || it == '+' || it == ' ' } else v.filter { it.isDigit() }.take(10); onNumber() },
-            help = if (nri) "The whole number with its country code, starting with +." else "Ten digits, starting with 6, 7, 8 or 9. The firm sends a code to confirm it.",
+            { v -> f["phonenumber"] = if (nri) v.filter { it.isDigit() || it == '+' || it == ' ' } else com.legumlex.client.ui.components.digitsOf(v, 10, tail = true); onNumber() },
+            trailing = { com.legumlex.client.feature.board.InfoTip(
+                if (nri) "The whole number with its country code, starting with +. We send a code to confirm it."
+                else "Ten digits, starting with 6, 7, 8 or 9. We send a code to confirm it.", label = "About Mobile Number") },
             enabled = !p.busy, prefix = if (!nri) "+91" else "",
             keyboardType = if (nri) KeyboardType.Phone else KeyboardType.Number)
         if (!codes) Text("Mobile numbers cannot be confirmed just now, so your registration cannot be completed yet. Everything you have given is saved; please try again a little later.",
@@ -639,8 +642,9 @@ internal fun MobileStep(f: MutableMap<String, String>, p: OnbPhone, nri: Boolean
         Text("A six-digit code was sent to ${p.to} by WhatsApp or text message. Please type it below.",
             style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground)
         Spacer(Modifier.height(14.dp))
-        WizardTextField("Code", code, { v -> code = v.filter { it.isDigit() }.take(6); if (code.length == 6 && !p.busy) verify(code) },
-            enabled = !p.busy, placeholder = "Six digits", keyboardType = KeyboardType.NumberPassword)
+        WizardLabel("Code")
+        com.legumlex.client.ui.components.DigitBoxes(code, 6, { v -> code = v; if (code.length == 6 && !p.busy) verify(code) }, enabled = !p.busy)
+        Spacer(Modifier.height(16.dp))
         FunnelPrimaryButton(if (p.busy) "Confirming…" else "Confirm", modifier = Modifier.fillMaxWidth(),
             enabled = code.length == 6 && !p.busy, onClick = { verify(code) })
         Spacer(Modifier.height(6.dp))

@@ -1,6 +1,31 @@
 package com.legumlex.client.feature.counsel
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.sp
+import com.legumlex.client.ahc.theme.Inter
+import com.legumlex.client.ui.components.DigitBoxes
+import com.legumlex.client.ui.components.WizardLabel
+import com.legumlex.client.ui.theme.BorderStrong
+import com.legumlex.client.ui.theme.PrimaryText
+import com.legumlex.client.ui.theme.Surface1
+import com.legumlex.client.ui.theme.TertiaryText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,21 +45,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.legumlex.client.feature.board.InfoTip
-import com.legumlex.client.ui.components.WizardDropdown
 import com.legumlex.client.ui.components.WizardHeading
 import com.legumlex.client.ui.components.WizardRows
 import com.legumlex.client.ui.components.WizardTextField
 import com.legumlex.client.ui.theme.Lex
 
 /*
- * REQ-117: the enrolment number in three blocks (Prefix, Number with an optional suffix, Year), stored by the server as
- * PREFIX/NUMBER[-SUFFIX]/YEAR, and the Bar Council roll as a reference that only fills the form (a match never verifies).
+ * REQ-117: the enrolment number in three blocks (State Bar Code, Roll No. with an optional Series, Year), stored by the server as
+ * CODE/ROLL[-SERIES]/YEAR, and the Bar Council roll as a reference that only fills the form (a match never verifies).
  * The server decides the standard form (P to 2018, PH from 2019); the app's key is guidance for "Saved as".
  */
 
 internal const val COUNCIL_PH = "Bar Council of Punjab & Haryana"
 
-/** The state the blocks live in (the screen's field map): keys enrol_choice (P | PH | OTHER), enrol_other, enrol_number, enrol_suffix, enrol_year. */
+/** The state the blocks live in (the screen's field map): keys enrol_code (the State Bar Code), enrol_number, enrol_suffix, enrol_year. */
 internal data class EnrolParts(val prefix: String, val number: String, val suffix: String, val year: String)
 
 /** Reads a standard (or typed) number such as PH/4/2021, P/123-A/2015 or P&H/9/2015 into its parts; null when it does not fit. */
@@ -58,26 +82,34 @@ internal fun enrolKey(prefix: String, number: String, suffix: String, year: Stri
     return "$p/$n${if (s.isNotEmpty()) "-$s" else ""}/$y"
 }
 
-internal fun enrolPrefixOf(f: Map<String, String>): String =
-    if (f["enrol_choice"] == "OTHER") f["enrol_other"].orEmpty() else f["enrol_choice"].orEmpty()
+internal fun enrolPrefixOf(f: Map<String, String>): String = f["enrol_code"].orEmpty()
+
+internal fun isPhCode(code: String) = code == "P" || code == "PH"
 
 internal fun enrolCouncilOf(f: Map<String, String>): String =
-    if (f["enrol_choice"] == "P" || f["enrol_choice"] == "PH") COUNCIL_PH else f["state_bar_council"].orEmpty().trim()
+    if (isPhCode(f["enrol_code"].orEmpty())) COUNCIL_PH else f["state_bar_council"].orEmpty().trim()
+
+/** A whole number pasted into any box (PH/1234/2021, P/52-A/1949, P/777-TRF-9/2015); null when it is not one, so the box takes it as plain text. */
+internal fun enrolPaste(s: String): EnrolParts? = enrolParse(s.filter { !it.isWhitespace() })
+
+/** A state bar code as typed: capitals, letters only. */
+internal fun codeOf(s: String) = s.uppercase().filter { it in 'A'..'Z' }.take(5)
+
+/** A series as typed: capitals, digits, hyphen and brackets (A, TRF-9, (SEN)). */
+internal fun seriesOf(s: String) = s.uppercase().filter { it.isLetterOrDigit() || it == '-' || it == '(' || it == ')' }.take(14)
 
 /** The standard number from the blocks; the number read from the certificate (or the saved one) when the blocks were never used. */
 internal fun enrolKeyOf(f: Map<String, String>): String =
     enrolKey(enrolPrefixOf(f), f["enrol_number"].orEmpty(), f["enrol_suffix"].orEmpty(), f["enrol_year"].orEmpty())
-        .ifEmpty { if (f["enrol_choice"].isNullOrEmpty()) f["enrollment_number"].orEmpty() else "" }
+        .ifEmpty { if (f["enrol_code"].isNullOrEmpty()) f["enrollment_number"].orEmpty() else "" }
 
 /** Puts a saved number into the blocks. */
 internal fun enrolFill(f: MutableMap<String, String>, number: String, council: String) {
     f["enrollment_number"] = number
     val p = enrolParse(number) ?: return
-    val known = p.prefix == "P" || p.prefix == "PH"
-    f["enrol_choice"] = if (known) p.prefix else "OTHER"
-    f["enrol_other"] = if (known) "" else p.prefix
+    f["enrol_code"] = p.prefix
     f["enrol_number"] = p.number; f["enrol_suffix"] = p.suffix; f["enrol_year"] = p.year
-    if (!known) f["state_bar_council"] = council
+    if (!isPhCode(p.prefix)) f["state_bar_council"] = council
 }
 
 /** What the review POST carries for the number: the blocks, the standard form and the council; the roll choice (yes | not_me | not_on_roll) when one was made. */
@@ -166,7 +198,7 @@ internal class EnrolFlow {
 
 internal val SubTitles = listOf("Enrolment Number", "Is This You?", "Where You Practise")
 private val SubInfos = listOf(
-    "Choose the prefix and type the number and year, as on your Bar Council certificate. The Bar Council of Punjab & Haryana writes P or PH.",
+    "Type the state bar code, roll number and year, as on your Bar Council certificate. The Bar Council of Punjab & Haryana writes P or PH. You can also paste the whole number.",
     "This is how the number appears on the Bar Council list. It only fills in your details; your Bar Council certificate is what verifies you.",
     "Check these and correct anything that is wrong. The firm verifies you from your certificate.",
 )
@@ -189,8 +221,8 @@ internal fun EnrolFlow.advance(
     when (sub) {
         SUB_NUMBER -> when {
             numberLocked -> sub = SUB_PLACE
-            enrolKeyOf(f).isEmpty() -> fail("Please choose the prefix and give the number and the year.")
-            f["enrol_choice"] == "OTHER" && enrolCouncilOf(f).isEmpty() -> fail("Please name the state bar council.")
+            enrolKeyOf(f).isEmpty() -> fail("Please give the state bar code, the roll number and the year.")
+            !isPhCode(enrolPrefixOf(f)) && enrolCouncilOf(f).isEmpty() -> fail("Please name the state bar council.")
             else -> { looking = true; scope.launch {
                 ask(enrolFields(f, false, "")).onSuccess { applyRoll(it) }
                     .onFailure { if ((it as? CounselRefused)?.code == "bad_number") { looking = false; fail(it.message.orEmpty()) } else typeInstead() }
@@ -201,23 +233,79 @@ internal fun EnrolFlow.advance(
     }
 }
 
-/** Prefix, Number (with an optional suffix), Year; the council for any other prefix; "Saved as" beneath. */
+/** State Bar Code / Roll No. - Series / Year as one segmented field; the council beneath; "Saved as" last. A whole pasted number fills every box. */
 @Composable
 internal fun EnrolBlocksForm(f: MutableMap<String, String>, onChanged: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val rollFocus = remember { FocusRequester() }; val seriesFocus = remember { FocusRequester() }; val yearFocus = remember { FocusRequester() }
+    var wantSeries by remember { mutableStateOf(false) }
+    var seriesOpen by remember { mutableStateOf(f["enrol_suffix"].orEmpty().isNotEmpty()) }
     fun set(k: String, v: String) { f[k] = v; onChanged() }
-    WizardDropdown("Prefix", listOf("P" to "P", "PH" to "PH", "OTHER" to "Other"), f["enrol_choice"].orEmpty(), placeholder = "Choose") { set("enrol_choice", it) }
-    WizardTextField("Number", f["enrol_number"].orEmpty(), { set("enrol_number", it.filter { c -> c.isDigit() }.take(8)) }, placeholder = "123", keyboardType = KeyboardType.Number)
-    WizardTextField("Suffix", f["enrol_suffix"].orEmpty(), { set("enrol_suffix", it.uppercase().take(14)) }, placeholder = "-A")
-    WizardTextField("Year", f["enrol_year"].orEmpty(), { set("enrol_year", it.filter { c -> c.isDigit() }.take(4)) }, placeholder = "2015", keyboardType = KeyboardType.Number)
-    if (f["enrol_choice"] == "OTHER") {
-        WizardTextField("Prefix As On Your Certificate", f["enrol_other"].orEmpty(), { set("enrol_other", it.uppercase().filter { c -> c.isLetter() || c == '&' || c == '.' }.take(5)) }, placeholder = "D")
-        WizardTextField("State Bar Council", f["state_bar_council"].orEmpty(), { set("state_bar_council", it.take(80)) }, placeholder = "Bar Council of Delhi")
+    LaunchedEffect(wantSeries) { if (wantSeries) { seriesFocus.requestFocus(); wantSeries = false } }
+    /** True when [v] was a whole number: every box is filled from it. */
+    fun pasted(v: String): Boolean {
+        val p = v.takeIf { it.length > 4 && '/' in it }?.let { enrolPaste(it) } ?: return false
+        enrolFill(f, "${p.prefix}/${p.number}${if (p.suffix.isNotEmpty()) "-" + p.suffix else ""}/${p.year}", f["state_bar_council"].orEmpty())
+        seriesOpen = p.suffix.isNotEmpty(); onChanged(); focus.clearFocus(); return true
     }
+    val code = f["enrol_code"].orEmpty()
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Labelled("State Bar Code", Modifier.width(112.dp)) { SegBox(code, { v -> if (!pasted(v)) { if ('/' in v) rollFocus.requestFocus(); set("enrol_code", codeOf(v)) } }, "P", Modifier.fillMaxWidth(), KeyboardType.Ascii, caps = true) }
+        Text("/", color = Lex.colors.mutedForeground, modifier = Modifier.padding(bottom = 14.dp))
+        Labelled("Roll No.", Modifier.weight(1f)) {
+            SegBox(f["enrol_number"].orEmpty(), { v ->
+                if (!pasted(v)) {
+                    if ('-' in v) { seriesOpen = true; wantSeries = true } else if ('/' in v) yearFocus.requestFocus()
+                    set("enrol_number", v.filter { it.isDigit() }.take(8))
+                }
+            }, "Roll No.", Modifier.fillMaxWidth().focusRequester(rollFocus), KeyboardType.Number)
+        }
+        if (seriesOpen) {
+            Text("-", color = Lex.colors.mutedForeground, modifier = Modifier.padding(bottom = 14.dp))
+            Labelled("Series", Modifier.width(96.dp)) { SegBox(f["enrol_suffix"].orEmpty(), { v -> if (!pasted(v)) { if ('/' in v) yearFocus.requestFocus(); set("enrol_suffix", seriesOf(v)) } }, "Series", Modifier.fillMaxWidth().focusRequester(seriesFocus), KeyboardType.Ascii, caps = true) }
+        }
+    }
+    if (!seriesOpen) TextButton({ seriesOpen = true }, contentPadding = PaddingValues(0.dp)) { Text("Add Series", color = Lex.colors.foreground) }
+    Spacer(Modifier.height(12.dp))
+    if (code.isNotEmpty()) {
+        if (isPhCode(code)) Text(COUNCIL_PH, color = Lex.colors.mutedForeground)
+        else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { WizardTextField("State Bar Council", f["state_bar_council"].orEmpty(), { set("state_bar_council", it.take(80)) }, placeholder = "Bar Council of Delhi") }
+                InfoTip("We do not know this code yet. Name the Bar Council that issued your enrolment number, as on your certificate.", label = "About State Bar Council")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+    WizardLabel("Year")
+    DigitBoxes(f["enrol_year"].orEmpty(), 4, { set("enrol_year", it) }, Modifier.focusRequester(yearFocus))
+    Spacer(Modifier.height(12.dp))
     val k = enrolKeyOf(f)
-    if (k.isNotEmpty()) {
-        val c = enrolCouncilOf(f)
-        Text("Saved as $k" + if (c.isNotEmpty()) " ($c)" else "", color = Lex.colors.mutedForeground)
-    }
+    if (k.isNotEmpty()) Text("Saved as $k", color = Lex.colors.mutedForeground)
+}
+
+/** A small label above one box of the segmented field; the label is the box's own title, never a placeholder alone. */
+@Composable
+private fun Labelled(label: String, modifier: Modifier, content: @Composable () -> Unit) {
+    Column(modifier) { WizardLabel(label); content(); Spacer(Modifier.height(6.dp)) }
+}
+
+@Composable
+private fun SegBox(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier, keyboard: KeyboardType, caps: Boolean = false) {
+    BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.None),
+        textStyle = TextStyle(color = PrimaryText, fontFamily = Inter, fontSize = 18.sp),
+        cursorBrush = SolidColor(PrimaryText),
+        modifier = modifier,
+        decorationBox = { inner ->
+            Box(Modifier.height(52.dp).background(Surface1, RoundedCornerShape(8.dp)).border(1.dp, BorderStrong, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(placeholder, color = TertiaryText, fontFamily = Inter, fontSize = 16.sp)
+                inner()
+            }
+        },
+    )
 }
 
 /** Is This You?: what the list holds, the name, place of practice and district; Not Me types them instead. */

@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.counsel
 
+import com.legumlex.client.ui.components.digitsOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,7 +38,7 @@ class EnrolmentBlocksTest {
     @Test fun fill_sets_blocks_and_fields_send_the_standard_form() {
         val f = mutableMapOf<String, String>()
         enrolFill(f, "PH/4/2021", "")
-        assertEquals("PH", f["enrol_choice"])
+        assertEquals("PH", f["enrol_code"])
         val out = enrolFields(f, false, "yes")
         assertEquals("PH/4/2021", out["enrollment_number"])
         assertEquals("4", out["enrol_number"]); assertEquals("2021", out["enrol_year"])
@@ -49,7 +50,7 @@ class EnrolmentBlocksTest {
     @Test fun other_prefix_uses_the_typed_council_and_locked_sends_only_the_number() {
         val f = mutableMapOf<String, String>()
         enrolFill(f, "D/77/2012", "Bar Council of Delhi")
-        assertEquals("OTHER", f["enrol_choice"]); assertEquals("D", f["enrol_other"])
+        assertEquals("D", f["enrol_code"])
         assertEquals("Bar Council of Delhi", enrolCouncilOf(f))
         assertEquals(mapOf("enrollment_number" to "D/77/2012"), enrolFields(f, true, "yes"))
     }
@@ -102,5 +103,20 @@ class EnrolmentBlocksTest {
         assertEquals("", f["full_name"]); assertEquals("", f["state"]); assertEquals("", f["district"]); assertEquals("", fl.station)
         f["full_name"] = "Typed"; fl.reset(f, false)
         assertEquals("Typed", f["full_name"])
+    }
+
+    @Test fun a_whole_pasted_number_fills_every_series_form() {
+        assertEquals(EnrolParts("PH", "1234", "", "2021"), enrolPaste("PH/1234/2021"))
+        assertEquals(EnrolParts("P", "52", "A", "1949"), enrolPaste(" p / 52-A / 1949 "))
+        assertEquals(EnrolParts("P", "777", "TRF-9", "2015"), enrolPaste("P/777-TRF-9/2015"))
+        assertEquals(EnrolParts("P", "5", "(SEN)", "2010"), enrolPaste("P/5-(SEN)/2010"))
+        assertNull(enrolPaste("1234")); assertNull(enrolPaste("PH/12"))
+    }
+
+    @Test fun box_input_is_cleaned() {
+        assertEquals("MAH", codeOf("mah1/")); assertEquals("TRF-9", seriesOf("trf-9 "))
+        assertEquals("2021", digitsOf("20a21999", 4)); assertEquals("", digitsOf("", 6))
+        assertEquals("9876543210", digitsOf("+91 98765 43210", 10, tail = true))
+        assertEquals("1234", digitsOf("12", 4).let { digitsOf(it + "34", 4) })
     }
 }
