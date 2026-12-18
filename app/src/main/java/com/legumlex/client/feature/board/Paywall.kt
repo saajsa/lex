@@ -130,22 +130,32 @@ internal fun trialLine(t: TrialCredits): String =
     "Free Trial Ends" + (BoardDates.parse(t.expiresAt)?.let { " " + BoardDates.short(it, java.time.LocalDate.MIN) } ?: "")
 
 /**
- * What a sheet's primary button does, per action. upgrade_plan shows only while the Registry workspace is on (REQ-100); buy_credits with
- * packs buys through the rows, so its primary is the packs themselves ([Primary.Packs]); pay_invoice and upgrade_plan open [Paywall.target].
+ * What a sheet's primary button does, per action. upgrade_plan shows only while the Registry workspace is on (REQ-100); pay_invoice and
+ * upgrade_plan open [Paywall.target]. REQ-118: credits are bought on the website only, so buy_credits has no action in the app.
  */
 sealed interface Primary {
     data object None : Primary
-    data object Packs : Primary
     data class Open(val label: String, val url: String) : Primary
-    data object Credits : Primary
 }
 
 internal fun primaryOf(p: Paywall, registryOn: Boolean): Primary = when (p.action) {
-    "buy_credits" -> if (p.packs.isNotEmpty()) Primary.Packs else Primary.Credits
     "pay_invoice" -> if (p.target.isNotBlank()) Primary.Open(if (com.legumlex.client.feature.finance.payTokenIn(p.target) != null) "Pay Fee" else "Pay Invoice", p.target) else Primary.None
     "upgrade_plan" -> if (registryOn && p.target.isNotBlank()) Primary.Open("Upgrade Plan", p.target) else Primary.None
     else -> Primary.None
 }
+
+/** REQ-118: the title a buy_credits refusal shows, alone (the server's own words ask for a purchase, which the app may not). */
+internal const val CREDITS_SHORT_TITLE = "Not Enough Credits"
+
+/** A sheet's title: the server's, except a buy_credits refusal, which says only what is short. */
+internal fun paywallTitle(p: Paywall): String = when {
+    p.action != "buy_credits" -> p.title
+    p.code == "import_needs_purchase" -> "Import Is Not Open Yet"
+    else -> CREDITS_SHORT_TITLE
+}
+
+/** A buy_credits refusal shows its title alone: no line and no further words. */
+internal fun paywallSells(p: Paywall): Boolean = p.action == "buy_credits"
 
 /** A paywall asking to be shown, and what to run once credits were bought (null for a refusal that has nothing to resume). */
 data class PaywallRequest(val paywall: Paywall, val resume: (() -> Unit)?)

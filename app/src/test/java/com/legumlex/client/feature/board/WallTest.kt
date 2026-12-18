@@ -27,7 +27,6 @@ class WallTest {
     @Test fun wallAndFirstLoadMatchedParse() {
         val v = view("""{"state":"exhausted","trial":null,"paywall":null,"import_gate":null,"wall":true,"wall_below":50,"offer":null,"first_load_matched":true}""")
         assertTrue(v.wall); assertEquals(50, v.wallBelow); assertTrue(v.firstLoadMatched)
-        assertEquals("+500 Matched", matchedLine(500))
     }
 
     @Test fun olderServerHasNoWallNoMatch() {
@@ -53,25 +52,16 @@ class WallTest {
             "forecast":{"month_end":"2026-12-31","spent":400,"expected":1240,"short_by":50}}"""))
         assertEquals("", d.card!!.enrolment); assertEquals(2, d.quickLoad.size); assertEquals(50, d.quickLoad[0].matched)
         assertNull(d.recentSpends[0].caseId); assertEquals("\u22123", spendText(d.recentSpends[0].credits))
-        assertEquals("By 31 Dec \u00b7 1,240", forecastSlot(d.forecast!!)); assertEquals("Load 50 More", pillLabel(d.forecast)); assertEquals("Load Credits", pillLabel(null)); assertEquals(50, d.forecast!!.shortBy)
-        assertEquals("+50 Matched", quickMatched(d.quickLoad[0])); assertNull(quickMatched(d.quickLoad[1])); assertEquals("\u20b959", quickPrice(QuickLoad(50, 59.0, 0))); assertEquals("\u20b91,100.50", quickPrice(d.quickLoad[1]))
+        assertEquals("By 31 Dec \u00b7 1,240", forecastSlot(d.forecast!!)); assertEquals(50, d.forecast!!.shortBy)
         assertNull(parseCredits(mapOf<String, Any?>("balance" to 1.0)).card)
     }
 
-    @Test fun packAndYearsParseAndSelectionIsOneChoice() {
+    @Test fun packAndYearsParse() {
         val d = parseCredits(obj("""{"balance":1,"costs":{},"card":{"name":"A","enrolment":"X","years":11},
             "quick_load":[{"credits":50,"price":59,"matched":50,"pack":null},{"credits":100,"price":118,"matched":0},{"credits":500,"price":590,"matched":0,"pack":"starter"}]}"""))
         assertEquals(11, d.card!!.years); assertEquals("11 Years", yearsSlot(11)); assertEquals("1 Year", yearsSlot(1)); assertNull(yearsSlot(null))
         assertNull(d.quickLoad[0].pack); assertNull(d.quickLoad[1].pack); assertEquals("starter", d.quickLoad[2].pack)
-        val q = d.quickLoad
-        val pack = QuickSel().tap(q[2]); assertEquals(500, pack.ring); assertEquals("starter", pack.pack)
-        assertEquals(pack, pack.typed("", q))                    // the clear a pack tap makes keeps the pack
-        assertEquals(QuickSel(50, null), pack.typed("50", q))      // typing 50 selects the 50 circle, no pack
-        assertEquals(QuickSel(null, null), pack.typed("75", q))    // any other amount: no ring, no pack
-        assertEquals(QuickSel(null, null), QuickSel(50, null).typed("", q))
         assertEquals("About 7 Credits By 31 Dec", forecastLine(Forecast("2026-12-31", 0, 7, 0)))
-        assertEquals("\u20b92,360 \u00b7 +2,100 Matched", packSummary(PackBuy("practice", 2100, 2360.0), true)); assertEquals("\u20b9590", packSummary(PackBuy("starter", 500, 590.0), false))
-        assertEquals("Load 500 Credits", loadLabel(500)); assertEquals("Load Credits", loadLabel(null))
     }
 
     // LexCard is a disabled Surface unless it has onClick: a Modifier.clickable on it never fires (the History row did nothing).
@@ -106,30 +96,6 @@ class WallTest {
         }
     }
 
-    @Test fun depositKeypadLimitsAndMatching() {
-        val c = CustomLoad(50, 5000, 1.18)
-        assertEquals("1", keypad("", '1')); assertEquals("", keypad("", '0')); assertEquals("10", keypad("1", '0')); assertEquals("1234567", keypad("1234567", '8'))
-        assertEquals("12", keypad("123", '<')); assertEquals("", keypad("", '<')); assertEquals("5", keypad("5", 'x'))
-        assertNull(depositAmount("49", c)); assertEquals(50, depositAmount("50", c)); assertEquals(5000, depositAmount("5000", c)); assertNull(depositAmount("5001", c)); assertNull(depositAmount("", c))
-        assertEquals(100, matchedFor(100, true)); assertEquals(0, matchedFor(100, false))
-        assertEquals("\u20b959", depositPrice(59.0)); assertEquals("\u20b9590.50", depositPrice(590.5))
-    }
-
-    @Test fun swipeCommitsAtEightyFivePercent() {
-        assertFalse(swipeCommits(0.84f)); assertTrue(swipeCommits(0.85f)); assertTrue(swipeCommits(1f)); assertFalse(swipeCommits(0f))
-    }
-
-    @Test fun depositStateMapsTheCheckoutsOwnOutcomes() {
-        assertEquals(DepositState.Amount, depositState(false, null, false, false))
-        assertEquals(DepositState.Processing, depositState(false, null, true, false))     // the checkout call
-        assertEquals(DepositState.Processing, depositState(false, null, false, true))     // the pay page is open
-        assertEquals(DepositState.Loaded, depositState(true, null, false, false))         // paid
-        assertEquals(DepositState.NotLoaded(FAILED_NOTE), depositState(false, FAILED_NOTE, false, true))
-        assertEquals(DepositState.NotLoaded(EXPIRED_NOTE), depositState(false, EXPIRED_NOTE, false, false))
-        assertEquals(DepositState.NotLoaded("We'll add the credits once the payment clears."), depositState(false, PENDING_NOTE, false, true))
-        assertEquals(DepositState.NotLoaded(NO_BROWSER_NOTE), depositState(false, NO_BROWSER_NOTE, false, false))
-    }
-
     @Test fun aHandCaseWithAnEmptyCnrHasNone() {
         assertFalse(parseCase(mapOf("id" to 1.0, "cnr" to "")).hasCnr)
         assertTrue(parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010000012026")).hasCnr)
@@ -137,13 +103,6 @@ class WallTest {
 
     @Test fun wallReleasesAtTheLine() {
         assertFalse(wallReleased(49, 50)); assertTrue(wallReleased(50, 50)); assertTrue(wallReleased(100, 50))
-    }
-
-    @Test fun primaryBuysTheChosenPackElseTheFirst() {
-        val a = PaywallPack("a", "A", 500, 590.0, ""); val b = PaywallPack("b", "B", 2100, 2360.0, "")
-        assertEquals("b", wallPick(listOf(a, b), "b")!!.key)
-        assertEquals("a", wallPick(listOf(a, b), null)!!.key)
-        assertNull(wallPick(emptyList(), null)); assertNull(wallPick(listOf(a, b), ""))
     }
 
     private val walls = parseWalls(moshi.fromJson("""{"projects":{"title":"Projects","lines":["Lead line","Row one","Row two"],"info":"Longer.","cta":"Subscribe","state":"none"},
@@ -195,7 +154,6 @@ class WallTest {
         assertEquals(59.0, customPrice(cu, 50), 0.0001)
         assertEquals(5900.0, customPrice(cu, 5000), 0.0001)
         assertEquals(0.01, customPrice(CustomLoad(1, 10, 0.005), 1), 0.0001)   // half rounds up, as PHP round()
-        val k = customPack(cu, 123); assertEquals("custom", k.key); assertEquals(123, k.credits); assertEquals(145.14, k.price, 0.0001)
     }
 
     @Test fun meterLevel() {
@@ -239,12 +197,5 @@ class WallTest {
         var s = 14f; var steps = 0
         while (true) { s = fitStep(s) ?: break; steps++ }
         assertEquals(13f, s, 0f); assertEquals(1, steps)
-    }
-
-    @Test fun notLoadedReasonDropsARepeatOfTheTitle() {
-        val t = "Payment Not Completed"
-        assertNull(depositReasonLine(t, "Payment not completed."))
-        assertEquals("Card declined.", depositReasonLine(t, "Payment not completed. Card declined."))
-        assertEquals("Card declined.", depositReasonLine(t, "Card declined."))
     }
 }

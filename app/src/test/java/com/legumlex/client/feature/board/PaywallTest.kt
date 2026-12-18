@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.board
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -66,10 +67,14 @@ class PaywallTest {
         assertEquals(Primary.None, primaryOf(p, false))
     }
 
-    @Test fun buyCreditsBuysThroughItsPacksOrOpensCreditsWhenThereAreNone() {
-        assertEquals(Primary.Packs, primaryOf(parsePaywallBody(buy)!!, true))
-        val bare = parsePaywall(mapOf("title" to "Buy Credits", "action" to "buy_credits", "code" to "insufficient_credits"))!!
-        assertEquals(Primary.Credits, primaryOf(bare, true))
+    // REQ-118: credits are bought on the website only: buy_credits has no action in the app and shows a plain title of its own.
+    @Test fun buyCreditsHasNoActionAndAPlainTitle() {
+        val p = parsePaywallBody(buy)!!
+        assertEquals(Primary.None, primaryOf(p, true)); assertTrue(paywallSells(p)); assertEquals(CREDITS_SHORT_TITLE, paywallTitle(p))
+        val gate = parsePaywall(mapOf("title" to "Import Opens With Your First Pack", "action" to "buy_credits", "code" to "import_needs_purchase"))!!
+        assertEquals(Primary.None, primaryOf(gate, true)); assertEquals("Import Is Not Open Yet", paywallTitle(gate))
+        val plan = parsePaywall(mapOf("title" to "Plan Limit Reached", "action" to "upgrade_plan", "code" to "plan_limit"))!!
+        assertFalse(paywallSells(plan)); assertEquals("Plan Limit Reached", paywallTitle(plan))
     }
 
     @Test fun creditViewMapsTheServersState() {
@@ -113,7 +118,7 @@ class PaywallTest {
         assertEquals(CreditState.Low, v.state)
         assertEquals("Your credits are running low", v.paywall!!.line)
         assertEquals(10, v.paywall!!.balance); assertNull(v.paywall!!.cost)
-        assertEquals(Primary.Packs, primaryOf(v.paywall!!, true))
+        assertEquals(Primary.None, primaryOf(v.paywall!!, true))
     }
 
     @Test fun counsel4TrialAndImportGate() {

@@ -1,7 +1,6 @@
 package com.legumlex.client.feature.board
 
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -84,9 +83,8 @@ import kotlinx.coroutines.launch
 private data class PayOutcome(val ok: Boolean, val text: String)
 
 /**
- * Credits: the balance and what was spent, the packs as a carousel, and the history. Buying pays first:
- * Buy asks the server for a checkout and opens its hosted pay page in a browser tab (no SDK, no invoice
- * until the payment is made); back in the app, the order is asked about and the balance refreshed.
+ * Credits: the balance and what was spent, and the history. REQ-118: credits are bought on the website only; an order
+ * left from an earlier app version is still asked about when the app comes back, and the balance refreshed.
  */
 @Composable
 fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
@@ -96,8 +94,6 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
     var data by remember { mutableStateOf<CreditsData?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
-    var buying by remember { mutableStateOf<String?>(null) }
-    var refusal by remember { mutableStateOf<String?>(null) }
     val store = remember { PendingOrderStore(context.cacheDir) }
     // The order sent to the pay page and not settled yet: kept on the device, so it outlives the process.
     var pending by remember { mutableStateOf(store.get()) }
@@ -159,24 +155,7 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
         onDispose { owner.lifecycle.removeObserver(o) }
     }
 
-    fun buy(key: String, credits: Int? = null) {
-        if (pending != null) return
-        buying = key; refusal = null; outcome = null
-        scope.launch {
-            repo.checkout(key, credits)
-                .onSuccess {
-                    // The order is kept only once the pay page has really opened (no browser, or no address, keeps nothing).
-                    val opened = it.payUrl.isNotBlank() && runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(it.payUrl)) }.isSuccess
-                    if (opened) PendingOrder(it.order, key, System.currentTimeMillis()).also { o -> store.put(o); pending = o; notCompleted = false }
-                    else refusal = NO_BROWSER_NOTE
-                }
-                .onFailure { refusal = it.boardMessage() }
-            buying = null
-        }
-    }
-
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    var deposit by remember { mutableStateOf<DepositSeed?>(null) }   // REQ-106 A6: the pill and a Quick Load circle open the deposit sheet
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
@@ -200,18 +179,12 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
-            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
-            refusal?.let { row { NoteLine(it, danger = true) } }
+            row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, shadow = true) }
             // REQ-118 A2: with the Plan card on, a lot about to lapse is still warned of under the balance (About Credits is behind the (i)).
             if (d.creditView.plan != null && lapseIsNear(d.nextLapse, BoardDates.today())) row {
                 Text(nextLapseLine(d.nextLapse), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = Lex.colors.danger.softText)
             }
-            // REQ-112 A4: with the custom load off the packs are the way to buy (the wallet and chips only open the custom sheet).
-            if (d.creditView.custom == null) {
-                if (d.packs.isEmpty()) row { NoteLine("Credits cannot be loaded just now. Please try again later.", danger = false) }
-                else d.packs.forEach { k -> row { LegumSecondaryButton("Buy ${k.label}, ${creditsLabel(k.credits)}", { buy(k.key) }, enabled = buying == null && pending == null) } }
-            }
-            if (d.quickLoad.isNotEmpty()) row { QuickLoadChips(d.quickLoad, null, enabled = buying == null && pending == null) { q -> if (d.creditView.custom != null) deposit = DepositSeed(q.credits, q.pack) } }
+            // REQ-118: credits are bought on the website only; the app shows the balance, the spends and the history, with no way to buy.
             // REQ-106: the last 10 spends, then See All (the history below)
             if (d.recentSpends.isNotEmpty()) row { RecentSpends(d.recentSpends, show = 5) { showHistory = true } }
             val perHearing = d.perHearing?.takeIf { it.active && it.credits > 0 }?.let { ph ->
@@ -224,7 +197,7 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
             val plan = d.creditView.plan
             // REQ-118 A2: with plans on, the Plan card takes About Credits' place and its facts go behind the card's (i).
             if (plan != null) row {
-                PlanCard(plan, listOfNotNull(CREDITS_NOTE, FIRST_LOAD_INFO.takeIf { d.firstLoadMatched }, perHearing?.second, checkedLine, nextLapseLine(d.nextLapse)).joinToString("\n\n"), onPlan)
+                PlanCard(plan, listOfNotNull(CREDITS_NOTE, perHearing?.second, checkedLine, nextLapseLine(d.nextLapse)).joinToString("\n\n"), onPlan)
             } else row {
                 LexCard {
                     Column(Modifier.padding(16.dp)) {
@@ -236,7 +209,6 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
                                 label = "What credits pay for",
                             )
                         }
-                        if (d.firstLoadMatched) AboutRow("First Load Matched", FIRST_LOAD_INFO, "About First Load Matched")
                         // REQ-105: what a case costs, as the web's line says it (only while the per-hearing price is on).
                         perHearing?.let { (t, tip) -> AboutRow(t, tip, "About the check price") }
                         Text(checkedLine, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
@@ -259,7 +231,7 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
                     Tile(creditsText(d.spent.all), "All Time", Modifier.weight(1f).fillMaxHeight())
                 }
             }
-            // REQ-052: How Credits Work, before Buy Credits as on the web; hidden when the server does not send it.
+            // REQ-052: How Credits Work; hidden when the server does not send it.
             if (d.howCreditsWork.isNotEmpty()) row { HowCreditsWork(d.howCreditsWork) }
             // REQ-106 A4: the history opens from See All (or this row when there are no recent spends)
             if (d.recentSpends.isEmpty()) row {
@@ -272,14 +244,6 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
-    }
-    val dd = data
-    val seed = deposit
-    if (seed != null && dd != null && dd.creditView.custom != null) {
-        DepositSheet(
-            seed, dd.creditView.custom!!, dd.quickLoad, dd.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, dd.firstLoadMatched, dd.card, dd.balance,
-            onClose = { deposit = null }, onDone = { deposit = null; tick++ },
-        )
     }
     if (showHistory) HistorySheet(data?.history.orEmpty(), extra, historyTotal, historyDone, loadingMore, { showHistory = false }) {
         loadingMore = true

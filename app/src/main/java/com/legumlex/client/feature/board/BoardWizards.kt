@@ -219,7 +219,7 @@ internal fun cnrAddLine(charged: Int) =
     "Finding this case used ${creditsLabel(charged)}; this is the court's record of it. Adding it to your diary is free."
 
 @Composable
-fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
+fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -281,10 +281,6 @@ fun CnrWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) 
                     "Finding this case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
-                if (code == "insufficient_credits") {
-                    Spacer(Modifier.height(14.dp))
-                    LegumSecondaryButton("Buy Credits", onBuy)
-                }
             } else found?.let { l ->
                 WizardHeading(l.case.title.ifBlank { l.case.cnr }, "CNR ${l.case.cnr}" + if (l.case.caseType.isNotBlank()) " · ${l.case.caseType}" else "")
                 WizardRows(cnrFacts(l.case, BoardDates.today()))
@@ -631,10 +627,10 @@ private fun RefetchPicture() {
 
 /**
  * Fetch Again From Court on a kept order: what it does and costs, then the charge (the web's two steps). On success the new copy replaces
- * the kept one and [onDone] gets the balance; a refusal shows the server's words, with Buy Credits for insufficient_credits.
+ * the kept one and [onDone] gets the balance; a refusal shows the server's words.
  */
 @Composable
-fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onBuy: () -> Unit, onDone: (OrderFetch) -> Unit) {
+fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onDone: (OrderFetch) -> Unit) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -673,10 +669,6 @@ fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onBuy: ()
                 WizardRows(listOfNotNull("Order" to orderLabel(order), cost?.let { "Cost" to creditsTitle(it) }))
                 Spacer(Modifier.height(12.dp))
                 Text(refetchQuestion(cost), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                if (code == "insufficient_credits") {
-                    Spacer(Modifier.height(14.dp))
-                    LegumSecondaryButton("Buy Credits", onBuy)
-                }
             }
         }
     }

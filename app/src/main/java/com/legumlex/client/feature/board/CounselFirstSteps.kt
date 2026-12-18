@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 
 /*
  * Counsel Home, first steps (REQ-008 7g, REQ-111 A1): while board/home says first_steps.show, two big swipeable cards stand in place of the Specialty
- * Trait and the tiles: Bring Your Cases (opens a sheet of three: Add By Case Number, Add By CNR, Import Cases) and Load Credits (the deposit sheet).
+ * Trait and the tiles: Bring Your Cases (opens a sheet of three: Add By Case Number, Add By CNR, Import Cases) and Credits (opens the Credits screen; REQ-118: credits are bought on the website only).
  * The server decides what counts as "no cases yet" (show); every figure on the cards is the server's, none is made up here.
  */
 
@@ -128,26 +128,16 @@ internal fun FirstStepsBlock(
 ) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
-    val scope = rememberCoroutineScope()
     var importing by rememberSaveable { mutableStateOf(false) }
     var byCnr by rememberSaveable { mutableStateOf(false) }
     var byNumber by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
-    var wallet by remember { mutableStateOf<CreditsData?>(null) }
-    var deposit by remember { mutableStateOf<DepositSeed?>(null) }
     var costAdd by remember { mutableStateOf<Int?>(null) }
     val view by BoardHub.view.collectAsState()
     val pending = awaitingApproval()
     val figures = firstStepFigures(fs, homeDistrict, districts, view.trial?.left, costAdd)
     LaunchedEffect(Unit) { repo.credits().onSuccess { costAdd = shownCost(it.costAdd) } }
     val pager = rememberPagerState { 2 }
-    val openCredits = {
-        scope.launch {
-            repo.credits().onSuccess { c -> wallet = c; BoardHub.applyBalance(c.balance); if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView); if (c.creditView.custom != null || view.custom != null) deposit = DepositSeed(null) }
-                .onFailure { Toast.makeText(context, it.boardMessage(), Toast.LENGTH_LONG).show() } // REQ-112 A4
-        }
-        Unit
-    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Start\nYour Diary", fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 37.sp, letterSpacing = (-0.7).sp, color = Lex.colors.foreground, modifier = Modifier.padding(top = 4.dp))
         // Both cards sit in a pager: the next one peeks, and the one in hand is full size.
@@ -155,7 +145,7 @@ internal fun FirstStepsBlock(
             val (scale, alpha) = cardScale(pager, page)
             val lift = Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
             if (page == 0) CasesCard(figures, lift) { sheet = true }
-            else CreditsCard(figures, locked = pending, lift) { openCredits() }
+            else CreditsCard(figures, lift, onCredits)
         }
         Dots(2, pager.currentPage, dark = Lex.colors.isDark, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
@@ -165,21 +155,14 @@ internal fun FirstStepsBlock(
                 onNumber = { sheet = false; byNumber = true }, onCnr = { sheet = false; byCnr = true }, onImport = { sheet = false; importing = true })
         }
     }
-    val d = wallet; val seed = deposit; val custom = d?.creditView?.custom ?: view.custom
-    if (seed != null && d != null && custom != null) {
-        DepositSheet(
-            seed, custom, d.quickLoad, d.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, d.firstLoadMatched, d.card, d.balance,
-            onClose = { deposit = null }, onDone = { deposit = null; onRefresh() },
-        )
-    }
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = onRefresh)
-    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, searchTenths = fs.searchTenths, onAdded = { _, bal ->
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onOpenCase = onOpenCase, searchTenths = fs.searchTenths, onAdded = { _, bal ->
         byNumber = false
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
         onRefresh()
     })
-    if (byCnr) CnrWizard(onClose = { byCnr = false }, onBuy = { byCnr = false; onCredits() }, onAdded = { _, bal ->
+    if (byCnr) CnrWizard(onClose = { byCnr = false }, onAdded = { _, bal ->
         byCnr = false
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
@@ -267,13 +250,13 @@ private fun CasesCard(f: FirstStepFigures, modifier: Modifier, onOpen: () -> Uni
 }
 
 @Composable
-private fun CreditsCard(f: FirstStepFigures, locked: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+private fun CreditsCard(f: FirstStepFigures, modifier: Modifier, onOpen: () -> Unit) {
     val dark = Lex.colors.isDark
     val bg = if (dark) Color(0xFF2E2E2C) else Color(0xFFCFCDC8)
     val ink = if (dark) Paper else Ink
     val mu = if (dark) Warm else Color(0xFF4A4945)
     val ring = bg
-    BigCard("Load Credits", Icons.Outlined.AccountBalanceWallet, bg, ink, if (dark) Color(0xFF4A4945) else Color(0xFF9C9A95), locked, 300.dp, DeskYellow, Ink, 30, modifier, onOpen) {
+    BigCard("Credits", Icons.Outlined.AccountBalanceWallet, bg, ink, if (dark) Color(0xFF4A4945) else Color(0xFF9C9A95), false, 300.dp, DeskYellow, Ink, 30, modifier, onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                 Medallion(30.dp, DeskYellow, ring) { Text("₹", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink) }

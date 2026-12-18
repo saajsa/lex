@@ -117,8 +117,8 @@ class PlanBillingTest {
 
     // REQ-118 A3: the paywall
     @Test fun paywallBenefitsButtonAndDisclosure() {
-        assertEquals("Court Check For Up To 25 Cases", planBenefits(25).first().first)
-        assertEquals(listOf("Results And Alerts", "One Free Import", "Extras On Credits"), planBenefits(50).drop(1).map { it.first })
+        assertEquals("Court Check For Up To 25 Cases", planBenefits(25).first())
+        assertEquals(listOf("Results And Alerts", "One Free Import", "Extras On Credits"), planBenefits(50).drop(1))
         assertEquals("Start Free Trial", planCta(trial = true, name = "Plan", available = true))
         assertEquals("Subscribe To Small", planCta(trial = false, name = "Small", available = true))
         assertEquals("Not Available Just Now", planCta(trial = true, name = "Plan", available = false))

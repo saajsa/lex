@@ -268,8 +268,8 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
         }
     } else Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            t.short?.let { sh -> ShortBanner(sh, onCredits) }
-            if (t.short == null) lowCreditsText(t.credits)?.let { LowBanner(it, onCredits) }
+            t.short?.let { sh -> ShortBanner(sh) }
+            if (t.short == null) lowCreditsText(t.credits)?.let { LowBanner(it) }
             // Owner, 24 Nov 2026: no tracked-cases and days-of-checks line above the calendar (days left stay on Credits and in the banners).
             MonthsRow(selected) { picking = true }
             WeekRow(
@@ -385,13 +385,13 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
 
     if (byHand) HandCaseWizard(onClose = { byHand = false }, onAdded = { byHand = false; tick++; onRefresh(); onOpenCase(it.id) })
     if (importing) ImportFlow(onClose = { importing = false }, onChanged = { tick++; onRefresh() })
-    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onBuy = { byNumber = false; onCredits() }, onOpenCase = onOpenCase, onAdded = { _, bal ->
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onOpenCase = onOpenCase, onAdded = { _, bal ->
         byNumber = false; tick++
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
         onRefresh()
     })
-    if (byCnr) CnrWizard(onClose = { byCnr = false }, onBuy = { byCnr = false; onCredits() }, onAdded = { _, bal ->
+    if (byCnr) CnrWizard(onClose = { byCnr = false }, onAdded = { _, bal ->
         byCnr = false; tick++
         BoardHub.applyBalance(bal)
         Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
@@ -450,7 +450,7 @@ internal fun Tile(value: String, label: String, modifier: Modifier, info: String
 internal fun shortTitle(s: CheckShort) = "Court Check read only ${s.checked} of your ${s.of} ${plural(s.of, "case", "cases")}"
 
 internal fun shortInfo(s: CheckShort) =
-    "You had ${creditsLabel(s.creditsHad)}, so we checked the ${s.checked} ${plural(s.checked, "case", "cases")} listed soonest. The other ${s.unchecked} keep their last known dates and are marked Not Checked. Buy credits to check every case again tomorrow."
+    "You had ${creditsLabel(s.creditsHad)}, so we checked the ${s.checked} ${plural(s.checked, "case", "cases")} listed soonest. The other ${s.unchecked} keep their last known dates and are marked Not Checked."
 
 /** The low-credit banner's words (null when credits are not low), as the web's Home words them. */
 internal fun lowCreditsText(c: TodayCredits): String? = when {
@@ -461,7 +461,7 @@ internal fun lowCreditsText(c: TodayCredits): String? = when {
 }
 
 @Composable
-private fun ShortBanner(s: CheckShort, onCredits: () -> Unit) {
+private fun ShortBanner(s: CheckShort) {
     val shape = RoundedCornerShape(12.dp)
     val red = Lex.colors.danger
     Row(
@@ -470,12 +470,11 @@ private fun ShortBanner(s: CheckShort, onCredits: () -> Unit) {
     ) {
         Text(shortTitle(s), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = red.softText)
         InfoTip(shortInfo(s), label = "About this Court Check")
-        TextButton(onCredits) { Text("Add Credits", color = red.softText, fontWeight = FontWeight.SemiBold) }
     }
 }
 
 @Composable
-private fun LowBanner(text: String, onCredits: () -> Unit) {
+private fun LowBanner(text: String) {
     val shape = RoundedCornerShape(12.dp)
     val red = Lex.colors.danger
     Row(
@@ -483,8 +482,7 @@ private fun LowBanner(text: String, onCredits: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = red.softText)
-        InfoTip("When the credits run out your cause list still prints, but cases we cannot check keep their last known dates. Buy credits to keep every case checked.", label = "About running low")
-        TextButton(onCredits) { Text("Add Credits", color = red.softText, fontWeight = FontWeight.SemiBold) }
+        InfoTip("When the credits run out your cause list still prints, but cases we cannot check keep their last known dates.", label = "About running low")
     }
 }
 

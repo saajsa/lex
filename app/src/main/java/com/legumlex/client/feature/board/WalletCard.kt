@@ -92,28 +92,8 @@ internal fun gaugeCaption(f: Forecast): String {
     return if (f.shortBy > 0) "Short By ${creditsText(f.shortBy)} For $on" else "Covers $on"
 }
 
-/** What Quick Load has chosen: [ring] the circle, [pack] its pack key (null for 50 and 100, which fill Custom Amount). */
-data class QuickSel(val ring: Int? = null, val pack: String? = null)
-
-/** A circle is tapped: it only selects. */
-internal fun QuickSel.tap(q: QuickLoad) = QuickSel(q.credits, q.pack)
-
-/** Custom Amount changed: a pack is deselected (unless the text is the clear that a pack tap made), and the ring stays only on 50 or 100. */
-internal fun QuickSel.typed(text: String, chips: List<QuickLoad>): QuickSel =
-    if (text.isEmpty() && pack != null) this
-    else QuickSel(text.toIntOrNull()?.takeIf { n -> chips.any { it.pack == null && it.credits == n } }, null)
-
-/** The pill's words: Load N More when the balance falls short, else Load Credits. */
-internal fun pillLabel(f: Forecast?): String = if (f != null && f.shortBy > 0) "Load ${creditsText(f.shortBy)} More" else "Load Credits"
-
 /** A spend as the list shows it: the credits with a minus sign. */
 internal fun spendText(credits: Int) = "\u2212${creditsText(credits)}"
-
-/** A chip's price line: whole rupees when there are no paise ("₹59"). */
-internal fun quickPrice(q: QuickLoad): String = formatMoney(q.price, "₹").removeSuffix(".00")
-
-/** A chip's second line: "+50 Matched" while the first load is matched, else none. */
-internal fun quickMatched(q: QuickLoad): String? = if (q.matched > 0) matchedLine(q.matched) else null
 
 /** One line that shrinks (down to 8 sp) rather than wrap or clip, so four chips fit at 360 dp. */
 @Composable
@@ -177,15 +157,15 @@ private val NOTCH_GAP = 6.dp
 
 /**
  * The credits card, copied from the owner's reference: the mark and wordmark top left, the forecast in the expiry slot, Credit Balance, the
- * enrolment where the card number sits and the name; a tall DeskYellow panel with the mark, two sparkles, and a notch holding the pill that
- * loads credits ([onLoad]: scrolls to Custom Amount, pre-filled with Load N More's figure).
+ * enrolment where the card number sits and the name; a tall DeskYellow panel with the mark and two sparkles. REQ-118: no Load Credits pill
+ * (credits are bought on the website only), so the card has no notch.
  */
 @Composable
-fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, enabled: Boolean, onLoad: (Int) -> Unit, modifier: Modifier = Modifier, shadow: Boolean = false) {
+fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolean, modifier: Modifier = Modifier, shadow: Boolean = false) {
     val shown by animateIntAsState(balance, tween(600, easing = WallEase), label = "balance")
     val soft = OffWhite.copy(alpha = 0.6f)
     // ID-1 proportions (1.586:1)
-    NotchedCard(pillLabel(forecast), Icons.Outlined.Add, enabled, { onLoad(forecast?.shortBy ?: 0) }, modifier.fillMaxWidth().aspectRatio(1.586f), shadow) {
+    NotchedCard(null, Icons.Outlined.Add, false, {}, modifier.fillMaxWidth().aspectRatio(1.586f), shadow) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             sparkle(size.width * 0.72f, size.height * 0.43f, 9.dp.toPx(), DeskYellow)
             sparkle(size.width * 0.63f, size.height * 0.67f, 5.dp.toPx(), DeskYellow.copy(alpha = 0.4f))
@@ -213,7 +193,7 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
                 Text(gaugeCaption(f), fontSize = 12.sp, color = soft, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            if (card != null) Column(Modifier.padding(end = NOTCH_CLEAR)) {
+            if (card != null) Column {
                 if (card.enrolment.isNotBlank()) Text(card.enrolment, fontSize = 13.sp, letterSpacing = 0.52.sp, color = soft, maxLines = 1)
                 if (card.name.isNotBlank()) Text(card.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OffWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -225,15 +205,16 @@ fun WalletCard(balance: Int, card: WalletCard?, forecast: Forecast?, low: Boolea
 internal val NOTCH_CLEAR = PILL_W + NOTCH_GAP + 16.dp
 
 /**
- * The dark card with the notched bottom-right corner and the DeskYellow pill in it (the credits card, and REQ-118 A2's Plan card).
+ * The dark card with the notched bottom-right corner and the DeskYellow pill in it (REQ-118 A2's Plan card); with no [pill], a plain
+ * rounded card with neither (the credits card).
  * [modifier] sizes it; [content] draws inside the card's clip.
  */
 @Composable
 internal fun NotchedCard(
-    pill: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onPill: () -> Unit, modifier: Modifier,
+    pill: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onPill: () -> Unit, modifier: Modifier,
     shadow: Boolean = false, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
-    val shape = NotchShape(20.dp, PILL_W + NOTCH_GAP, PILL_H + NOTCH_GAP, 12.dp, 20.dp)
+    val shape = if (pill == null) RoundedCornerShape(20.dp) else NotchShape(20.dp, PILL_W + NOTCH_GAP, PILL_H + NOTCH_GAP, 12.dp, 20.dp)
     Box(modifier) {
         // one neutral, a tone shift from the top-left
         Box(
@@ -243,6 +224,7 @@ internal fun NotchedCard(
             content = content,
         )
         // the pill sits in the notch, outside the card's clip
+        if (pill == null) return@Box
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Row(
             Modifier.align(Alignment.BottomEnd).width(PILL_W).height(PILL_H).pressScale(src)
@@ -269,37 +251,6 @@ private fun WalletPanel(title: String, action: String? = null, onAction: () -> U
             if (action != null) Text(action, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onAction() }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = CardMuted, maxLines = 1)
         }
         content()
-    }
-}
-
-/** Quick Load: a titled card of five equal columns split by hairlines: credits (display font), price, and a small "+N" pill when matched. A tap opens the deposit sheet. */
-@Composable
-fun QuickLoadChips(
-    chips: List<QuickLoad>, selected: Int?, enabled: Boolean,
-    fg: Color = com.legumlex.client.ui.theme.Lex.colors.foreground, muted: Color = com.legumlex.client.ui.theme.Lex.colors.mutedForeground,
-    container: Color = com.legumlex.client.ui.theme.Lex.colors.card, onPick: (QuickLoad) -> Unit,
-) {
-    if (chips.isEmpty()) return
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth()) {
-        Text("Quick Load", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().height(96.dp).clip(shape).background(container).grain().border(1.dp, fg.copy(alpha = 0.08f), shape).padding(horizontal = 8.dp)) {
-            chips.forEachIndexed { i, q ->
-                if (i > 0) Box(Modifier.padding(vertical = 16.dp).width(1.dp).fillMaxHeight().background(fg.copy(alpha = 0.08f)))
-                val src = remember { MutableInteractionSource() }
-                val down by src.collectIsPressedAsState()
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().background(if (down) fg.copy(alpha = 0.06f) else Color.Transparent)
-                        .clickable(interactionSource = src, indication = null, enabled = enabled) { onPick(q) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                ) {
-                    Text(creditsText(q.credits), fontFamily = com.legumlex.client.ui.theme.Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
-                    Text(quickPrice(q), fontSize = 13.sp, color = muted, maxLines = 1)
-                    if (q.matched > 0) Text("+${creditsText(q.matched)}", Modifier.clip(RoundedCornerShape(4.dp)).background(DeskYellow).padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, color = BarBlack, maxLines = 1)
-                }
-            }
-        }
     }
 }
 

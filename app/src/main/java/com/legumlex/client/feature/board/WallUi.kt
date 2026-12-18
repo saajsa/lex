@@ -200,91 +200,6 @@ fun WallBody(
     }
 }
 
-/** REQ-106: a Quick Load tap fills the Custom Amount; [tap] makes a second tap of the same amount count as new. */
-data class Preset(val credits: Int, val tap: Int, val clear: Boolean = false)
-
-/** The colours a [CustomLoadRow] draws with: the dark wall's, or the light Credits screen's. */
-data class CustomLoadLook(val text: Color, val muted: Color, val line: Color, val danger: Color, val button: Color, val buttonText: Color)
-
-internal val DarkLoadLook = CustomLoadLook(WallText, WallMuted, WallLine, WallDanger, WallText, Color.Black)
-
-/**
- * REQ-103 A1, Custom Amount: any whole number of credits from [CustomLoad.min] to [CustomLoad.max]. The price follows the typed number
- * (round(per_credit x credits, 2), as the server prices it); Load is enabled only for a number in range. The server checks again (422
- * custom_out_of_range, its message naming min and max).
- */
-@Composable
-fun CustomLoadRow(c: CustomLoad, look: CustomLoadLook, enabled: Boolean, busy: Boolean, matched: Boolean = false, preset: Preset? = null, onText: (String) -> Unit = {}, pack: PackBuy? = null, showButton: Boolean = true, onLoad: (Int) -> Unit) {
-    var text by remember(preset) { mutableStateOf(preset?.credits?.takeIf { it > 0 }?.toString().orEmpty()) }
-    LaunchedEffect(text) { onText(text) }
-    val n = customCredits(text, c)
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, look.line, shape).padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Custom Amount", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.text)
-            InfoTip("Load any whole number of credits from ${creditsText(c.min)} to ${creditsText(c.max)}, at ${formatMoney(c.perCredit, "₹")} a credit, GST included.", label = "About a custom amount")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                BasicTextField(
-                    value = text, onValueChange = { v -> text = v.filter(Char::isDigit).take(7) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(color = look.text, fontSize = 22.sp, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(look.text),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Credits to load" },
-                    decorationBox = { inner ->
-                        Box { if (text.isEmpty()) Text(creditsText(c.min), fontSize = 22.sp, color = look.muted.copy(alpha = 0.5f)); inner() }
-                    },
-                )
-                val hint = when {
-                    n != null -> "${creditsLabel(n)} for ${formatMoney(customPrice(c, n), "₹")}" + if (matched) ", ${matchedLine(n)}" else ""
-                    else -> "${creditsText(c.min)} to ${creditsText(c.max)} credits"
-                }
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = if (text.isNotEmpty() && n == null) look.danger else look.muted)
-            }
-            if (showButton) {
-                val src = remember { MutableInteractionSource() }
-                val x = pack?.credits ?: n
-                val on = enabled && !busy && x != null
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                pack?.let { ChipLine(packSummary(it, matched), look.muted, modifier = Modifier.width(148.dp)) }
-                // quiet outline until an amount is valid, then the filled primary
-                Box(
-                    Modifier.pressScale(src).width(148.dp).height(48.dp).clip(RoundedCornerShape(12.dp))
-                        .then(if (on) Modifier.background(look.button) else Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)))
-                        .clickable(interactionSource = src, indication = null, enabled = on) { x?.let(onLoad) },
-                    contentAlignment = Alignment.Center,
-                ) { FitText(if (busy) "…" else loadLabel(x), if (on) look.buttonText else look.text.copy(alpha = 0.6f)) }
-                }
-            }
-        }
-    }
-}
-
-/** The muted line above the Load button for a chosen pack: "₹2,360 · +2,100 Matched" (the match only while First Load is open). */
-internal fun packSummary(p: PackBuy, matched: Boolean): String =
-    formatMoney(p.price, "₹").removeSuffix(".00") + if (matched) " \u00b7 ${matchedLine(p.credits)}" else ""
-
-/** A pack bought from a Quick Load circle. */
-data class PackBuy(val key: String, val credits: Int, val price: Double)
-
-/** The primary button's one line: "Load 500 Credits", or "Load Credits" with nothing chosen. */
-internal fun loadLabel(credits: Int?): String = if (credits == null) "Load Credits" else "Load ${creditsText(credits)} Credits"
-
-/** The pack the primary action buys: the chosen pack, else the first. Null when there is nothing to buy. */
-/** [chosen] "" means a Quick Load amount or a typed amount is the choice, so no pack is. */
-internal fun wallPick(packs: List<PaywallPack>, chosen: String?): PaywallPack? = if (chosen == "") null else packs.firstOrNull { it.key == chosen } ?: packs.firstOrNull()
-
-/** The web's First Load Matched (wall.php, credits.php): the first load is matched once, so a load of N credits adds N. */
-internal const val FIRST_LOAD_INFO = "Your first load of credits is matched once: load any pack or amount and we add the same number."
-
-/** The matched amount shown beside a selected pack or a typed amount: "+500 Matched". */
-internal fun matchedLine(credits: Int) = "+${creditsText(credits)} Matched"
-
-/** The custom load as a pack for the buyer (checkout pack `custom` with `credits`). */
-internal fun customPack(c: CustomLoad, n: Int) = PaywallPack("custom", "Custom Load", n, customPrice(c, n), "")
-
-
 /** The wall stays composed while a deposit sheet is open, even after the balance clears (REQ-106 A6). */
 internal fun wallShown(walled: Boolean, depositHeld: Boolean): Boolean = walled || depositHeld
 
@@ -293,13 +208,10 @@ internal fun wallShown(walled: Boolean, depositHeld: Boolean): Boolean = walled 
  * dismissed; the header (workspace chooser, sign-out) stays above it. Buying goes through the credits checkout; once the payment settles the view is read again and the wall goes.
  */
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun CounselWall() {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
-    val view by BoardHub.view.collectAsState()
     var wallet by remember { mutableStateOf<CreditsData?>(null) }
-    var deposit by remember { mutableStateOf<DepositSeed?>(null) }   // REQ-106 A6: the pill and a Quick Load circle open the deposit sheet
     var tick by remember { mutableStateOf(0) }
     // REQ-112 A4: a failed read of the wallet says so and offers Try Again (the wall cannot be dismissed).
     var failed by remember { mutableStateOf<String?>(null) }
@@ -311,49 +223,15 @@ fun CounselWall() {
             if (c.creditView !== CreditView.UNKNOWN) BoardHub.setView(c.creditView)
         }.onFailure { failed = it.boardMessage() }
     }
-    androidx.compose.runtime.DisposableEffect(deposit != null) { BoardHub.holdWall(deposit != null); onDispose { BoardHub.holdWall(false) } }
-    val open = { seed: DepositSeed -> if (view.custom != null) deposit = seed else { failed = "Credit packs could not be loaded just now."; tick++ } }
+    // REQ-118: credits are bought on the website only, so the wall is a plain state (title only, no buy action, no mention of where).
     WallDrawer(null) { WallBody(
-        title = "Load Credits",
-        lead = view.paywall?.line?.takeIf { it.isNotBlank() } ?: "Your Counsel workspace opens at ${creditsLabel(view.wallBelow)}.",
-        rows = emptyList(), info = view.paywall?.message.orEmpty(),
+        title = CREDITS_SHORT_TITLE, lead = "", rows = emptyList(), info = "",
         buttons = if (failed != null && wallet == null) listOf(WallButton("Try Again") { failed = null; tick++ }) else emptyList(), busy = false, note = if (wallet == null) failed else null, art = null,
         header = {
             wallet?.let { d ->
                 Spacer(Modifier.height(16.dp))
-                WalletCard(d.balance, d.card, d.forecast, low = true, enabled = true, onLoad = { n -> open(DepositSeed(n.takeIf { it > 0 })) })
+                WalletCard(d.balance, d.card, d.forecast, low = true)
             }
         },
-    ) {
-        if (view.firstLoadMatched) OfferRow(null)
-        wallet?.let { d -> QuickLoadChips(d.quickLoad, null, true, fg = WallText, muted = WallMuted, container = Raised) { q -> open(DepositSeed(q.credits, q.pack)) } }
-    } }
-    val d = wallet; val seed = deposit
-    if (seed != null && d != null && view.custom != null) {
-        DepositSheet(
-            seed, view.custom!!, d.quickLoad, d.packs.map { PaywallPack(it.key, it.label, it.credits, it.price, "") }, view.firstLoadMatched, d.card, d.balance,
-            onClose = { deposit = null }, onDone = { deposit = null; tick++ },
-        )
-    }
-}
-
-/** The packs as choosable rows on a wall or paywall drawer (the chosen one, else the first, is what the primary buys). */
-@Composable
-fun WallPackRows(packs: List<PaywallPack>, chosen: String?, matched: Boolean = false, onChoose: (String) -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    packs.forEach { k ->
-        val on = (chosen ?: packs.firstOrNull()?.key) == k.key
-        Row(
-            Modifier.fillMaxWidth().clip(shape).background(Raised).border(1.dp, if (on) WallText else WallLine, shape)
-                .clickable { onChoose(k.key) }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) WallText else WallMuted, modifier = Modifier.size(18.dp))
-            Column(Modifier.weight(1f)) {
-                Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = WallText)
-                Text("${formatMoney(k.perCredit, "₹")} a credit" + if (matched && on) ", ${matchedLine(k.credits)}" else "", style = MaterialTheme.typography.bodySmall, color = WallMuted)
-            }
-            Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = WallText)
-        }
-    }
+    ) }
 }

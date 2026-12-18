@@ -77,73 +77,16 @@ internal fun openPaywallLink(context: Context, url: String): Boolean {
     com.legumlex.client.feature.finance.PayActivity.open(context, url); return true
 }
 
-/**
- * Buying a pack from a paywall, the app's way: pay first through the credits checkout (hosted pay page in a browser tab, no SDK, no
- * invoice until paid). Back in the app the order is asked about; once paid the balance follows and [onPaid] runs (the interrupted
- * action again). Shares the pending order's file with the Credits screen, so an order left unsettled is settled there.
- */
-class PaywallBuyer(private val context: Context, private val scope: CoroutineScope) {
-    private val repo = BoardRepository(context)
-    private val store = PendingOrderStore(context.cacheDir)
-    var buying by mutableStateOf<String?>(null)
-    var waiting by mutableStateOf(false)
+/** A paywall's state in the app: only the note a failed link open leaves (REQ-118: credits are not bought in the app). */
+class PaywallBuyer {
     var note by mutableStateOf<String?>(null)
 
-    fun buy(p: PaywallPack, onPaid: () -> Unit) {
-        if (buying != null || waiting) return
-        buying = p.key; note = null; this.onPaid = onPaid
-        scope.launch {
-            repo.checkout(p.key, p.credits.takeIf { p.key == "custom" })
-                .onSuccess {
-                    if (openOnWeb(context, it.payUrl)) { store.put(PendingOrder(it.order, p.key, System.currentTimeMillis())); waiting = true }
-                    else note = NO_BROWSER_NOTE
-                }
-                .onFailure { note = it.boardMessage() }
-            buying = null
-        }
-    }
-
-    private var onPaid: () -> Unit = {}
-
-    /** Asks where the order stands (on coming back from the pay page, and by Check Again). */
-    fun settle() {
-        val p = store.get() ?: run { waiting = false; return }
-        scope.launch {
-            val res = repo.order(p.order)
-            val r = res.getOrNull()
-            if (r == null && orderGone(res.exceptionOrNull()?.let { (it as? retrofit2.HttpException)?.code() })) { store.clear(); waiting = false; note = EXPIRED_NOTE; return@launch }
-            when (orderVerdict(r?.status)) {
-                OrderVerdict.Paid -> {
-                    store.clear(); waiting = false; note = null
-                    repo.credits().onSuccess { BoardHub.applyBalance(it.balance) }
-                    BoardHub.refresh(context)
-                    onPaid()
-                }
-                OrderVerdict.Failed -> { store.clear(); waiting = false; note = EXPIRED_NOTE }
-                OrderVerdict.Flagged -> { store.clear(); waiting = false; note = FLAGGED_NOTE }
-                OrderVerdict.NotCompleted -> note = FAILED_NOTE
-                OrderVerdict.Pending -> note = PENDING_NOTE
-            }
-        }
-    }
-
-    /** Let go of an order this buyer started (Not Now): the Credits screen settles it later. */
-    fun leave() { waiting = false; note = null }
+    /** Not Now: clear the note. */
+    fun leave() { note = null }
 }
 
 @Composable
-fun rememberPaywallBuyer(): PaywallBuyer {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val buyer = remember { PaywallBuyer(context, scope) }
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME && buyer.waiting) buyer.settle() }
-        owner.lifecycle.addObserver(o)
-        onDispose { owner.lifecycle.removeObserver(o) }
-    }
-    return buyer
-}
+fun rememberPaywallBuyer(): PaywallBuyer = remember { PaywallBuyer() }
 
 /**
  * The card every paywall shares: the title with its Information icon (the longer message), one short line, the packs as rows (each with its
@@ -155,54 +98,25 @@ fun PaywallCard(
 ) {
     val context = LocalContext.current
     val primary = primaryOf(p, WorkspaceSwitches.on("registry"))
+    val plain = paywallSells(p)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-            if (p.message.isNotBlank() && p.message != p.line) InfoTip(p.message, label = "About ${p.title}")
+            Text(paywallTitle(p), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+            if (!plain && p.message.isNotBlank() && p.message != p.line) InfoTip(p.message, label = "About ${p.title}")
         }
-        if (p.line.isNotBlank()) Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
+        if (!plain && p.line.isNotBlank()) Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
         buyer.note?.let { NoteLine(it, danger = true) }
-        if (primary == Primary.Packs) p.packs.forEach { k -> PackRow(k, enabled = buyer.buying == null && !buyer.waiting, busy = buyer.buying == k.key) { buyer.buy(k, onPaid) } }
-        if (buyer.waiting) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Waiting for your payment", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-                TextButton({ buyer.settle() }) { Text("Check Again", color = Lex.colors.foreground) }
-            }
-        }
         // REQ-103 Amendment 2: the primary and Not Now share one row, primary first; alone, a button is full width
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (primary) {
-                is Primary.Open -> LegumPrimaryButton(primary.label, { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
-                Primary.Credits -> LegumPrimaryButton("Buy Credits", onCredits, Modifier.weight(1f))
-                else -> Unit
-            }
+            if (primary is Primary.Open) LegumPrimaryButton(primary.label, { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }, Modifier.weight(1f))
             onClose?.let { LegumSecondaryButton("Not Now", it, Modifier.weight(1f)) }
         }
     }
 }
 
-@Composable
-private fun PackRow(k: PaywallPack, enabled: Boolean, busy: Boolean, onBuy: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, Lex.colors.border, shape).padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("${k.label}, ${creditsLabel(k.credits)}", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-            Text("${formatMoney(k.perCredit, "₹")} a credit", style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-        }
-        Text(formatMoney(k.price, "₹"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-        androidx.compose.material3.Button(
-            onClick = onBuy, enabled = enabled, shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = "Buy ${k.label}" },
-        ) { Text(if (busy) "…" else "Buy") }
-    }
-}
-
 /**
- * The sheet, mounted once in the app's root: shows whatever [PaywallBus] was handed. Buy Credits with no packs goes to the Credits screen
- * ([onCredits]); a bought pack closes the sheet and runs the request's resume (the interrupted action again).
+ * The sheet, mounted once in the app's root: shows whatever [PaywallBus] was handed. A buy_credits refusal is a plain state, its title
+ * only (REQ-118: credits are bought on the website only); [onCredits] is kept for the callers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,32 +125,24 @@ fun PaywallHost(onCredits: () -> Unit) {
     val buyer = rememberPaywallBuyer()
     val r = req ?: return
     val close = { buyer.leave(); PaywallBus.dismiss() }
-    // REQ-103 Amendment 3: the same drawer as the walls (one component): illustration, title, line, (i), packs or Custom Amount, one row of actions
+    // REQ-103 Amendment 3: the same drawer as the walls (one component): illustration, title, line, (i), one row of actions
     val context = LocalContext.current
     val view by BoardHub.view.collectAsState()
-    var chosen by remember(r) { mutableStateOf<String?>(null) }
     val p = r.paywall
     val primary = primaryOf(p, WorkspaceSwitches.on("registry"))
-    val onPaid = { PaywallBus.dismiss(); r.resume?.invoke(); Unit }
-    val busy = buyer.buying != null || buyer.waiting
+    val plain = paywallSells(p)
     val first: WallButton? = when (primary) {
-        Primary.Packs -> p.packs.firstOrNull { it.key == chosen }.let { it ?: p.packs.firstOrNull() }?.let { k -> WallButton("Buy ${k.label}") { buyer.buy(k, onPaid) } }
         is Primary.Open -> WallButton(primary.label) { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
-        Primary.Credits -> WallButton("Buy Credits") { close(); onCredits() }
         // REQ-116: a refusal for want of verification offers the certificate, while one can still be added.
         Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton("Add Certificate") { close(); VerifyBus.show() } } else null
     }
     WallDrawer(close) {
         WallBody(
-            title = p.title, lead = p.line, rows = emptyList(), info = p.message.takeIf { it != p.line }.orEmpty(),
-            buttons = listOfNotNull(first, WallButton("Not Now", close)), busy = busy, note = buyer.note,
+            title = paywallTitle(p), lead = if (plain) "" else p.line, rows = emptyList(), info = if (plain) "" else p.message.takeIf { it != p.line }.orEmpty(),
+            buttons = listOfNotNull(first, WallButton("Not Now", close)), busy = false, note = buyer.note,
             art = if (p.action == "buy_credits") WallArtKind.Credits else WallArtKind.Registry,
             artBalance = p.balance ?: 0, artBelow = p.cost?.takeIf { it > 0 } ?: view.wallBelow,
-        ) {
-            if (primary == Primary.Packs) { if (p.firstLoadMatched) OfferRow(null); WallPackRows(p.packs, chosen, matched = p.firstLoadMatched) { chosen = it } }
-            if (p.action == "buy_credits") view.custom?.let { c -> CustomLoadRow(c, DarkLoadLook, matched = p.firstLoadMatched, enabled = !busy, busy = buyer.buying == "custom") { n -> buyer.buy(customPack(c, n), onPaid) } }
-            if (buyer.waiting) TextButton({ buyer.settle() }) { FitText("Waiting for your payment. Check Again", WallMuted, weight = FontWeight.Normal) }
-        }
+        )
     }
 }
 
@@ -260,7 +166,7 @@ fun AwaitingApproval(modifier: Modifier = Modifier) {
 
 /**
  * Under the Counsel header: the pending-approval state (the server's title, its words behind the Information icon), the trial left, and the
- * low or empty balance with Buy Credits (the server's card, packs included). Each shows only when the server's `credit_view` or account says so.
+ * low or empty balance as a plain state (REQ-118: no buy action). Each shows only when the server's `credit_view` or account says so.
  */
 @Composable
 fun CreditBanners() {
@@ -290,8 +196,7 @@ fun CreditBanners() {
     view.trial?.let { Strip(trialLine(it), view.importGate?.message) }
     val card = view.paywall
     if (card != null && view.state in setOf(CreditState.Low, CreditState.Exhausted)) {
-        Strip(card.line.ifBlank { card.title }, card.message.takeIf { it != card.line }, danger = true) {
-            TextButton({ PaywallBus.show(card) }) { Text(card.title, color = Lex.colors.danger.softText, fontWeight = FontWeight.SemiBold) }
-        }
+        // REQ-118: a plain state, no buy action (credits are bought on the website only).
+        Strip(if (view.state == CreditState.Low && paywallSells(card)) "Credits Running Low" else paywallTitle(card), null, danger = true)
     }
 }

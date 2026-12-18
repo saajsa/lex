@@ -185,7 +185,7 @@ internal fun fieldStep(field: String?, typeNeeded: Boolean): Int = when (field) 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)? = null, searchTenths: Int? = null) {
+fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)? = null, searchTenths: Int? = null) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -445,7 +445,6 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
                                     ) { Text(v.toString(), color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                                 }
                             }
-                            if (code == "insufficient_credits") { Spacer(Modifier.height(14.dp)); LegumSecondaryButton("Buy Credits", onBuy) }
                         }
                         TYPE -> {
                             WizardHeading("The Case Type", caseLabel("", parsed.number, parsed.year).removePrefix("?/"))
@@ -534,7 +533,6 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(searchFooter(searchTenths), color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            if (code == "insufficient_credits") { Spacer(Modifier.height(10.dp)); LegumSecondaryButton("Buy Credits", onBuy) }
                         }
                         SEARCH -> SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
                         MATCHES -> {
@@ -565,7 +563,6 @@ fun CaseNumberWizard(onClose: () -> Unit, onBuy: () -> Unit, onAdded: (BoardCase
                                     "Picking a case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
                                     color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp),
                                 )
-                                if (code == "insufficient_credits") { LegumSecondaryButton("Buy Credits", onBuy); Spacer(Modifier.height(10.dp)) }
                                 LegumSecondaryButton(if (f.matches.isEmpty()) "Change The Search" else "None Of These", { error = null; code = null; at = NUMBER }, enabled = !saving)
                             }
                         }

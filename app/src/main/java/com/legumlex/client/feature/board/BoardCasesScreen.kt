@@ -179,7 +179,6 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
             } else {
                 shownRefusal?.let {
                     NoteLine(it, danger = true)
-                    if (shownCode == "insufficient_credits") LegumSecondaryButton("Buy Credits", onCredits)
                 }
                 if (busy) NoteLine("Working…")
                 if (x.needsEye && x.ecourtsDate != null && live) {
@@ -208,7 +207,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
 
     if (legend) LegendSheet { legend = false }
     refetching?.let { o ->
-        RefetchWizard(caseId, o, onClose = { refetching = null }, onBuy = { refetching = null; onCredits() }, onDone = { r ->
+        RefetchWizard(caseId, o, onClose = { refetching = null }, onDone = { r ->
             refetching = null
             BoardHub.applyBalance(r.balance)
             load()

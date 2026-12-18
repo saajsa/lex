@@ -222,12 +222,9 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
 private const val TERMS_URL = "https://www.legumlex.com/website-terms"
 private const val PRIVACY_URL = "https://www.legumlex.com/privacy"
 
-/** The paywall's benefits: true features only; the case count follows the selected plan. */
-internal fun planBenefits(cap: Int): List<Pair<String, String>> = listOf(
-    "Court Check For Up To ${casesLabel(cap)}" to "Your cases checked with the court",
-    "Results And Alerts" to "Each Court Check's result, with an alert",
-    "One Free Import" to "Bring your cases in once, free",
-    "Extras On Credits" to "Order copies, look-ups and cases above your cap",
+/** The paywall's benefits: true features only, titles only (REQ-118); the case count follows the selected plan. */
+internal fun planBenefits(cap: Int): List<String> = listOf(
+    "Court Check For Up To ${casesLabel(cap)}", "Results And Alerts", "One Free Import", "Extras On Credits",
 )
 
 /** The primary button's words. */
@@ -245,7 +242,7 @@ internal fun planDisclosure(trial: Boolean, price: String, trialEnd: java.time.L
 private fun Benefits(cap: Int, onCredits: () -> Unit) {
     val icons = listOf(Icons.Outlined.Gavel, Icons.Outlined.NotificationsNone, Icons.Outlined.FileUpload, Icons.Outlined.Toll)
     LexCard {
-        planBenefits(cap).forEachIndexed { i, (title, sub) ->
+        planBenefits(cap).forEachIndexed { i, title ->
             val credits = i == 3
             Row(
                 Modifier.fillMaxWidth().then(if (credits) Modifier.clickable(role = Role.Button, onClickLabel = "See Credits", onClick = onCredits) else Modifier)
@@ -253,10 +250,7 @@ private fun Benefits(cap: Int, onCredits: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icons[i], null, Modifier.size(22.dp), tint = Lex.colors.foreground)
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-                }
+                Text(title, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
                 Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), tint = Lex.colors.foreground)
             }
         }
