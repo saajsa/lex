@@ -72,6 +72,8 @@ sealed class Route(val path: String) {
         fun build(id: Int) = "board/cases/$id"
     }
     data object BoardCredits  : Route("board/credits")
+    /** REQ-118: the Counsel plan, reached from Credits (See Plans). */
+    data object BoardPlan     : Route("board/plan")
     /** REQ-038 038.3: a kept order (orderId), or the case's combined PDF (orderId 0), in the viewer. */
     data object BoardOrder : Route("counsel/order/{caseId}/{orderId}?title={title}") {
         const val ARG_CASE = "caseId"
@@ -440,6 +442,6 @@ val leadTabs = listOf(
 /** The Counsel screens that scroll behind the raised Print button's zone (each keeps bottom room of its own). */
 fun counselRunsBehindBar(route: String?): Boolean {
     val b = routeBase(route) ?: return false
-    return listOf(Route.Home, Route.CounselCalendar, Route.BoardCredits, Route.Upgrade, Route.BoardCases, Route.BoardCase, Route.BoardRange, Route.BoardAlerts)
+    return listOf(Route.Home, Route.CounselCalendar, Route.BoardCredits, Route.BoardPlan, Route.Upgrade, Route.BoardCases, Route.BoardCase, Route.BoardRange, Route.BoardAlerts)
         .any { it.path.substringBefore("?") == b }
 }

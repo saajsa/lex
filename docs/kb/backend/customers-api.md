@@ -412,3 +412,9 @@ Fee endpoints (desk/pay, ahc/pay/init, digital_office sessions/{id}/invoice, des
 - `account.state`: `unverified` | `in_review` | `verified` (plus title, message); `code` stays `pending_approval` until verified.
 - Paid refusal `verify_required` (403), same body as `pending_approval`.
 - Sign-up and Add Counsel Workspace: no PAN; `pan_number` optional. App 0.9.x gets placeholder pan/certificate documents so its wizard passes.
+
+## Counsel Plans (REQ-118, 2026-12-18, additive)
+- GET board/summary and board/credits: `credit_view.plan` (null while plans are off): {code, name, price, cases_cap, cases_used, status none|trial|active|grace|on_hold|cancelled|expired, source, period_end, renews, trial_available, trial_days, catalog [{code, name, price, cases_cap}], live_cases, subscribe_refusal (null or code), play{product_id 'counsel_plan', base_plan_ids {plan50, plan25}, offer_id 'trial14', obfuscated_account_id}}.
+- POST board/plan/play {product_id, base_plan_id (may be empty on restore), purchase_token}: server verifies with Google, binds to the account, acknowledges; returns credit_view.plan. Errors: 403 <subscribe_refusal code>, 403 not_counsel, 409 plan_other_source, 422 play_invalid, 503 play_unavailable.
+- POST board/plan/cancel: trial or admin grant ends now; website (Razorpay) plan ends at cycle end (ends_at); Play plan → 409 cancel_in_play (open Play's subscription centre); no plan → 422 no_plan.
+- Import preview/confirm: `plan_import` (one free import up to the cap under a live plan).

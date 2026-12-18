@@ -1221,4 +1221,13 @@ interface ApiService {
     /** Where a pay-first order stands: pending, paid, expired or flagged. */
     @GET("board/credits/order")
     suspend fun boardCreditsOrder(@Query("order") order: String): Map<String, Any?>
+
+    /** REQ-118: cancel a trial, admin or website plan (a Play plan: 409 cancel_in_play). */
+    @POST("board/plan/cancel")
+    suspend fun boardPlanCancel(): Map<String, Any?>
+
+    /** REQ-118: a Google Play plan purchase for the server to verify and acknowledge. 409 plan_other_source, 422 play_invalid, 403 not_counsel. */
+    @FormUrlEncoded
+    @POST("board/plan/play")
+    suspend fun boardPlanPlay(@Field("product_id") productId: String, @Field("base_plan_id") basePlanId: String, @Field("purchase_token") token: String): Map<String, Any?>
 }

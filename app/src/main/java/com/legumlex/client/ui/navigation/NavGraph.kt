@@ -543,7 +543,8 @@ fun LegumNavGraph(navController: NavHostController) {
                 onBack = { navController.popBackStack() },
             )
         }
-        composable(Route.BoardCredits.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/credits" })) { com.legumlex.client.feature.board.BoardCreditsScreen() }
+        composable(Route.BoardCredits.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/credits" })) { com.legumlex.client.feature.board.BoardCreditsScreen(onPlan = { navController.navigate(Route.BoardPlan.path) }) }
+        composable(Route.BoardPlan.path) { com.legumlex.client.feature.board.BoardPlanScreen(onCredits = { navController.popBackStack() }) }
         composable(
             Route.BoardSheet.path,
             arguments = listOf(

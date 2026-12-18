@@ -332,6 +332,18 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     suspend fun credits(): Result<CreditsData> = runCatching { parseCredits(data(api.boardCredits())) }
 
+    /** REQ-118: a Play purchase token for the server to verify, bind and acknowledge; the plan it returns (credit_view.plan). */
+    suspend fun planPlay(productId: String, basePlanId: String, token: String): Result<PlanView?> = runCatching {
+        val d = data(api.boardPlanPlay(productId, basePlanId, token))
+        parsePlan(d["credit_view"].map()["plan"])   // {credit_view} (customers-api.md, Counsel Plans)
+    }
+
+    /** REQ-118: cancel a trial, admin or website plan; the plan after (credit_view.plan), null when the answer carries none. */
+    suspend fun planCancel(): Result<PlanView?> = runCatching {
+        val d = data(api.boardPlanCancel())
+        parsePlan(d["credit_view"].map()["plan"])   // {ends_at, credit_view}; no plan: 422 no_plan
+    }
+
     /** Buy a pack, paying first: the hosted pay page to open in a browser tab. No invoice is raised until it is paid. */
     suspend fun checkout(pack: String, credits: Int? = null): Result<CheckoutOrder> = runCatching { parseCheckout(data(api.boardCreditsCheckout(pack, credits))) }
 

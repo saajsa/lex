@@ -304,6 +304,12 @@ private fun AppShell(deepLinkIntent: Intent?) {
     LaunchedEffect(currentRoute, profile, lead) {
         tourAccount = com.legumlex.client.data.auth.TokenStore(appContext).accountKey().takeIf { it != "guest" }
     }
+    // REQ-118: restore on sign-in and app start: owned Play plan purchases the server has not acknowledged are sent to it.
+    val planPlay = creditView.plan?.play
+    LaunchedEffect(counsel, planPlay?.productId, tourAccount) {
+        val a = tourAccount
+        if (counsel && planPlay != null && a != null) com.legumlex.client.feature.board.PlanRestore.run(appContext, a, planPlay)
+    }
     val tourMode = com.legumlex.client.tour.tourModeOf(lead, counsel)
     var tourSteps by remember { mutableStateOf<List<com.legumlex.client.tour.TourStep>>(emptyList()) }
     var tourIndex by remember { mutableStateOf(0) }

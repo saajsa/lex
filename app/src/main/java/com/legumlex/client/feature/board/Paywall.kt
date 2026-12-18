@@ -83,6 +83,8 @@ data class CreditView(
     val firstLoadMatched: Boolean = false,
     /** REQ-103 A1: the custom load's bounds and rate; null when the server sends none (older server, or custom load off): the row hides. */
     val custom: CustomLoad? = null,
+    /** REQ-118: the counsel's plan; null while plans are off (or an older server): the plan screens hide. */
+    val plan: PlanView? = null,
 ) {
     companion object { val UNKNOWN = CreditView(CreditState.Ok, null, null, null) }
 }
@@ -119,6 +121,7 @@ internal fun parseCreditView(v: Any?): CreditView {
         m["import_gate"].map().takeIf { it.isNotEmpty() }?.let { parsePaywall(it, "import_needs_purchase") },
         wall = m["wall"] == true, wallBelow = m["wall_below"].intOrNull() ?: 50, firstLoadMatched = m["first_load_matched"] == true,
         custom = parseCustom(m),
+        plan = parsePlan(m["plan"]),
     )
 }
 

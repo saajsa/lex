@@ -58,6 +58,8 @@ object BoardHub {
     private val _view = MutableStateFlow(CreditView.UNKNOWN)
     val view: StateFlow<CreditView> = _view.asStateFlow()
     fun setView(v: CreditView) { _view.value = v; if (!v.wall) _wallFlag.value = false }
+    /** REQ-118: the plan as the server returned it after a Play purchase. */
+    fun setPlan(p: PlanView) { _view.value = _view.value.copy(plan = p) }
 
     /** REQ-103: a board route answered 402 `board_wall` (set by the HTTP layer); cleared when the server's credit_view says the wall is gone. */
     private val _wallFlag = MutableStateFlow(false)

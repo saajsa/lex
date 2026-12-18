@@ -88,7 +88,7 @@ private data class PayOutcome(val ok: Boolean, val text: String)
  * until the payment is made); back in the app, the order is asked about and the balance refreshed.
  */
 @Composable
-fun BoardCreditsScreen() {
+fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -199,6 +199,8 @@ fun BoardCreditsScreen() {
             if (error != null) LexCard { LexEmpty("Credits Could Not Be Opened", error.orEmpty(), icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { error = null; tick++ }) }) }
             else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) }
         } else {
+            // REQ-118: with plans on, what credits are for, and See Plans (as the web's Credits page).
+            d.creditView.plan?.let { pv -> row { PlanBanner(pv, onPlan) } }
             row { WalletCard(d.balance, d.card, d.forecast, low = d.creditView.state == CreditState.Low || d.creditView.state == CreditState.Exhausted, enabled = buying == null && pending == null, onLoad = { n -> if (d.creditView.custom != null) deposit = DepositSeed(n.takeIf { it > 0 }) }, shadow = true) }
             refusal?.let { row { NoteLine(it, danger = true) } }
             // REQ-112 A4: with the custom load off the packs are the way to buy (the wallet and chips only open the custom sheet).
@@ -408,3 +410,18 @@ private fun OutcomeBanner(o: PayOutcome, onClose: () -> Unit) {
     }
 }
 
+
+/** The web Credits page's plan line: what the plan includes, or what a plan would, and See Plans. */
+@Composable
+private fun PlanBanner(p: PlanView, onPlan: () -> Unit) {
+    LexCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                if (p.isLive()) "${p.name.orEmpty()} Includes Court Check For ${p.casesCap} ${if (p.casesCap == 1) "Case" else "Cases"}. Credits Pay For Extras And Cases Above The Cap"
+                else "A Plan Includes Court Check For Your Cases. Credits Pay For Extras",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground,
+            )
+            LegumSecondaryButton("See Plans", onPlan)
+        }
+    }
+}

@@ -236,6 +236,9 @@ dependencies {
     implementation("com.razorpay:checkout:1.6.41")
     // The pay-first hosted page opens in a browser tab (Custom Tab), no SDK (REQ-008).
     implementation("androidx.browser:browser:1.8.0")
+    // REQ-118: Google Play Billing for the Counsel plan (subscription counsel_plan); literal, like Razorpay (libs.versions.toml is the owner's).
+    // The Java artifact: billing-ktx 8.1+ pulls kotlin-stdlib 2.2+, which this project's Kotlin 2.0 compiler cannot read.
+    implementation("com.android.billingclient:billing:9.2.1")
     // Google's code scanner: reads a QR (the CNR) with no camera permission of ours (REQ-008).
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
