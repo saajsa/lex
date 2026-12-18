@@ -155,20 +155,24 @@ fun CounselHomeScreen(onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpe
 @Composable
 private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: () -> Unit, onOpenCredits: () -> Unit, onReload: () -> Unit, onOpenCase: ((Int) -> Unit)? = null) {
     var picked by remember { mutableStateOf<Int?>(null) }
+    val steps = h.firstSteps
+    LaunchedEffect(steps == null) { HomeBand.dark.value = steps == null }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { HomeBand.dark.value = false } }
+    // REQ-119 A2: the panels run edge to edge; the page itself takes the dark panel's colour, so it reaches the screen's foot behind the bar.
     Column(
-        Modifier.fillMaxSize().background(Lex.colors.background).pointerInput(Unit) { detectTapGestures { picked = null } }.verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
+        Modifier.fillMaxSize().background(if (steps == null) PanelInk else Lex.colors.background).pointerInput(Unit) { detectTapGestures { picked = null } }.verticalScroll(rememberScrollState())
+            .padding(bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        val steps = h.firstSteps
         // REQ-119 A1: two panels; the light profile panel and its notch lie over the top of the dark panel.
         Column(Modifier.fillMaxWidth()) {
             ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload, Modifier.zIndex(1f))
             if (steps == null) {
-                val pull = NotchHit + 12.dp
+                // Under the bump, the room below it for the tap target, and the bottom corners.
+                val pull = BumpDepth + BumpBelow + PanelRadius
                 Column(
                     Modifier.fillMaxWidth().layout { m, c -> val px = pull.roundToPx(); val pl = m.measure(c); layout(pl.width, pl.height - px) { pl.place(0, -px) } }
-                        .clip(RoundedCornerShape(12.dp)).background(PanelInk).padding(start = 16.dp, end = 16.dp, top = pull + 4.dp, bottom = 16.dp),
+                        .background(PanelInk).padding(start = 16.dp, end = 16.dp, top = pull + 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
@@ -184,7 +188,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
                 }
             }
         }
-        if (steps != null) FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase, homeDistrict = h.profile.homeDistrict, districts = h.profile.districts)
+        if (steps != null) Box(Modifier.padding(horizontal = 16.dp)) { FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase, homeDistrict = h.profile.homeDistrict, districts = h.profile.districts) }
     }
 }
 
@@ -201,13 +205,15 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
         districtOptions = p.districtOptions, homeDistrict = p.homeDistrict, startAtDistrict = editDistrict, addressNow = p.address, cityNow = p.city, zipNow = p.zip,
     )
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
-    val shape = RoundedCornerShape(12.dp)
+    // REQ-119 A2: square at the header and the screen edges; the bottom is one curve with the centre bump.
+    val shape = PanelShape
     // REQ-119 A1: the light panel (the card surface, ink text) in both themes; gold stays the one accent.
     val surface = Lex.colors.card
     val onInk = Lex.colors.foreground
     val soft = onInk.copy(alpha = 0.7f)
-    Column(modifier.fillMaxWidth()) {
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(surface)) {
+    Box(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(surface, shape).padding(bottom = BumpDepth)) {
     // REQ-095: the ring joins the card (right edge, below the name row); a narrow card shrinks the ring and the number.
     val ring = ringSizeDp(maxWidth.value).dp
     val hasLean = sp.lean != null
@@ -282,23 +288,59 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
         }
     }
     }
-    // The notch on the panel's bottom edge carries the arrow that folds the details; a 48 dp target, the visible tab 28 dp.
+    Spacer(Modifier.height(BumpBelow))
+    }
+    // The bump on the panel's bottom edge carries the arrow that folds the details; a 48 dp target over it.
     val turn by animateFloatAsState(if (open) 180f else 0f, if (rememberReducedMotion()) snap() else tween(200, easing = WizardEase), label = "notch")
     Box(
-        Modifier.align(Alignment.CenterHorizontally).width(80.dp).height(NotchHit)
+        Modifier.align(Alignment.BottomCenter).width(BumpWidth).height(48.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() }
             .semantics { contentDescription = if (open) "Hide Details" else "Show Details" },
         contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.fillMaxWidth().height(NotchTab).clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(surface), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = onInk, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
+        // A thin chevron in the bump (down to open, up to close), centred on the bump's depth.
+        Canvas(Modifier.padding(top = 48.dp - BumpBelow - BumpDepth / 2 - 4.dp).size(14.dp, 8.dp).graphicsLayer { rotationZ = turn }) {
+            val sw = 1.5.dp.toPx()
+            drawLine(onInk, Offset(sw, sw), Offset(size.width / 2, size.height - sw), sw, StrokeCap.Round)
+            drawLine(onInk, Offset(size.width / 2, size.height - sw), Offset(size.width - sw, sw), sw, StrokeCap.Round)
         }
     }
     }
 }
 
-private val NotchTab = 28.dp
-private val NotchHit = 48.dp
+private val PanelRadius = 32.dp
+private val BumpWidth = 84.dp
+private val BumpDepth = 14.dp
+/** Room under the bump so the 48 dp tap target fits inside the card's bounds. */
+private val BumpBelow = 17.dp
+
+/**
+ * The light panel's outline: square top, 32 dp bottom corners, and in the middle of the bottom edge a low bump that
+ * leaves the edge on concave fillets and rounds over its crest (two S-shaped cubics, no straight sides). The bump
+ * occupies the last [BumpDepth] of the height; the caller pads for it.
+ */
+private val PanelShape = object : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val r = with(density) { PanelRadius.toPx() }; val d = with(density) { BumpDepth.toPx() }; val hw = with(density) { BumpWidth.toPx() } / 2
+        val w = size.width; val b = size.height - d; val cx = w / 2
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, b - r)
+            arcTo(androidx.compose.ui.geometry.Rect(w - 2 * r, b - 2 * r, w, b), 0f, 90f, false)
+            lineTo(cx + hw, b)
+            cubicTo(cx + hw * 0.45f, b, cx + hw * 0.55f, b + d, cx, b + d)
+            cubicTo(cx - hw * 0.55f, b + d, cx - hw * 0.45f, b, cx - hw, b)
+            lineTo(r, b)
+            arcTo(androidx.compose.ui.geometry.Rect(0f, b - 2 * r, 2 * r, b), 90f, 90f, false)
+            close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+/** REQ-119 A2: whether Home's dark panel runs to the screen's foot; the counsel bar paints the gesture strip below it to match. */
+object HomeBand {
+    val dark = MutableStateFlow(false)
+}
+
 /** The dark panel: near-black in both themes. */
 internal val PanelInk = Color(0xFF18181B)
 
