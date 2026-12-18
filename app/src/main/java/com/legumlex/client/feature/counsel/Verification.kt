@@ -158,15 +158,9 @@ fun verifyTitle(n: AccountNotice): String {
     }
 }
 
-/** The action that opens Verify Your Account, named for what is missing. */
-fun verifyAction(n: AccountNotice?): String {
-    val m = n?.missing() ?: return "Add Certificate"
-    return when {
-        m.certificate && m.pan -> "Add Certificate And PAN"
-        m.pan -> "Add PAN"
-        else -> "Add Certificate"
-    }
-}
+/** The action that opens Verify Your Account: one short word, so the notice's title (what is missing) fits beside it. */
+@Suppress("UNUSED_PARAMETER")
+fun verifyAction(n: AccountNotice?): String = "Verify"
 
 /** The one place anything asks for the certificate sheet (banner, First Steps, paywall). */
 object VerifyBus {
@@ -275,7 +269,7 @@ fun CertificatePanel(onSent: () -> Unit, skip: (() -> Unit)? = null, skipLabel: 
             else -> {
                 if (stage.certificate) TextButton({ confirm = true }, enabled = busy.isEmpty()) { Text("Remove Certificate", color = Lex.colors.danger.softText) }
                 else DocCard(shown, busy, since, false, onScan = { scan() }, onPick = { picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) },
-                    onRemove = { confirm = true }, canRemove = true, progress = progress, replace = true)
+                    onRemove = { confirm = true }, canRemove = true, progress = progress, replace = true, descTip = true)
                 if (stage.pan) { if (stage.panShown.isNotEmpty()) PanOnFile(stage.panShown) }
                 else WizardTextField("Your PAN", pan, { pan = it.uppercase().take(10); panError = "" }, error = panError, placeholder = "ABCDE1234F", enabled = busy.isEmpty())
                 val fresh = doc?.uploaded == true && doc?.problem == null

@@ -522,7 +522,9 @@ private val TypeSubs = mapOf(
 internal fun DocCard(d: OnbDoc, busy: String, busySince: Long, reopened: Boolean,
                     onScan: () -> Unit, onPick: () -> Unit, onRemove: () -> Unit, canRemove: Boolean = true, progress: Float? = null,
                     /** Scan Again and Replace on a document that is fine too (the web's Add Counsel offers Replace on every upload). */
-                    replace: Boolean = false) {
+                    replace: Boolean = false,
+                    /** The description goes behind an (i) beside the title (titles-only cards). */
+                    descTip: Boolean = false) {
     val bad = d.problem != null
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.card)
@@ -531,8 +533,12 @@ internal fun DocCard(d: OnbDoc, busy: String, busySince: Long, reopened: Boolean
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(d.label + if (d.required) "" else " (Optional)", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-                if (d.description.isNotBlank() && d.description != d.label)
+                val hasDesc = d.description.isNotBlank() && d.description != d.label
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(d.label + if (d.required) "" else " (Optional)", style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                    if (hasDesc && descTip) com.legumlex.client.feature.board.InfoTip(d.description, label = "About ${d.label}")
+                }
+                if (hasDesc && !descTip)
                     Text(d.description, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
             }
             val tag = when {

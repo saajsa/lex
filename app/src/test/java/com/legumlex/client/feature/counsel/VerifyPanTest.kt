@@ -38,12 +38,12 @@ class VerifyPanTest {
 
     @Test fun the_notice_title_and_action_say_what_is_missing() {
         fun n(c: Boolean, p: Boolean, msg: String = "M") = AccountNotice("unverified", "Verify Your Account", msg, VerifyNeeds(c, p))
-        assertEquals("Certificate And PAN Needed", verifyTitle(n(true, true))); assertEquals("Add Certificate And PAN", verifyAction(n(true, true)))
-        assertEquals("Certificate Needed", verifyTitle(n(true, false))); assertEquals("Add Certificate", verifyAction(n(true, false)))
-        assertEquals("PAN Needed", verifyTitle(n(false, true))); assertEquals("Add PAN", verifyAction(n(false, true)))
+        assertEquals("Certificate And PAN Needed", verifyTitle(n(true, true))); assertEquals("Verify", verifyAction(n(true, true)))
+        assertEquals("Certificate Needed", verifyTitle(n(true, false))); assertEquals("Verify", verifyAction(n(true, false)))
+        assertEquals("PAN Needed", verifyTitle(n(false, true))); assertEquals("Verify", verifyAction(n(false, true)))
         assertEquals("Certificate Not Accepted", verifyTitle(n(true, false, "Your certificate was not accepted: blurred. Add your Bar Council certificate.")))
         // an older server without needs: the certificate, as before; other stages keep the server's title
-        assertEquals("Certificate Needed", verifyTitle(AccountNotice("unverified", "Verify Your Account", "M"))); assertEquals("Add Certificate", verifyAction(null))
+        assertEquals("Certificate Needed", verifyTitle(AccountNotice("unverified", "Verify Your Account", "M"))); assertEquals("Verify", verifyAction(null))
         assertEquals("Verification In Review", verifyTitle(AccountNotice("in_review", "Verification In Review", "M", VerifyNeeds(false, false))))
     }
 
@@ -52,7 +52,7 @@ class VerifyPanTest {
         val n = parseAccountNotice(mapOf("state" to "unverified", "code" to "pending_approval", "title" to "Verify Your Account",
             "message" to "Your certificate was not accepted: Not legible. Add your Bar Council certificate to verify your account.", "needs" to mapOf("certificate" to true, "pan" to false)))!!
         assertTrue(n.canAddCertificate()); assertTrue(n.awaitsApproval()); assertNull(com.legumlex.client.feature.board.shownNotice(n))
-        assertEquals("Certificate Not Accepted", verifyTitle(n)); assertEquals("Add Certificate", verifyAction(n))
+        assertEquals("Certificate Not Accepted", verifyTitle(n)); assertEquals("Verify", verifyAction(n))
     }
 
     @Test fun the_pan_is_checked_like_the_server_and_is_optional() {
