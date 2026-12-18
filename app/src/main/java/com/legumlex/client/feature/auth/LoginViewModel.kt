@@ -176,6 +176,16 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** DEBUG BUILDS ONLY (REQ-116 A2): a new test lead from the dev host, as after a Google lead sign-in. */
+    fun onDevLead(email: String, name: String) {
+        if (!com.legumlex.client.BuildConfig.DEBUG) return
+        if (email.isBlank()) { _state.value = LoginState.Error("Enter an email address."); return }
+        viewModelScope.launch {
+            _state.value = LoginState.Loading
+            repo.signInDevLead(email, name).handleResult()
+        }
+    }
+
     /** Called by LoginScreen when the user submits the email/password form. */
     fun onEmailLogin(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {

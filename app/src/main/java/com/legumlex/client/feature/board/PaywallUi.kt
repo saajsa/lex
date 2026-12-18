@@ -28,6 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.legumlex.client.feature.counsel.VerifyBus
+import com.legumlex.client.feature.counsel.awaitsApproval
+import com.legumlex.client.feature.counsel.canAddCertificate
+import com.legumlex.client.feature.counsel.lockLabel
 import com.legumlex.client.feature.finance.formatMoney
 import com.legumlex.client.feature.workspace.WorkspaceSwitches
 import com.legumlex.client.ui.components.LegumPrimaryButton
@@ -216,7 +223,8 @@ fun PaywallHost(onCredits: () -> Unit) {
         Primary.Packs -> p.packs.firstOrNull { it.key == chosen }.let { it ?: p.packs.firstOrNull() }?.let { k -> WallButton("Buy ${k.label}") { buyer.buy(k, onPaid) } }
         is Primary.Open -> WallButton(primary.label) { if (!openPaywallLink(context, primary.url)) buyer.note = NO_BROWSER_NOTE }
         Primary.Credits -> WallButton("Buy Credits") { close(); onCredits() }
-        Primary.None -> null
+        // REQ-116: a refusal for want of verification offers the certificate, while one can still be added.
+        Primary.None -> if (p.code == "verify_required" || p.code == "pending_approval") BoardHub.notice.value.takeIf { it.canAddCertificate() }?.let { WallButton("Add Certificate") { close(); VerifyBus.show() } } else null
     }
     WallDrawer(close) {
         WallBody(
@@ -234,14 +242,18 @@ fun PaywallHost(onCredits: () -> Unit) {
 
 /** True while the registration is under review: paid buttons give way to [AwaitingApproval] (the server refuses them with pending_approval). */
 @Composable
-fun awaitingApproval(): Boolean = BoardHub.notice.collectAsState().value?.state == "pending"
+fun awaitingApproval(): Boolean = BoardHub.notice.collectAsState().value.awaitsApproval()
 
 /** What stands where a paid button would be while the registration is under review: a short state with an Information icon holding the server's words. */
 @Composable
 fun AwaitingApproval(modifier: Modifier = Modifier) {
     val n = BoardHub.notice.collectAsState().value
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        com.legumlex.client.ui.components.StatusChip("Awaiting Approval", Lex.colors.neutral)
+        // REQ-116: the stage names its own word; Verify To Unlock opens the certificate sheet.
+        val label = lockLabel(n?.state) ?: "Awaiting Approval"
+        Box(if (n.canAddCertificate()) Modifier.clickable(role = Role.Button, onClickLabel = "Add Certificate") { VerifyBus.show() } else Modifier) {
+            com.legumlex.client.ui.components.StatusChip(label, Lex.colors.neutral)
+        }
         n?.message?.takeIf { it.isNotBlank() }?.let { InfoTip(it, label = "About approval") }
     }
 }
@@ -254,7 +266,7 @@ fun AwaitingApproval(modifier: Modifier = Modifier) {
 fun CreditBanners() {
     val view by BoardHub.view.collectAsState()
     val notice by BoardHub.notice.collectAsState()
-    val pending = notice?.state == "pending"
+    val pending = notice.awaitsApproval()
     if (view.wall) return   // REQ-103: the wall is the whole screen then
     @Composable fun Strip(text: String, tip: String?, danger: Boolean = false, action: (@Composable () -> Unit)? = null) {
         val tint = if (danger) Lex.colors.danger.softText else Lex.colors.mutedForeground
@@ -270,7 +282,9 @@ fun CreditBanners() {
         }
     }
     if (pending) {
-        notice?.let { Strip(it.title.ifBlank { "Awaiting Approval" }, it.message) }
+        notice?.let { n -> Strip(n.title.ifBlank { "Awaiting Approval" }, n.message) {
+            if (n.canAddCertificate()) TextButton({ VerifyBus.show() }) { Text("Add Certificate", color = Lex.colors.foreground, fontWeight = FontWeight.SemiBold) }
+        } }
         return
     }
     view.trial?.let { Strip(trialLine(it), view.importGate?.message) }

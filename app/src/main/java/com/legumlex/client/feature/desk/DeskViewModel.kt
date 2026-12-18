@@ -1558,7 +1558,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
             acctWish = true
             counselWish = true
             signinSaid = true
-            say(Para.Text("I can help you register as counsel. Please sign in with Google first; then I will ask for your Bar Council certificate and your PAN Card."))
+            say(Para.Text("I can help you register as counsel. Please sign in with Google first; then I will ask for your name, your Bar Council enrolment number and your mobile. You can add your Bar Council certificate later."))
             dock(Dock.SignIn)
             return
         }

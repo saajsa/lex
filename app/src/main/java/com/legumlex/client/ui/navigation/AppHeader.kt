@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.legumlex.client.feature.counsel.isVerified
 import com.legumlex.client.ui.brand.LegumMark
 import com.legumlex.client.ui.theme.Lex
 
@@ -202,7 +204,12 @@ private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onCl
         Spacer(Modifier.width(12.dp))
         Column {
             Text(greeting(hour), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = Lex.colors.mutedForeground, maxLines = 1)
-            Text(name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            // REQ-116: the Verified mark follows the name once the firm has checked the certificate.
+            val verified = com.legumlex.client.feature.board.BoardHub.notice.collectAsState().value.isVerified()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f, fill = false), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (verified) com.legumlex.client.feature.counsel.VerifiedMark(Modifier.padding(start = 5.dp))
+            }
         }
     }
 }

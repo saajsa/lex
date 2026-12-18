@@ -317,7 +317,23 @@ fun LoginScreen(
                             }
                         }
                     }
-            val shown = if (BuildConfig.DEBUG) entries + ("Replay First Run" to { SharedSideFlag(context).clear(); onReplayFirstRun() }) else entries
+            // REQ-116 A2: debug builds only, a new test lead from the dev host (asks for an email and a name).
+            var devLead by remember { mutableStateOf(false) }
+            val shown = if (BuildConfig.DEBUG) entries + ("New Test Lead" to { devLead = true }) + ("Replay First Run" to { SharedSideFlag(context).clear(); onReplayFirstRun() }) else entries
+            if (BuildConfig.DEBUG && devLead) {
+                var email by remember { mutableStateOf("test+" + (System.currentTimeMillis() / 1000) + "@example.org") }
+                var who by remember { mutableStateOf("Test Advocate") }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { devLead = false },
+                    title = { Text("Debug · New Test Lead") },
+                    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(who, { who = it }, label = { Text("Name") }, singleLine = true)
+                    } },
+                    confirmButton = { androidx.compose.material3.TextButton({ devLead = false; vm.onDevLead(email, who) }) { Text("Continue") } },
+                    dismissButton = { androidx.compose.material3.TextButton({ devLead = false }) { Text("Cancel") } },
+                )
+            }
             if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(spacing.s3))
                 DebugChip(items = shown, enabled = !isLoading)

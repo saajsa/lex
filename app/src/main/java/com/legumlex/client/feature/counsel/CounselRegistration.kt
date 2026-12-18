@@ -20,7 +20,7 @@ import retrofit2.HttpException
 /*
  * Counsel registration (REQ-010): a lead who signed in with Google registers as counsel over customers_api lead/counsel*.
  * The server decides everything that matters (who may register, the staff rule, the flags, the review); the app only
- * carries the steps: Certificate, PAN, Review, Mobile, Confirm. The workspace opens at once on submit and the answer
+ * carries the steps: Details, Mobile, Confirm, then the optional Certificate (REQ-116). The workspace opens at once on submit and the answer
  * carries the client token the app switches to.
  */
 
@@ -36,10 +36,8 @@ data class CounselStanding(val onb: OnbStanding, val started: Boolean, val codes
 /** What was read from the documents (fixed) and what the advocate types. */
 data class CounselReview(
     val fullName: String, val nameLocked: Boolean, val enrolment: String, val numberLocked: Boolean,
-    val stateBar: String, val enrolledOn: String, val pan: String, val panLocked: Boolean,
+    val stateBar: String, val enrolledOn: String,
     val state: String, val states: List<String>, val unread: List<String>,
-    /** Add Counsel Workspace (REQ-085): no PAN on the account, so Review asks for it and review POST carries pan_number. */
-    val panNeeded: Boolean = false,
     /** REQ-112 A9 (optional): Where You Practise: the saved district and, per state, the districts to choose from (empty until the server sends them). */
     val district: String = "", val districts: Map<String, List<String>> = emptyMap(),
 )
@@ -78,9 +76,8 @@ internal fun triageOf(d: Map<String, Any?>) = CounselTriage(d["outcome"].s(), d[
 
 internal fun reviewOf(d: Map<String, Any?>) = CounselReview(
     d["full_name"].s(), d["name_locked"] == true, d["enrollment_number"].s(), d["number_locked"] == true,
-    d["state_bar_council"].s(), d["enrollment_date"].s(), d["pan_number"].s(), d["pan_locked"] == true,
+    d["state_bar_council"].s(), d["enrollment_date"].s(),
     d["state"].s(), (d["states"] as? List<*>).orEmpty().mapNotNull { it as? String }, (d["unread"] as? List<*>).orEmpty().mapNotNull { it as? String },
-    d["pan_needed"] == true,
     d["district"].s(), (d["districts"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (k as? String)?.let { it to (v as? List<*>).orEmpty().mapNotNull { x -> x as? String } } }.toMap(),
 )
 

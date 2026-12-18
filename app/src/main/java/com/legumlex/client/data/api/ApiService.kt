@@ -45,6 +45,12 @@ interface ApiService {
         @Field("allow_lead") allowLead: String = "1",
     ): Map<String, Any?>
 
+    /** REQ-116 A2, DEBUG BUILDS ONLY (called only behind BuildConfig.DEBUG): a dev host's stand-in for the Google lead sign-in; 404 anywhere else. */
+    @FormUrlEncoded
+    @Headers("X-Skip-Auth: 1")
+    @POST("dev/lead_session")
+    suspend fun devLeadSession(@Field("email") email: String, @Field("name") name: String): Map<String, Any?>
+
     @Headers("X-Skip-Auth: 1")
     @GET("authentication/google_config")
     suspend fun googleConfig(): Map<String, Any?>
@@ -922,6 +928,28 @@ interface ApiService {
     @FormUrlEncoded
     @POST("workspace/remove")
     suspend fun workspaceRemove(@Field("go") go: String = "1"): Map<String, Any?>
+
+    // --- Verify Your Account (REQ-116): the certificate of an open Counsel workspace ---
+
+    /** {data:{verification:{state unverified|in_review|verified, title, message, certificate}|null}} */
+    @GET("workspace/certificate")
+    suspend fun certificateState(): Map<String, Any?>
+
+    /** document (file): read as it uploads; {data:{standing:{documents[]}}} (up to two minutes). */
+    @Multipart
+    @Headers("X-Long-Call: 1")
+    @POST("workspace/certificate")
+    suspend fun certificateUpload(@Part parts: List<MultipartBody.Part>): Map<String, Any?>
+
+    /** Sends the certificate read above for review (In Review). */
+    @FormUrlEncoded
+    @POST("workspace/certificate/send")
+    suspend fun certificateSend(@Field("go") go: String = "1"): Map<String, Any?>
+
+    /** Takes the certificate back (also drops an unsent one). */
+    @FormUrlEncoded
+    @POST("workspace/certificate/remove")
+    suspend fun certificateRemove(@Field("go") go: String = "1"): Map<String, Any?>
 
     @GET("lead/onboarding")
     suspend fun leadOnboarding(): Map<String, Any?>

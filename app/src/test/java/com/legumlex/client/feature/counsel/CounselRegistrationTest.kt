@@ -42,14 +42,14 @@ class CounselRegistrationTest {
             "pan_number" to "ABCDE1234F", "pan_locked" to true, "state" to "Punjab",
             "states" to listOf("Punjab", "Haryana"), "unread" to listOf("enrolment number"),
         ))
-        assertTrue(r.nameLocked); assertTrue(r.panLocked); assertFalse(r.numberLocked)
+        assertTrue(r.nameLocked); assertFalse(r.numberLocked)
         assertEquals(listOf("Punjab", "Haryana"), r.states)
         assertEquals(listOf("enrolment number"), r.unread)
     }
 
     @Test fun review_missing_fields_are_empty_and_unlocked() {
         val r = reviewOf(emptyMap())
-        assertEquals("", r.fullName); assertFalse(r.nameLocked); assertFalse(r.panLocked)
+        assertEquals("", r.fullName); assertFalse(r.nameLocked)
         assertTrue(r.states.isEmpty()); assertTrue(r.unread.isEmpty())
     }
 
@@ -104,9 +104,8 @@ class CounselRegistrationTest {
         assertEquals(RefusalWay.None, refusalWay(null))
     }
 
-    @Test fun review_says_when_the_pan_is_needed() {
-        assertTrue(reviewOf(mapOf("pan_needed" to true)).panNeeded)
-        assertFalse(reviewOf(mapOf("pan_needed" to false)).panNeeded)
-        assertFalse(reviewOf(emptyMap()).panNeeded)
+    @Test fun review_carries_no_pan_any_more() {
+        val r = reviewOf(mapOf("pan_number" to "ABCDE1234F", "pan_locked" to true, "pan_needed" to true, "district" to "Ludhiana"))
+        assertEquals("Ludhiana", r.district)   // PAN keys, if a server still sends them, are ignored (REQ-116)
     }
 }

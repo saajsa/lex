@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.workspace
 
+import com.legumlex.client.feature.counsel.isVerified
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -189,7 +191,11 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
             val soft = com.legumlex.client.ui.theme.Lex.colors.mutedForeground
             if (here != null && w.choose) Text("You are in your $here workspace.", style = body, color = ink)
             if (counsel != null) {
-                Text("Counsel: " + counsel.statusText, style = body, color = ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Counsel: " + counsel.statusText, style = body, color = ink)
+                    // REQ-116: the Verified mark, once the firm has checked the certificate.
+                    if (com.legumlex.client.feature.board.BoardHub.notice.collectAsState().value.isVerified()) com.legumlex.client.feature.counsel.VerifiedMark(Modifier.padding(start = 6.dp))
+                }
                 if (counsel.note.isNotBlank()) Text(counsel.note, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = soft)
             }
             if (error.isNotBlank()) Text(error, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = com.legumlex.client.ui.theme.Lex.colors.danger.softText)

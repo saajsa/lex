@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
+import com.legumlex.client.feature.counsel.isVerified
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -201,7 +202,11 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                 Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(p.displayName.ifBlank { p.name }, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
+                // REQ-116: the Verified mark follows the name on the profile card, once the firm has checked the certificate.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.displayName.ifBlank { p.name }, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, color = onInk)
+                    if (BoardHub.notice.collectAsState().value.isVerified()) com.legumlex.client.feature.counsel.VerifiedMark(Modifier.padding(start = 6.dp))
+                }
                 profileSubs(trade, p).forEach { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = soft) }
             }
             // A small chevron, no box: the touch area is the usual 48 dp around it (Compose widens a small target).
@@ -234,7 +239,7 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                 RingSentence(ringHeading(sp.lean), onInk)
             }
         }
-        enrolmentLine(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
+        enrolmentLine(p, BoardHub.notice.collectAsState().value?.state)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
         if (open) Column(
             Modifier.padding(top = 12.dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -27,7 +27,7 @@ internal val PAYWALL_ACTIONS = setOf("buy_credits", "upgrade_plan", "pay_invoice
 
 /** The codes the web's component draws (paywall.js `ok`), plus the notice fee's own refusal. */
 internal val PAYWALL_CODES = setOf(
-    "insufficient_credits", "import_needs_purchase", "pending_approval", "suspended", "premium_paused", "plan_limit",
+    "insufficient_credits", "import_needs_purchase", "pending_approval", "verify_required", "suspended", "premium_paused", "plan_limit",
     "notice_fee_unpaid", "notice_fee_due", "enquiry_fee_due",
 )
 

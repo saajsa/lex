@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.legumlex.client.feature.counsel.canAddCertificate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -199,8 +200,12 @@ private fun Dots(n: Int, current: Int, dark: Boolean, modifier: Modifier = Modif
 /** The mockup's pill that stands where the arrow would be on a paid card while the registration is under review. */
 @Composable
 private fun ApprovalPill(onInk: Boolean) {
-    Text("Awaiting Approval", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (onInk) Paper else Color(0xFF2F2F2F),
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (onInk) Ink else Color(0xFFE4E3E1)).padding(horizontal = 10.dp, vertical = 6.dp))
+    // REQ-116: the stage's own word; Verify To Unlock opens the certificate sheet.
+    val n by BoardHub.notice.collectAsState()
+    Text(com.legumlex.client.feature.counsel.lockLabel(n?.state) ?: "Awaiting Approval", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (onInk) Paper else Color(0xFF2F2F2F),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (onInk) Ink else Color(0xFFE4E3E1))
+            .then(if (n.canAddCertificate()) Modifier.clickable { com.legumlex.client.feature.counsel.VerifyBus.show() } else Modifier)
+            .padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 /** One big card: round DeskYellow icon top left, the arrow circle (or the approval pill) top right, the title, then the context rows. */

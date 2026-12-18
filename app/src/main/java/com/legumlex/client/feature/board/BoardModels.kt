@@ -560,7 +560,8 @@ internal fun chambersFields(address: String, city: String?, zip: String?, distri
 
 /** The line Counsel Home shows while the firm has not yet verified the enrolment (REQ-010); nothing is said for any other state. */
 const val ENROLMENT_PENDING_LINE = "Your enrolment is with our reviewers."
-fun enrolmentLine(p: HomeProfile): String? = if (p.review == "pending") ENROLMENT_PENDING_LINE else null
+/** REQ-116: with two stages the review is only under way once the certificate is in (in_review); Unverified has nothing with the reviewers, Verified has the mark. */
+fun enrolmentLine(p: HomeProfile, state: String? = null): String? = if (p.review == "pending" && state != "unverified" && state != "verified") ENROLMENT_PENDING_LINE else null
 
 // ---- Add By CNR (find, then add) ------------------------------------------------------
 

@@ -198,9 +198,9 @@ private fun Door(still: Boolean) {
         Text("in plain sight.", fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, fontSize = 36.sp, lineHeight = 38.sp, color = Chalk)
         Text("A workspace for advocates: your diary, cause lists and eCourts dates.", fontSize = 14.sp, lineHeight = 21.sp, color = Dim, modifier = Modifier.padding(top = 12.dp).width(290.dp))
         Column(Modifier.padding(top = 34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Pop(320, still) { Need("01", "Bar Council certificate or ID card", "Read as it uploads") }
-            Pop(440, still) { Need("02", "PAN card", "One account per advocate") }
-            Pop(560, still) { Need("03", "Your mobile", "A code to confirm it") }
+            Pop(320, still) { Need("01", "Your details", "Name and Bar Council enrolment number") }
+            Pop(440, still) { Need("02", "Your mobile", "A code to confirm it") }
+            Pop(560, still) { Need("03", "Your certificate, when you like", "Adds the Verified mark and opens paid actions") }
         }
     }
 }

@@ -13,6 +13,13 @@ class EnrolmentReviewTest {
         assertEquals("Your enrolment is with our reviewers.", enrolmentLine(h.profile))
     }
 
+    @Test fun two_stages_the_line_is_for_in_review_only() {
+        val p = home(mapOf("review" to "pending")).profile
+        assertEquals("Your enrolment is with our reviewers.", enrolmentLine(p, "in_review"))
+        assertNull(enrolmentLine(p, "unverified"))   // no certificate yet: nothing is with the reviewers
+        assertNull(enrolmentLine(p, "verified"))      // the mark says it
+    }
+
     @Test fun verified_rejected_and_absent_say_nothing_here() {
         assertNull(enrolmentLine(home(mapOf("review" to "verified")).profile))
         assertNull(enrolmentLine(home(mapOf("review" to "rejected")).profile))

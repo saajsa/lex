@@ -27,6 +27,12 @@ class AuthRepository(
     suspend fun signInWithGoogle(idToken: String): Result<LoginResult> =
         runAuth { api.loginWithGoogle(idToken) }
 
+    /** REQ-116 A2, DEBUG BUILDS ONLY: a new test lead from a dev host, continued exactly as after a Google lead sign-in. */
+    suspend fun signInDevLead(email: String, name: String): Result<LoginResult> {
+        if (!com.legumlex.client.BuildConfig.DEBUG) return Result.failure(IllegalStateException("Not available."))
+        return runAuth { api.devLeadSession(email.trim(), name.trim()) }
+    }
+
     suspend fun signInWithEmail(email: String, password: String): Result<LoginResult> =
         runAuth(typedEmail = email) {
             api.login(email = email.trim(), password = password)
