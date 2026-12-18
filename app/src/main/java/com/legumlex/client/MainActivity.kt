@@ -296,6 +296,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val creditView by com.legumlex.client.feature.board.BoardHub.view.collectAsState()
     val depositHold by com.legumlex.client.feature.board.BoardHub.depositHold.collectAsState()
     val walled = counsel && !paused && (creditView.wall || wallFlag)
+    // REQ-118: See Plans (on the wall and the credit refusals) opens the Plan screen; the wall steps aside there.
+    com.legumlex.client.feature.board.BoardHub.openPlans = { navController.navigate(Route.BoardPlan.path) { launchSingleTop = true } }
 
     // REQ-089: the first-run tour (once per person and mode) and the hint cards. The notification rationale of REQ-087 waits for the tour.
     val tourPrefs = remember { com.legumlex.client.tour.SharedTourPrefs(context) }
@@ -472,7 +474,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {
-                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController); if (com.legumlex.client.feature.board.wallShown(walled, depositHold && counsel)) com.legumlex.client.feature.board.CounselWall() }
+                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController); if (com.legumlex.client.feature.board.wallShown(walled, depositHold && counsel) && currentRoute != Route.BoardPlan.path) com.legumlex.client.feature.board.CounselWall() }
                 }
             }
             // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.
