@@ -46,10 +46,21 @@ class PlanBillingTest {
     private val offers = listOf(PlayOffer("plan50-monthly", null, "t50", "₹399.00"), PlayOffer("plan50-monthly", "trial14", "t50trial", "₹399.00"), PlayOffer("plan25-monthly", null, "t25", "₹249.00"))
 
     @Test fun theTrialOfferOnlyWhileTheServerSaysSo() {
-        assertEquals("t50trial", pickOffer(offers, "plan50-monthly", "trial14", trialAvailable = true)!!.token)
+        assertEquals("t50", pickOffer(offers, "plan50-monthly", "trial14", trialAvailable = true)!!.token)   // never the trial on the 50-case plan
         assertEquals("t50", pickOffer(offers, "plan50-monthly", "trial14", trialAvailable = false)!!.token)
         assertEquals("t25", pickOffer(offers, "plan25-monthly", "trial14", trialAvailable = true)!!.token)   // Play has no trial here: the base plan
         assertNull(pickOffer(offers, "plan99-monthly", null, false))
+    }
+
+    @Test fun trialOnlyWithThe25CasePlanAndNothingMissing() {
+        val play = ""","play":{"product_id":"c","base_plan_ids":["plan25-monthly"],"offer_id":"trial14"}"""
+        val ok = parsePlan(json("""{"status":"none","trial_available":true$play}"""))!!
+        assertTrue(ok.trialFor("plan25")); assertFalse(ok.trialFor("plan50"))
+        val named = parsePlan(json("""{"status":"none","trial_available":true,"trial_plan":"plan50"$play}"""))!!
+        assertFalse(named.trialFor("plan50")); assertEquals("plan25", named.trialCode())
+        val needs = parsePlan(json("""{"status":"none","trial_available":true,"trial_needs":["verify","case"]$play}"""))!!
+        assertEquals(listOf("verify", "case"), needs.trialNeeds); assertFalse(needs.trialFor("plan25"))
+        assertTrue(parsePlan(json("""{"status":"none"}"""))!!.trialNeeds.isEmpty())
     }
 
     private class Fake(val answer: (String) -> Result<PlanView?>) : PlanVerifier {

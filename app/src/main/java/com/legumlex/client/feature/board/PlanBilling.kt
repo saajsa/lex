@@ -40,7 +40,20 @@ data class PlanView(
     val subscribeRefusal: String? = null, val subscribeRefusalMessage: String? = null,
     /** renews: false once cancelled (it runs to period_end and stops); true when the server leaves it out. */
     val renews: Boolean = true,
+    /** Amendments 5-6: the plan the trial belongs to (the 25-case plan when absent) and what the counsel lacks for it ("verify", "case"). */
+    val trialPlan: String? = null, val trialNeeds: List<String> = emptyList(),
 )
+
+internal const val TRIAL_PLAN = "plan25"
+
+/** The plan code the trial is given with: the server's, else the 25-case plan; never the 50-case plan. */
+internal fun PlanView.trialCode(): String = trialPlan?.takeIf { it.isNotBlank() && it != "plan50" } ?: TRIAL_PLAN
+
+/** The trial is on offer: the server says so, nothing is missing, and Play has the offer. */
+internal fun PlanView.trialOn(): Boolean = trialAvailable && trialNeeds.isEmpty() && play?.offerId != null
+
+/** The trial is shown with this plan only. */
+internal fun PlanView.trialFor(code: String): Boolean = trialOn() && code == trialCode()
 
 /** The statuses that hold the plan's benefit (BOARD_PLAN_LIVE). */
 internal fun PlanView.isLive(): Boolean = status in setOf("trial", "active", "grace")
@@ -111,6 +124,8 @@ internal fun parsePlan(v: Any?): PlanView? {
         subscribeRefusal = (m["subscribe_refusal"] as? String)?.takeIf { it.isNotBlank() } ?: m["subscribe_refusal"].map()["code"].strOrNull(),
         subscribeRefusalMessage = m["subscribe_refusal"].map()["message"].strOrNull(),
         renews = m["renews"] != false,
+        trialPlan = m["trial_plan"].strOrNull(),
+        trialNeeds = (m["trial_needs"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
     )
 }
 
@@ -129,7 +144,8 @@ data class PlayOffer(val basePlanId: String, val offerId: String?, val token: St
  */
 internal fun pickOffer(offers: List<PlayOffer>, basePlanId: String, trialOfferId: String?, trialAvailable: Boolean): PlayOffer? {
     val mine = offers.filter { it.basePlanId == basePlanId }
-    if (trialAvailable && trialOfferId != null) mine.firstOrNull { it.offerId == trialOfferId }?.let { return it }
+    // The trial offer belongs to the 25-case base plan only (owner, Amendment 5).
+    if (trialAvailable && trialOfferId != null && basePlanId.startsWith(TRIAL_PLAN)) mine.firstOrNull { it.offerId == trialOfferId }?.let { return it }
     return mine.firstOrNull { it.offerId == null }
 }
 

@@ -55,6 +55,7 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.ProductDetails
 import com.legumlex.client.feature.finance.formatMoney
 import com.legumlex.client.ui.components.LegumPrimaryButton
+import com.legumlex.client.feature.counsel.VerifyBus
 import com.legumlex.client.ui.components.LegumSecondaryButton
 import com.legumlex.client.ui.components.LexCard
 import com.legumlex.client.ui.components.PageHeader
@@ -68,7 +69,7 @@ import kotlinx.coroutines.launch
  * server sends credit_view.plan; buying needs credit_view.plan.play.
  */
 @Composable
-fun BoardPlanScreen(onCredits: () -> Unit) {
+fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -118,7 +119,7 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
     fun subscribe(code: String) {
         val p = plan ?: return; val pp = p.play ?: return; val d = details ?: return
         val base = pp.basePlanIds[code] ?: return
-        val offer = pickOffer(d.offers(), base, pp.offerId, p.trialAvailable) ?: run { error = "This plan is not available in Google Play just now."; return }
+        val offer = pickOffer(d.offers(), base, pp.offerId, p.trialFor(code)) ?: run { error = "This plan is not available in Google Play just now."; return }
         val activity = context.findActivity() ?: return
         error = null; chosenBasePlan = base
         val r = billing.launch(activity, d, offer.token, pp.accountId)
@@ -170,10 +171,11 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
         val main = plan.catalog.firstOrNull { it.code == "plan50" } ?: plan.catalog.firstOrNull()
         val mainPrice = main?.let { playPrice(it.code) ?: planRupees(it.price) }
         val live = plan.isLive()
-        if (plan.status != "none") item { YourPlan(plan, mainPrice, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel) }
+        if (plan.status != "none") item { YourPlan(plan, plan.catalog.firstOrNull { it.code == plan.trialCode() }?.let { playPrice(it.code) ?: planRupees(it.price) }, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel) }
         // The selector starts on the counsel's own plan, else the main one.
         val sel = plan.catalog.firstOrNull { it.code == picked } ?: plan.catalog.firstOrNull { live && it.code == plan.code } ?: main ?: return@LazyColumn
-        val trial = !live && plan.trialAvailable && plan.play?.offerId != null
+        val trial = !live && plan.trialFor(sel.code)
+        val trialPrice = plan.catalog.firstOrNull { it.code == plan.trialCode() }?.let { playPrice(it.code) ?: planRupees(it.price) }
         val selPrice = playPrice(sel.code)
         item {
             Text("Court Check On Every Case", Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall,
@@ -183,15 +185,21 @@ fun BoardPlanScreen(onCredits: () -> Unit) {
         item {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.muted).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 plan.catalog.forEach { c ->
-                    PlanOption(c, playPrice(c.code) ?: planRupees(c.price), selected = c.code == sel.code, badge = if (trial && c.code == sel.code) "${plan.trialDays} Days Free" else null, Modifier.weight(1f)) { picked = c.code }
+                    PlanOption(c, playPrice(c.code) ?: planRupees(c.price), selected = c.code == sel.code, badge = if (!live && plan.trialFor(c.code)) "${plan.trialDays} Days Free" else null, Modifier.weight(1f)) { picked = c.code }
                 }
             }
         }
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${selPrice ?: planRupees(sel.price)} A Month, Including GST", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-                Text(planDisclosure(trial, selPrice ?: planRupees(sel.price), BoardDates.today().plusDays(plan.trialDays.toLong())),
+                Text(planDisclosure(trial, trialPrice ?: selPrice ?: planRupees(sel.price), BoardDates.today().plusDays(plan.trialDays.toLong())),
                     style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, textAlign = TextAlign.Center)
+            }
+        }
+        if (!live && sel.code == plan.trialCode() && plan.trialNeeds.isNotEmpty()) item {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if ("verify" in plan.trialNeeds) LegumSecondaryButton("Verify Your Profile", { VerifyBus.show() })
+                if ("case" in plan.trialNeeds) LegumSecondaryButton("Add A Case", onAddCase)
             }
         }
         item {
@@ -331,11 +339,11 @@ private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancell
             } else {
                 Text(if (p.status == "none") "You Are On Credits" else "Your ${p.name ?: "Plan"} Ended ${planDay(p.periodEnd)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
                 Line("Each Court Check Uses Credits")
-                if (p.trialAvailable && p.play?.offerId != null) {
+                if (p.trialOn()) {
                     Line("${p.trialDays} Days Free, Ends ${planDay(BoardDates.today().plusDays(p.trialDays.toLong()))}")
                     if (mainPrice != null) Line("Then $mainPrice A Month Including GST To Continue")
                     Line("Once Per Enrolment Number")
-                } else if (!p.trialAvailable) Line("Free Trial Used")
+                } else if (!p.trialAvailable && p.trialNeeds.isEmpty()) Line("Free Trial Used")
             }
         }
     }
