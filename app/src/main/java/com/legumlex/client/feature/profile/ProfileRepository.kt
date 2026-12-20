@@ -17,6 +17,10 @@ class ProfileRepository(private val api: ApiService) {
     /** Saves the billing State; returns the State as the server holds it. */
     suspend fun setState(name: String): Result<String> = call { parseSavedState(api.profileState(name)) ?: error("The State could not be saved. Please try again.") }
 
+    suspend fun deletion(): Result<Pair<DeletionRequest?, Int>> = call { api.accountDeletion().let { parseDeletion(it) to parseSlaDays(it) } }
+    suspend fun requestDeletion(reason: String): Result<DeletionRequest?> = call { parseDeletion(api.requestAccountDeletion("DELETE", reason.trim().ifBlank { null })) }
+    suspend fun cancelDeletion(): Result<DeletionRequest?> = call { parseDeletion(api.cancelAccountDeletion()) }
+
     /** A code to the number, on WhatsApp. Returns (ref, number as shown, resend seconds). */
     suspend fun requestCode(number: String): Result<Triple<String, String, Int>> = call {
         val r = api.profilePhone("request", number = number.trim())

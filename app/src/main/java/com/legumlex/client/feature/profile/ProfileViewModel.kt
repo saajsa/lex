@@ -65,6 +65,34 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _deletion = MutableStateFlow<DeletionRequest?>(null)
+    val deletion: StateFlow<DeletionRequest?> = _deletion.asStateFlow()
+    private val _deleteFlow = MutableStateFlow(DeletionFlow())
+    val deleteFlow: StateFlow<DeletionFlow> = _deleteFlow.asStateFlow()
+    private val _slaDays = MutableStateFlow(30)
+    val slaDays: StateFlow<Int> = _slaDays.asStateFlow()
+    fun openDelete() { _note.value = null; _deleteFlow.value = DeletionFlow(open = true) }
+    fun closeDelete() { _deleteFlow.value = DeletionFlow() }
+    fun requestDeletion(reason: String) {
+        if (_deleteFlow.value.busy) return
+        _deleteFlow.value = DeletionFlow(open = true, busy = true)
+        viewModelScope.launch {
+            repo.requestDeletion(reason)
+                .onSuccess { _deletion.value = it; _deleteFlow.value = DeletionFlow() }
+                .onFailure { _deleteFlow.value = DeletionFlow(open = true, error = it.message ?: "The request could not be submitted. Please try again.") }
+        }
+    }
+    fun cancelDeletion() {
+        viewModelScope.launch {
+            repo.cancelDeletion()
+                .onSuccess { _deletion.value = it; _noteIsError.value = false; _note.value = "Your deletion request is cancelled." }
+                .onFailure { fail(it.message); loadDeletion() }
+        }
+    }
+    private fun loadDeletion() {
+        viewModelScope.launch { repo.deletion().onSuccess { (d, days) -> _deletion.value = d; _slaDays.value = days } }
+    }
+
     /** A note after a change that succeeded ("Your number is verified."). */
     private val _note = MutableStateFlow<String?>(null)
     val note: StateFlow<String?> = _note.asStateFlow()
@@ -75,7 +103,7 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
 
     private var watch: Job? = null
 
-    init { load() }
+    init { load(); loadDeletion() }
 
     fun load() {
         viewModelScope.launch {

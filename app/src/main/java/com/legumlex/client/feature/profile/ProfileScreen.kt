@@ -76,6 +76,7 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
     val verify by vm.verify.collectAsState()
     val note by vm.note.collectAsState()
     val stateEdit by vm.stateEdit.collectAsState()
+    val deleteFlow by vm.deleteFlow.collectAsState()
 
     when (val s = state) {
         ProfileState.Loading -> Box(Modifier.fillMaxSize().background(Lex.colors.background), Alignment.Center) {
@@ -91,6 +92,7 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
         is ProfileState.Ready -> {
             ProfileBody(s.profile, verify, note, vm, onSwitchWorkspace, onAddCounsel, onCounselRemoved)
             if (stateEdit.open) com.legumlex.client.ui.components.WizardDialog(onDismiss = vm::closeState) { StateStep(s.profile.state, stateEdit, vm) }
+            if (deleteFlow.open) com.legumlex.client.ui.components.WizardDialog(onDismiss = vm::closeDelete) { DeleteSteps(deleteFlow, vm) }
         }
     }
 }
@@ -189,7 +191,55 @@ private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: Profi
                 }
             }
         }
+        DeleteAccountRow(vm)
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** REQ-123.6: a quiet row at the bottom; once a request is open, its date and Cancel Request. */
+@Composable
+private fun DeleteAccountRow(vm: ProfileViewModel) {
+    val req by vm.deletion.collectAsState()
+    val r = req
+    if (r == null) {
+        TextButton(onClick = vm::openDelete, modifier = Modifier.fillMaxWidth()) { Text("Delete Account", color = Lex.colors.mutedForeground) }
+    } else {
+        LexCard(title = "Delete Account") {
+            KeyValueRow("Status", deletionLine(r))
+            Column(Modifier.padding(16.dp)) {
+                Text(if (r.canCancel) "A person reviews the request. Nothing is deleted until then." else "The request is being handled and can no longer be cancelled.",
+                    style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+                if (r.canCancel) TextButton(onClick = vm::cancelDeletion) { Text("Cancel Request", color = Lex.colors.foreground) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteSteps(f: DeletionFlow, vm: ProfileViewModel) {
+    var step by remember { mutableStateOf(0) }
+    var typed by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    val days by vm.slaDays.collectAsState()
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    com.legumlex.client.ui.components.WizardFrame(
+        title = "Delete Account", steps = listOf("What Happens", "Confirm"), step = step,
+        ready = step == 0 || deleteConfirmed(typed), saving = f.busy,
+        saveLabel = "Request Deletion", savingLabel = "Requesting…", error = f.error,
+        onClose = vm::closeDelete, onStep = { step = it }, onSave = { vm.requestDeletion(reason) },
+    ) {
+        if (step == 0) {
+            com.legumlex.client.ui.components.WizardHeading("What happens to your account",
+                "We delete your account and the personal data we hold for you. The law makes us keep your invoices and tax records, so those stay.")
+            Text("A person reviews your request within $days days. Nothing is deleted until then, and you can cancel the request before it is approved.",
+                style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
+            TextButton(onClick = { uri.openUri(DELETION_HELP_URL) }) { Text("How Deletion Works", color = Lex.colors.foreground) }
+        } else {
+            com.legumlex.client.ui.components.WizardHeading("Confirm your request", "Type DELETE to confirm. A reason is optional.")
+            com.legumlex.client.ui.components.WizardTextField("Type DELETE", typed, { typed = it }, enabled = !f.busy)
+            Spacer(Modifier.height(8.dp))
+            com.legumlex.client.ui.components.WizardTextField("Reason (Optional)", reason, { reason = it.take(1000) }, enabled = !f.busy, lines = 3)
+        }
     }
 }
 

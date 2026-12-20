@@ -102,6 +102,17 @@ interface ApiService {
     @POST("profile/state")
     suspend fun profileState(@Field("state") state: String): Map<String, Any?>
 
+    /** REQ-123.6: the contact's own account-deletion request. */
+    @GET("account/deletion")
+    suspend fun accountDeletion(): Map<String, Any?>
+
+    @FormUrlEncoded
+    @POST("account/deletion")
+    suspend fun requestAccountDeletion(@Field("confirm") confirm: String, @Field("reason") reason: String? = null): Map<String, Any?>
+
+    @POST("account/deletion/cancel")
+    suspend fun cancelAccountDeletion(): Map<String, Any?>
+
     /** Verify one's own mobile: step = request|status|sms|verify|updates|remove. */
     @FormUrlEncoded
     @POST("profile/phone/{step}")
