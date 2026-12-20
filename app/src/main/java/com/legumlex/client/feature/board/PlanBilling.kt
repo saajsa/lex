@@ -42,7 +42,20 @@ data class PlanView(
     val renews: Boolean = true,
     /** Amendments 5-6: the plan the trial belongs to (the 25-case plan when absent) and what the counsel lacks for it ("verify", "case"). */
     val trialPlan: String? = null, val trialNeeds: List<String> = emptyList(),
+    /** state_missing: the counsel's State is not on record; a paid Play purchase is not opened until it is (the trial is unaffected). */
+    val stateMissing: Boolean = false,
+    /** trial_open: the trial is unused and no plan is live; null from an older server (trial_available stands in). */
+    val trialOpen: Boolean? = null,
 )
+
+/** Whether a paid Subscribe must wait for the counsel's State. */
+internal fun planNeedsState(p: PlanView, trial: Boolean): Boolean = p.stateMissing && !trial && !p.isLive()
+
+/** The top bar's line while the plan trial is unused (plans on, no live plan, trial_open; trial_available on older servers): days from the server; null otherwise. */
+internal fun trialBarLine(p: PlanView?): String? =
+    p?.takeIf { !it.isLive() && (it.trialOpen ?: it.trialAvailable) && it.trialDays > 0 }?.let { "Start Your ${it.trialDays}-Day Free Trial" }
+
+internal const val STATE_NEEDED = "Add your State in your profile before you pay. It decides the GST on your invoice."
 
 internal const val TRIAL_PLAN = "plan25"
 
@@ -51,6 +64,15 @@ internal fun PlanView.trialCode(): String = trialPlan?.takeIf { it.isNotBlank() 
 
 /** The trial is on offer: the server says so, nothing is missing, and Play has the offer. */
 internal fun PlanView.trialOn(): Boolean = trialAvailable && trialNeeds.isEmpty() && play?.offerId != null
+
+/** True while the trial is open (see [trialBarLine]); it may still lack steps from trial_needs. */
+internal fun PlanView.trialIsOpen(): Boolean = trialBarLine(this) != null
+
+/** The trial's "N Days Free" badge: on the trial plan while the trial is open, ready or not. */
+internal fun PlanView.trialBadgeFor(code: String): Boolean = trialIsOpen() && code == trialCode()
+
+/** What the open trial still needs, from the server's trial_needs only ("verify", "case"); empty when ready or not open. */
+internal fun PlanView.trialStepsLeft(): List<String> = if (trialIsOpen()) trialNeeds.filter { it == "verify" || it == "case" } else emptyList()
 
 /** The trial is shown with this plan only. */
 internal fun PlanView.trialFor(code: String): Boolean = trialOn() && code == trialCode()
@@ -125,6 +147,8 @@ internal fun parsePlan(v: Any?): PlanView? {
         subscribeRefusalMessage = m["subscribe_refusal"].map()["message"].strOrNull(),
         renews = m["renews"] != false,
         trialPlan = m["trial_plan"].strOrNull(),
+        stateMissing = m["state_missing"] == true,
+        trialOpen = m["trial_open"] as? Boolean,
         trialNeeds = (m["trial_needs"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
     )
 }

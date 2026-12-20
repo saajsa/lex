@@ -137,4 +137,32 @@ class PlanBillingTest {
         assertEquals("Free until ${planDay(end)}, then ₹399 a month. Auto-renews monthly until you cancel. Cancel anytime in Google Play settings.", planDisclosure(true, "₹399", end))
         assertEquals("Auto-renews monthly until you cancel. Cancel anytime in Google Play settings.", planDisclosure(false, "₹399", end))
     }
+
+    @Test fun trialBarShowsOnlyWhileTheTrialIsUnused() {
+        assertEquals("Start Your 14-Day Free Trial", trialBarLine(parsePlan(json("""{"status":"none","trial_available":true,"trial_days":14}"""))))
+        assertEquals("Start Your 7-Day Free Trial", trialBarLine(parsePlan(json("""{"status":"none","trial_available":true,"trial_days":7,"trial_needs":["case"]}"""))))
+        assertNull(trialBarLine(parsePlan(json("""{"status":"none","trial_available":false,"trial_days":14}"""))))
+        assertNull(trialBarLine(parsePlan(json("""{"status":"active","trial_available":true,"trial_days":14}"""))))
+        // trial_open wins: open although trial_available is false (a new counsel who still lacks a case or verification); closed when false.
+        assertEquals("Start Your 14-Day Free Trial", trialBarLine(parsePlan(json("""{"status":"none","trial_open":true,"trial_available":false,"trial_days":14}"""))))
+        assertNull(trialBarLine(parsePlan(json("""{"status":"none","trial_open":false,"trial_available":true,"trial_days":14}"""))))
+        assertNull(trialBarLine(null))
+    }
+
+    @Test fun openTrialShowsBadgeAndTheStepsTheServerListsOnly() {
+        val p = parsePlan(json("""{"status":"none","trial_open":true,"trial_available":false,"trial_days":14,"trial_needs":["case","verify","other"]}"""))!!
+        assertTrue(p.trialBadgeFor("plan25")); assertFalse(p.trialBadgeFor("plan50")); assertEquals(listOf("case", "verify"), p.trialStepsLeft())
+        val ready = parsePlan(json("""{"status":"none","trial_open":true,"trial_available":true,"trial_days":14}"""))!!
+        assertTrue(ready.trialBadgeFor("plan25")); assertEquals(emptyList<String>(), ready.trialStepsLeft())
+        val closed = parsePlan(json("""{"status":"none","trial_open":false,"trial_available":false,"trial_days":14,"trial_needs":["case"]}"""))!!
+        assertFalse(closed.trialBadgeFor("plan25")); assertEquals(emptyList<String>(), closed.trialStepsLeft())
+    }
+
+    @Test fun stateMissingBlocksOnlyAPaidSubscribe() {
+        val p = parsePlan(json("""{"status":"none","state_missing":true,"trial_available":true}"""))!!
+        assertTrue(p.stateMissing)
+        assertTrue(planNeedsState(p, trial = false)); assertFalse(planNeedsState(p, trial = true))
+        assertFalse(parsePlan(json("""{"status":"none"}"""))!!.stateMissing)
+        assertFalse(planNeedsState(parsePlan(json("""{"status":"active","state_missing":true}"""))!!, trial = false))
+    }
 }

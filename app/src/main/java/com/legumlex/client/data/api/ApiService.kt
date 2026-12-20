@@ -98,6 +98,10 @@ interface ApiService {
     @GET("profile")
     suspend fun profile(): Map<String, Any?>
 
+    @FormUrlEncoded
+    @POST("profile/state")
+    suspend fun profileState(@Field("state") state: String): Map<String, Any?>
+
     /** Verify one's own mobile: step = request|status|sms|verify|updates|remove. */
     @FormUrlEncoded
     @POST("profile/phone/{step}")

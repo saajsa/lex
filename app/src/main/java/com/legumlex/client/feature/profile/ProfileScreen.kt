@@ -75,6 +75,7 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
     val state by vm.state.collectAsState()
     val verify by vm.verify.collectAsState()
     val note by vm.note.collectAsState()
+    val stateEdit by vm.stateEdit.collectAsState()
 
     when (val s = state) {
         ProfileState.Loading -> Box(Modifier.fillMaxSize().background(Lex.colors.background), Alignment.Center) {
@@ -87,7 +88,10 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
             LexEmpty("Your Profile Could Not Be Loaded", s.message.ifBlank { "Please try again." })
             TextButton(onClick = vm::load) { Text("Try Again", color = Lex.colors.foreground) }
         }
-        is ProfileState.Ready -> ProfileBody(s.profile, verify, note, vm, onSwitchWorkspace, onAddCounsel, onCounselRemoved)
+        is ProfileState.Ready -> {
+            ProfileBody(s.profile, verify, note, vm, onSwitchWorkspace, onAddCounsel, onCounselRemoved)
+            if (stateEdit.open) com.legumlex.client.ui.components.WizardDialog(onDismiss = vm::closeState) { StateStep(s.profile.state, stateEdit, vm) }
+        }
     }
 }
 
@@ -130,6 +134,8 @@ private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: Profi
             KeyValueRow("Email Address", p.email ?: "Not Recorded", trailing = {
                 if (p.emailVerified) VerifiedMark() else Locked()
             })
+            HorizontalDivider(color = Lex.colors.border)
+            KeyValueRow("State", p.state ?: "Not Recorded", trailing = { TextButton(onClick = vm::openState) { Text(if (p.state == null) "Add" else "Change", color = Lex.colors.foreground) } })
             p.position?.let {
                 HorizontalDivider(color = Lex.colors.border)
                 KeyValueRow("Position", it)
@@ -379,4 +385,16 @@ internal fun VerifiedMark(modifier: Modifier = Modifier) {
         androidx.compose.material.icons.Icons.Filled.CheckCircle, contentDescription = "Verified", tint = Lex.colors.success.solid,
         modifier = modifier.size(22.dp),
     )
+}
+
+@Composable
+private fun StateStep(current: String?, e: StateFlow2, vm: ProfileViewModel) {
+    var pick by remember { mutableStateOf(current.orEmpty()) }
+    com.legumlex.client.ui.components.WizardFrame(
+        title = "Your State", steps = listOf("State"), step = 0, ready = pick.isNotBlank(), saving = e.busy,
+        saveLabel = "Save", error = e.error, onClose = vm::closeState, onStep = {}, onSave = { vm.saveState(pick) },
+    ) {
+        com.legumlex.client.ui.components.WizardHeading("Where you are based", "Your State decides the GST on your invoice.")
+        com.legumlex.client.ui.components.WizardDropdown("State", INDIAN_STATES.map { it to it }, pick, placeholder = "Select your State") { pick = it }
+    }
 }

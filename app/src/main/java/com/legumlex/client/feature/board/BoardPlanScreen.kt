@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
  * server sends credit_view.plan; buying needs credit_view.plan.play.
  */
 @Composable
-fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
+fun BoardPlanScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit = {}, onAddState: () -> Unit = {}) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -78,6 +78,14 @@ fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // "Add A Case To Start" opens the normal add-by-case-number flow (never the hand-entry wizard, which is not released).
+    var byNumber by remember { mutableStateOf(false) }
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onOpenCase = onOpenCase, onAdded = { _, bal ->
+        byNumber = false
+        BoardHub.applyBalance(bal)
+        android.widget.Toast.makeText(context, "Case added.", android.widget.Toast.LENGTH_LONG).show()
+        scope.launch { repo.credits().onSuccess { BoardHub.setView(it.creditView) } }
+    })
     var details by remember { mutableStateOf<ProductDetails?>(null) }
     var playChecked by remember { mutableStateOf(false) }
     val billing = remember { PlayBilling(context) }
@@ -185,7 +193,7 @@ fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
         item {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lex.colors.muted).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 plan.catalog.forEach { c ->
-                    PlanOption(c, playPrice(c.code) ?: planRupees(c.price), selected = c.code == sel.code, badge = if (!live && plan.trialFor(c.code)) "${plan.trialDays} Days Free" else null, Modifier.weight(1f)) { picked = c.code }
+                    PlanOption(c, playPrice(c.code) ?: planRupees(c.price), selected = c.code == sel.code, badge = if (plan.trialBadgeFor(c.code)) "${plan.trialDays} Days Free" else null, Modifier.weight(1f)) { picked = c.code }
                 }
             }
         }
@@ -196,10 +204,11 @@ fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
                     style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, textAlign = TextAlign.Center)
             }
         }
-        if (!live && sel.code == plan.trialCode() && plan.trialNeeds.isNotEmpty()) item {
+        if (plan.trialStepsLeft().isNotEmpty()) item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if ("verify" in plan.trialNeeds) LegumSecondaryButton("Verify Your Profile", { VerifyBus.show() })
-                if ("case" in plan.trialNeeds) LegumSecondaryButton("Add A Case", onAddCase)
+                val left = plan.trialStepsLeft()
+                if ("verify" in left) LegumSecondaryButton("Verify Your Profile", { VerifyBus.show() })
+                if ("case" in left) LegumSecondaryButton("Add A Case To Start", { byNumber = true })
             }
         }
         item {
@@ -210,6 +219,10 @@ fun BoardPlanScreen(onCredits: () -> Unit, onAddCase: () -> Unit = {}) {
                 live -> Unit   // trial, admin and website plans: Your Plan carries Cancel
                 refused == "verify_required" || refused == "pending_approval" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AwaitingApproval() }
                 refused != null -> plan.subscribeRefusalMessage?.let { NoteLine(it) }
+                planNeedsState(plan, trial) -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NoteLine(STATE_NEEDED)
+                    LegumPrimaryButton("Add Your State", onAddState)
+                }
                 else -> {
                     val checking = plan.play != null && !playChecked
                     LegumPrimaryButton(planCta(trial, sel.name, available = selPrice != null || checking), { subscribe(sel.code) }, enabled = !busy && selPrice != null)

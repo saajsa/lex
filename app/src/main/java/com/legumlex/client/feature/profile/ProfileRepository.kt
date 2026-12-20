@@ -14,6 +14,9 @@ class ProfileRepository(private val api: ApiService) {
         parseProfile(api.profile()["data"] as? Map<String, Any?> ?: error("No profile"))
     }
 
+    /** Saves the billing State; returns the State as the server holds it. */
+    suspend fun setState(name: String): Result<String> = call { parseSavedState(api.profileState(name)) ?: error("The State could not be saved. Please try again.") }
+
     /** A code to the number, on WhatsApp. Returns (ref, number as shown, resend seconds). */
     suspend fun requestCode(number: String): Result<Triple<String, String, Int>> = call {
         val r = api.profilePhone("request", number = number.trim())
@@ -55,3 +58,7 @@ class ProfileRepository(private val api: ApiService) {
         }
     }
 }
+
+/** data.state of the POST profile/state answer. */
+@Suppress("UNCHECKED_CAST")
+internal fun parseSavedState(r: Map<String, Any?>): String? = ((r["data"] as? Map<String, Any?>)?.get("state") as? String)?.takeIf { it.isNotBlank() }

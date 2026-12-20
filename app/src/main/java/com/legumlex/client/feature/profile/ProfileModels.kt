@@ -16,6 +16,8 @@ data class Profile(
     val passwordChanged: String?,
     val permissions: List<String>,
     val mobile: Mobile,
+    /** The billing State on record (Indian state or UT); null when none. */
+    val state: String? = null,
 ) {
     /** "SA" for "Saaj Awal"; one letter for one name. */
     val initials: String get() = name.split(' ').filter { it.isNotBlank() }.take(2)
@@ -57,6 +59,7 @@ internal fun parseProfile(d: Map<String, Any?>): Profile {
         permissions     = (d["permissions"] as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
         // A server before the one-number change sent only a verified number;
         // the record number (phone) stands in for it there.
+        state           = s("state"),
         mobile          = parseMobile(m).let { if (it.number == null) it.copy(number = s("phone")) else it },
     )
 }

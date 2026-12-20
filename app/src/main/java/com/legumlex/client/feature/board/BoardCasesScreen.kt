@@ -411,13 +411,17 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     var filters by m::filters
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
-    var byHand by remember { mutableStateOf(false) }
+    var byNumber by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     var legend by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var listSavedAt by m::listSavedAt
     var open by m::open
-    if (byHand) HandCaseWizard(onClose = { byHand = false }, onAdded = { byHand = false; tick++; onOpenCase(it.id) })
+    if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onOpenCase = onOpenCase, onAdded = { _, bal ->
+        byNumber = false; tick++
+        BoardHub.applyBalance(bal)
+        android.widget.Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", android.widget.Toast.LENGTH_LONG).show()
+    })
     if (managing) FoldersAndTagsDialog(onClose = { managing = false }, onChanged = { tick++ })
     if (legend) LegendSheet { legend = false }
     val today = BoardDates.today()
@@ -435,7 +439,7 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
         // Owner, 23 Nov 2026: one +, and the rest in ⋮.
         item {
             PageHeader(eyebrow = "Your Diary", title = "Cases", actions = {
-                PlainIcon(Icons.Outlined.Add, "Add By Hand") { byHand = true }
+                PlainIcon(Icons.Outlined.Add, "Add By Case Number") { byNumber = true }
                 OverflowMenu(listOf("Folders And Tags" to { managing = true }, "What The Symbols Mean" to { legend = true }))
             })
         }

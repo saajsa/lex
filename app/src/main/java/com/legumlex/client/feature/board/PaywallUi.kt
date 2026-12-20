@@ -200,6 +200,12 @@ fun CreditBanners() {
         } }
         return
     }
+    val trialBar = trialBarLine(view.plan)
+    if (trialBar != null) {
+        // Owner 2026-12-20: plan-based model; an open plan trial is the one bar at any balance, replacing the credit strips. Neutral, with See Plans.
+        Strip(trialBar, null) { TextButton({ BoardHub.openPlans() }) { Text("See Plans", color = Lex.colors.foreground, fontWeight = FontWeight.SemiBold) } }
+        return
+    }
     // REQ-118: the import gate's own words ask for a purchase; the tip says only that import is not open yet.
     view.trial?.let { Strip(trialLine(it), view.importGate?.let(::paywallTitle)) }
     val card = view.paywall

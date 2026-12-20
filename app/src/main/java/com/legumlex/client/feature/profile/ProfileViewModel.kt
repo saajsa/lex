@@ -18,6 +18,9 @@ sealed interface ProfileState {
     data class Failed(val message: String) : ProfileState
 }
 
+/** Picking the billing State: closed when not shown. */
+data class StateFlow2(val open: Boolean = false, val busy: Boolean = false, val error: String? = null)
+
 /**
  * Verifying a mobile number, in two steps — the number, then the code sent to
  * it on WhatsApp (by SMS on request after 30 seconds). Closed when not shown.
@@ -44,6 +47,23 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _verify = MutableStateFlow(VerifyFlow())
     val verify: StateFlow<VerifyFlow> = _verify.asStateFlow()
+
+    private val _stateEdit = MutableStateFlow(StateFlow2())
+    val stateEdit: StateFlow<StateFlow2> = _stateEdit.asStateFlow()
+    fun openState() { _note.value = null; _stateEdit.value = StateFlow2(open = true) }
+    fun closeState() { _stateEdit.value = StateFlow2() }
+    fun saveState(name: String) {
+        if (_stateEdit.value.busy) return
+        _stateEdit.value = StateFlow2(open = true, busy = true)
+        viewModelScope.launch {
+            repo.setState(name)
+                .onSuccess { saved ->
+                    (_state.value as? ProfileState.Ready)?.profile?.let { val n = it.copy(state = saved); ProfileHub.set(n); _state.value = ProfileState.Ready(n) }
+                    _stateEdit.value = StateFlow2(); _noteIsError.value = false; _note.value = "Your State is saved."
+                }
+                .onFailure { _stateEdit.value = StateFlow2(open = true, error = it.message ?: "The State could not be saved. Please try again.") }
+        }
+    }
 
     /** A note after a change that succeeded ("Your number is verified."). */
     private val _note = MutableStateFlow<String?>(null)
