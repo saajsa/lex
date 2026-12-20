@@ -193,7 +193,7 @@ internal suspend fun verifyPurchases(list: List<PlayPurchase>, productId: String
     return last
 }
 
-internal fun Purchase.toPlay() = PlayPurchase(purchaseToken, products, purchaseState == Purchase.PurchaseState.PURCHASED, isAcknowledged)
+internal fun Purchase.toPlay() = PlayPurchase(purchaseToken, productsList.map { it.productId }, purchaseState == Purchase.PurchaseState.PURCHASED, isAcknowledged)
 
 /** Google Play's subscription centre for this product (Manage and Cancel are Play's). */
 internal fun playManageUrl(productId: String, pkg: String) =
