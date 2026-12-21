@@ -153,6 +153,9 @@ class CounselTodayTest {
 
     @Test fun partiesComeFromTheServerOrFromTheTitle() {
         val named = parseCase(mapOf("id" to 1.0, "petitioner" to "Sunita Devi", "respondent" to "Municipal Corporation Ludhiana", "title" to "x"))
+        val many = parseCase(mapOf("id" to 5.0, "petitioner" to "X\nA\nB", "respondent" to "Y\nC", "title" to "X & Ors. v. Y & Anr."))
+        assertEquals("X & Ors." to "Y & Anr.", parties(many))
+        assertEquals("X & Ors. vs. Y & Anr.", partiesText(many, androidx.compose.ui.graphics.Color.Gray).text)
         assertEquals("Sunita Devi" to "Municipal Corporation Ludhiana", parties(named))
         assertEquals("State of Punjab" to "Gurdeep Singh & Ors.", parties(parseCase(mapOf("id" to 2.0, "title" to "State of Punjab v. Gurdeep Singh & Ors."))))
         assertEquals("A" to "B", parties(parseCase(mapOf("id" to 3.0, "title" to "A vs B"))))

@@ -103,11 +103,12 @@ internal fun parseDays(d: Map<String, Any?>): Map<String, Int> =
     d["days"].list().associate { it["date"].str() to it["listed"].int() }
 
 /** The two parties of a case: the petitioner and respondent when the server names both, else the title split at "v." / "vs" / "v/s". */
-internal fun parties(c: BoardCase): Pair<String, String>? {
-    if (c.petitioner.isNotBlank() && c.respondent.isNotBlank()) return c.petitioner.trim() to c.respondent.trim()
-    val m = Regex("""^(.+?)\s+(?:v\.?|vs\.?|v/s)\s+(.+)$""", RegexOption.IGNORE_CASE).find(c.title.trim()) ?: return null
-    return m.groupValues[1].trim() to m.groupValues[2].trim()
-}
+internal fun parties(c: BoardCase): Pair<String, String>? = partiesOf(c.petitioner, c.respondent, c.title)
+
+/** The server's short cause title split at its "v." / "vs" / "v/s"; the full petitioner and respondent (every party) only when the title has no versus. */
+internal fun partiesOf(petitioner: String, respondent: String, title: String): Pair<String, String>? =
+    Regex("""^(.+?)\s+(?:v\.?|vs\.?|v/s)\s+(.+)$""", RegexOption.IGNORE_CASE).find(title.trim())?.let { it.groupValues[1].trim() to it.groupValues[2].trim() }
+        ?: if (petitioner.isNotBlank() && respondent.isNotBlank()) petitioner.trim() to respondent.trim() else null
 
 /** The months across the top: the month of the chosen day in bold, its neighbours faded. Tap for the picker. */
 @Composable
@@ -175,8 +176,7 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
  * The parties come from the server's two names, else the title split at its "v." / "vs" / "v/s".
  */
 internal fun partiesText(petitioner: String, respondent: String, title: String, fallback: String, muted: Color): AnnotatedString = buildAnnotatedString {
-    val pair = if (petitioner.isNotBlank() && respondent.isNotBlank()) petitioner.trim() to respondent.trim()
-    else Regex("""^(.+?)\s+(?:v\.?|vs\.?|v/s)\s+(.+)$""", RegexOption.IGNORE_CASE).find(title.trim())?.let { it.groupValues[1].trim() to it.groupValues[2].trim() }
+    val pair = partiesOf(petitioner, respondent, title)
     if (pair == null) append(title.ifBlank { fallback })
     else {
         append(pair.first); append(" ")
