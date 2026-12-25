@@ -14,6 +14,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - A case with a CNR but no hearings or no next date says that it isn't updated yet (REQ-137).
 - Finding a case: shorter messages when the court is slow, gives no answer or its site is down, and after Stop Waiting. A failure of our own server
   is no longer called the court's (REQ-137).
+- Case page: with a date shown, the card below no longer says No Hearings Yet. It says Earlier Hearings Not Loaded, or No Earlier Hearings once
+  the court's record was read (REQ-137).
+- Cause List without a connection: a shorter message (REQ-137).
 
 ### Fixed
 - Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).

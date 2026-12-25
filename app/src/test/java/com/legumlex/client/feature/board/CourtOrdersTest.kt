@@ -48,6 +48,13 @@ class CourtOrdersTest {
         assertEquals("Not updated yet. Please check back again.", recordEmpty("hearings", hasCnr = true, loaded = true, awaited = true))
         assertEquals("Hearings come from eCourts once the case has a CNR.", recordEmpty("hearings", hasCnr = false, loaded = true, awaited = true))
         assertEquals("Update From Court to load hearings.", recordEmpty("hearings", hasCnr = true, loaded = false, awaited = true))
+        // Under the next date's row the card may not say that there are no hearings.
+        assertEquals("Earlier Hearings Not Loaded" to "Update From Court to see them.", hearingsEmpty(hasCnr = true, loaded = false, shown = true, awaited = false))
+        assertEquals("No Hearings Yet" to "Update From Court to load hearings.", hearingsEmpty(hasCnr = true, loaded = false, shown = false, awaited = true))
+        assertEquals("No Hearings Yet" to "Not updated yet. Please check back again.", hearingsEmpty(hasCnr = true, loaded = true, shown = false, awaited = true))
+        assertEquals("No Earlier Hearings" to "Only this date is listed so far.", hearingsEmpty(hasCnr = true, loaded = true, shown = true, awaited = false))
+        assertEquals("Earlier Hearings Not Loaded" to "Hearings come from eCourts once the case has a CNR.", hearingsEmpty(hasCnr = false, loaded = false, shown = true, awaited = false))
+        assertEquals("No Hearings Yet" to "Hearings come from eCourts once the case has a CNR.", hearingsEmpty(hasCnr = false, loaded = false, shown = false, awaited = true))
         assertEquals("eCourts lists no orders for this case yet.", recordEmpty("orders", hasCnr = true, loaded = true))
         assertEquals("Order of 12 Nov 2026.pdf", downloadName("Order of 12 Nov 2026"))
     }

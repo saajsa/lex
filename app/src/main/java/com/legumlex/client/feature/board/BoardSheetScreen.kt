@@ -126,7 +126,7 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
                     .onSuccess { state = if (it.isEmpty()) SheetState.Error("This cause list has no pages.") else SheetState.Ready(f, it) }
                     .onFailure { state = SheetState.Error("The cause list could not be shown. You can try again.") }
             }
-            .onFailure { state = SheetState.Error(if (it.isOffline()) "The cause list is made on the server, so it needs a connection. Please try again online." else it.boardMessage()) }
+            .onFailure { state = SheetState.Error(if (it.isOffline()) "No connection. Please check your connection and try again." else it.boardMessage()) }
     }
 
     Scaffold(

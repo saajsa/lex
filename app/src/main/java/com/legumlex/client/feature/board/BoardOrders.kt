@@ -151,6 +151,15 @@ internal fun recordEmpty(what: String, hasCnr: Boolean, loaded: Boolean, awaited
     else -> "eCourts lists no $what for this case yet."
 }
 
+/** The Hearings card's heading and line when no past hearing is listed. [shown]: the next date's row stands above it, so it may not say there are none. */
+internal fun hearingsEmpty(hasCnr: Boolean, loaded: Boolean, shown: Boolean, awaited: Boolean): Pair<String, String> =
+    when {
+        !shown -> "No Hearings Yet" to recordEmpty("hearings", hasCnr, loaded, awaited)
+        !hasCnr -> "Earlier Hearings Not Loaded" to recordEmpty("hearings", hasCnr, loaded)
+        !loaded -> "Earlier Hearings Not Loaded" to "Update From Court to see them."
+        else -> "No Earlier Hearings" to "Only this date is listed so far."
+    }
+
 /** "Listed for Arguments. Next: Fri, 28 Nov 2026, Evidence." */
 internal fun hearingLine(h: BoardListing): String {
     val listed = h.purpose.takeIf { it.isNotBlank() }?.let { "Listed for $it." }
@@ -160,9 +169,9 @@ internal fun hearingLine(h: BoardListing): String {
 
 /** An empty Hearings or Orders tab: the web's reason, and Update From Court Now right there when a read would load it. */
 @Composable
-private fun RecordEmptyCard(title: String, what: String, icon: androidx.compose.ui.graphics.vector.ImageVector, r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?, awaited: Boolean) {
+private fun RecordEmptyCard(text: Pair<String, String>, icon: androidx.compose.ui.graphics.vector.ImageVector, r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?) {
     LexCard {
-        LexEmpty(title, recordEmpty(what, hasCnr, r.loaded, awaited), icon = icon,
+        LexEmpty(text.first, text.second, icon = icon,
             action = if (offerRead(hasCnr, r.loaded)) ({ if (awaitingApproval()) AwaitingApproval() else LegumSecondaryButton(readLabel, { onRead?.invoke() }, enabled = onRead != null) }) else null)
     }
 }
@@ -317,8 +326,8 @@ internal fun CaseRecordSection(
             }
         }
     }
-    if (r.listings.isEmpty() && otherOrders(r).isEmpty()) RecordEmptyCard("No Hearings Yet", "hearings", Icons.Outlined.Event, r, hasCnr, readLabel, onRead,
-        awaited = !disposed && nextDate.isNullOrBlank())
+    if (r.listings.isEmpty() && otherOrders(r).isEmpty()) RecordEmptyCard(
+        hearingsEmpty(hasCnr, r.loaded, shown = rows.isNotEmpty(), awaited = !disposed && nextDate.isNullOrBlank()), Icons.Outlined.Event, r, hasCnr, readLabel, onRead)
 }
 
 /**
