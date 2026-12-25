@@ -135,3 +135,9 @@ History: the repo arrived without a Gradle wrapper; one was generated and copied
 - Version 0.5.0 (9) for both targets: only one upload can be 9, so the next www release takes 10 or more.
 - Next closed-test upload: 0.6.0 (11) (versionCode 10 was already taken). Build with `-PlexTarget=demo`; the owner builds and signs.
 - From Android Studio: Generate Signed Bundle passes no `-P`. Either run the Gradle task with the property (Run Anything, `gradle bundleRelease -PlexTarget=demo`, or a Gradle run configuration with that argument), or add `-PlexTarget=demo` under Settings > Build, Execution, Deployment > Compiler > Command-line Options for the demo build and remove it afterwards. Check the build output for "Release target: demo" before uploading.
+
+## Changelog and release notes (owner, 2026-12-25)
+> "Client App (Lex) now to be maintained with release notes and changelog starting from the last version onwards. All changes and updates to lex will now have to be recorded in changelog and a release note to be updated before every release when the version is bumped for release."
+- Every change adds its line under **Unreleased** in `docs/CHANGELOG.md`, in the same commit.
+- A version bump turns Unreleased into that version and adds `docs/release-notes/<version>.md` in the same commit; the owner reads it before the upload.
+- Commit the source of a release before it is built: 0.9.4 (19) went live from uncommitted work, and its bundle still says 0.9.3. The version in the app and the release name on Google Play must be the same. Next: 0.9.5 (20) or higher.

@@ -1,5 +1,52 @@
 # Legum Lex Client App — Changelog
 
+**The rule (owner, 2026-12-25):** every change to this app is recorded here, under **Unreleased**, in the same commit as the change.
+Before every release, when the version is bumped, Unreleased becomes that version with its date, and `docs/release-notes/<version>.md`
+is written. No release without both. Kept from 0.9.4 onwards; 0.2.2 to 0.9.2 were never recorded here (see the git log).
+The version in `app/build.gradle.kts` and the name of the release on Google Play must be the same.
+
+Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with its REQ number where it has one.
+
+## Unreleased
+
+### Changed
+- Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
+
+### Known, not fixed yet
+- Calendar and Cause List: a second swipe of the week within 0.4 seconds can stop the swipe until the screen is opened again.
+- "Nothing Charged" can show although a lookup was charged, when the connection breaks after the request was sent; Try Again pressed while
+  the first lookup still runs may be charged again.
+- The next-case panel looks as on the last case when the diary could not be read. Unknown years at the Bar draw 12 marks.
+
+## 0.9.4 (19): 2026-12-21, the first public release
+
+Named 0.9.4 on Google Play; the bundle in it was built as 0.9.3, so the app itself says 0.9.3. Written on 2026-12-25 from the commits after
+0.9.1 (17) and the notes in `docs/kb/app/features.md`. So it covers 0.9.2 (18) too, a closed test of 2026-12-19 that has no commit of its own.
+
+### Added
+- Plans for counsel: a Plan screen with Google Play subscriptions for up to 25 or 50 cases, and a 14-day free trial with the 25-case plan for a
+  verified counsel who has added a case (REQ-118).
+- Verified mark for counsel, and Verify Your Account with certificate and PAN (REQ-116).
+- Enrolment number in three parts, and Is This You? from the Bar Council roll (REQ-117).
+- Your State in Profile, asked before a paid plan (REQ-121).
+- Delete Account in Profile: a request that can be cancelled (REQ-123).
+- Next Case on the case page, in the diary's own order.
+- While the court's site is slow: a note, Stop Waiting, and a screen of its own when no answer comes.
+
+### Changed
+- Counsel Home in two panels, with the profile details behind an arrow (REQ-119); one mark for each year at the Bar and a badge with the years.
+- The case page: a dark case card with a Watch switch, quick actions as symbols in place of the three-dot menu, Needs Your Eye with the two
+  dates side by side, and hearings in three columns.
+- Calendar and Cause List: the week follows the finger, and a tap on a neighbouring month goes there.
+
+### Removed
+- Buying credits inside the app: credits are sold on the website only (REQ-118).
+- The Court Check status line on the case page: it is under Details.
+
+---
+
+# Before the rule (June 2026)
+
 ## 0.2.1 — 2026-06-21 — Legal Notices funnel + polish
 
 `versionName 0.2.1` · `versionCode 4`
