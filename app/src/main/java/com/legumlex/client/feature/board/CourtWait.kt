@@ -81,7 +81,7 @@ internal fun courtFail(t: Throwable): CourtFail? = when {
 internal fun courtFailText(f: CourtFail, serverWords: String?): Pair<String, String> = when (f) {
     CourtFail.NoConnection -> "No Connection" to "This needs a connection to reach the court. Check your connection and try again."
     CourtFail.ConnectionBroke -> "The Connection Broke" to
-        "The court may still have answered, and credits may have been taken. Trying again soon won't charge you twice for the same case. Check your credit balance."
+        "Credits may have been taken. Try again soon: the same case is not charged twice."
     CourtFail.NoAnswer -> "The Court Did Not Answer In Time" to
         "No answer came back in time. If the court answers later, nothing is added until you confirm it. Check your credit balance before you try again."
     CourtFail.ServerDown -> "The Court's Site Did Not Answer" to (serverWords ?: "The court's site could not be read just now. Try again in a few minutes.")
