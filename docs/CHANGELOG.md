@@ -26,7 +26,8 @@ Named 0.9.4 on Google Play; the bundle in it was built as 0.9.3, so the app itse
 ### Added
 - Plans for counsel: a Plan screen with Google Play subscriptions for up to 25 or 50 cases, and a 14-day free trial with the 25-case plan for a
   verified counsel who has added a case (REQ-118).
-- Verified mark for counsel, and Verify Your Account with certificate and PAN (REQ-116).
+- Verified mark for counsel, and Verify Your Account with certificate and PAN. A rejected certificate keeps the workspace open (REQ-116).
+- See Plans where credits run short, and a Plan card on the Credits screen (REQ-118).
 - Enrolment number in three parts, and Is This You? from the Bar Council roll (REQ-117).
 - Your State in Profile, asked before a paid plan (REQ-121).
 - Delete Account in Profile: a request that can be cancelled (REQ-123).
@@ -34,14 +35,18 @@ Named 0.9.4 on Google Play; the bundle in it was built as 0.9.3, so the app itse
 - While the court's site is slow: a note, Stop Waiting, and a screen of its own when no answer comes.
 
 ### Changed
-- Counsel Home in two panels, with the profile details behind an arrow (REQ-119); one mark for each year at the Bar and a badge with the years.
+- Register As Counsel: the certificate and PAN are optional at sign-up, and the workspace opens once the mobile is confirmed (REQ-116).
+- Counsel Home in two panels, with the profile details behind an arrow (REQ-119); one mark for each year at the Bar (30 at most) and a badge
+  with the years.
 - The case page: a dark case card with a Watch switch, quick actions as symbols in place of the three-dot menu, Needs Your Eye with the two
-  dates side by side, and hearings in three columns.
-- Calendar and Cause List: the week follows the finger, and a tap on a neighbouring month goes there.
+  dates side by side, and hearings in three columns. The eCourts mark is a symbol alone: one tick for Checked, two for Confirmed Today.
+- Calendar and Cause List: the week follows the finger. In the Calendar, a tap on a neighbouring month goes there.
 
 ### Removed
 - Buying credits inside the app: credits are sold on the website only (REQ-118).
+- Add By Hand from the Cases list and the Calendar's + menu; Add By Case Number takes its place (REQ-121).
 - The Court Check status line on the case page: it is under Details.
+- The "Next" line on past hearings: the row above already shows that date.
 
 ---
 
