@@ -346,7 +346,7 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
   - It is role Switch and sends `morning_check` through `caseEdit` as before. The switch shows the new state at once, and the server's reply settles it.
 - **Next case:** a gold panel at the card's right edge (`NEXT_CASE`) opens the next case in the diary's own order: `BoardRepository.nextInDiary`, `CASES_START` (Ongoing), or every case for a disposed one, page by page.
   - This holds whichever screen opened the case. Search and filters do not change it.
-  - The panel is grey on the last case. The new case replaces this one on the back stack (`NavGraph` `onNextCase`).
+  - The panel is grey on the last case. When the list can be read neither from the server nor from the copy on the device it says Try Again, and a tap reads it again (`NextCase`, REQ-137). The new case replaces this one on the back stack (`NavGraph` `onNextCase`).
 - **Quick actions:** `CaseQuickActions` shows Update From Court (only with a CNR and outside approval review), Share Summary, File This Case and Details, as filled ink symbols with tooltips. The Hearings header is now the word alone.
 - **Needs Your Eye:** `EyeBlock`, a soft red block showing eCourts vs. Your Diary (struck through). Its button opens the same `DateAnswerDialog` (EcourtsRight). "The dates differ" and "Accept eCourts Date" are wording the owner has not yet approved.
 - **Hearings:** `TimelineRowView` is laid out in three columns:
@@ -362,7 +362,7 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 ## Home, Calendar and court-waiting changes from the mock-up (owner, 2026-12-20, built 2026-12-20, uncommitted)
 - **Source:** the owner's mock-up rounds 2 and 3 (`docs/mockups/current`, `c2.js`/`c3.js`). Picked by the owner on 2026-12-20: the Home profile card, the Calendar week swipe and the eCourts waiting messages. Alerts, Plan, the Diary list and the wizards in the mock-up already matched the app.
 - **Home profile card** (`CounselHome.kt`):
-  - One tick a year at the Bar (`yearTicks`, at most 30, the last one gold). The ticks rise in 22 ms apart.
+  - One tick a year at the Bar (`yearTicks`, at most 30, the last one gold; none when the years are not known, REQ-137). The ticks rise in 22 ms apart.
   - The years show as a gold badge, "14 Years At The Bar" (`YearsBadge`). The number counts up when the card shows and each time the details open.
   - The details are plain lines with a quiet capitals label over each value and no icons (`DetailLine`). The lines are Chambers, Where You Practise, Email, Mobile and Courts And Districts. Chambers and Where You Practise have an underlined Edit.
   - The details toggle (owner, 2026-12-20, "the toggle animation needs fixing") follows the mock-up:
@@ -372,13 +372,13 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
     - Reduced motion makes all of this still.
     - The panel has 36 dp of room under the last line, and the arrow's bump is 120 x 26 dp (it was 20 dp, and 84 x 14 dp). The owner asked for this on 2026-12-20: "the bottom border needs more padding".
 - **Calendar and Cause List** (`CounselCalendar.kt`):
-  - `WeekRow` follows the finger, with the weeks either side in view. On release it turns the week when the drag passes 22% of the width or is a flick over 450 dp/s (`weekTurns`); otherwise it springs back.
+  - `WeekRow` follows the finger, with the weeks either side in view. On release it turns the week when the drag passes 22% of the width or is a flick over 450 dp/s (`weekTurns`); otherwise it springs back. A swipe that ends while the week is turning is dropped (`WeekTurner`, REQ-137).
   - `MonthsRow` slides the month names as the month changes. Tapping a neighbouring month goes to its 1st (`monthJump`); tapping the bold month still opens the picker.
   - The day's content on the black sheet, and the Cause List's pages, slide in from the side the day moved to (`Modifier.daySlide`).
   - Reduced motion makes all of this still.
 - **Waiting on the court** (`CourtWait.kt`): this covers the Add By Case Number search, its CNR fetch, and Add By CNR.
   - After 8 s a note says "The Court's Site Is Slow Just Now". After 20 s it says "Still Waiting On The Court" and offers Stop Waiting, which cancels the call.
-  - A failure the court or the network caused gets its own screen with Try Again and Back. `courtFail` decides which: No Connection (with "Nothing Charged"), Did Not Answer In Time (a socket timeout), the Site Did Not Answer (5xx, using the server's words) or You Stopped Waiting.
+  - A failure the court or the network caused gets its own screen with Try Again and Back. `courtFail` decides which: No Connection (with "Nothing Charged"; only when the request surely never left the phone, `neverSent`, REQ-137), The Connection Broke (it may have been sent; no chip), Did Not Answer In Time (a socket timeout), the Site Did Not Answer (5xx, using the server's words) or You Stopped Waiting.
   - The balance is read again after any of these. Refusals the server words itself (402, a wrong number, an expired lookup) keep their old handling.
   - All this wording is the app's own proposal and not yet in the KB; it promises no refunds. Order fetch and Import do not use it yet.
 - **Tests:** `MockupRoundTest`. Phone check: still to do; the AIN065 was locked when the build was installed.

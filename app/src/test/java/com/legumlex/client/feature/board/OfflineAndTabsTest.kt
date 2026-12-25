@@ -60,6 +60,18 @@ class OfflineAndTabsTest {
         assertEquals(casesKey(CaseQuery(q = " Mehta "), 0), casesKey(CaseQuery(q = "mehta"), 0))
     }
 
+    @Test fun nextCaseTellsTheEndFromAListNotRead() = runBlocking {
+        val repo = BoardRepository(api, Files.createTempDirectory("board").toFile())
+        answer = { java.io.IOException("no network") }
+        assertEquals(NextCase.Unread, repo.nextInDiary(4, disposed = false))                 // nothing kept
+        answer = { mapOf("data" to mapOf("total" to 2.0, "items" to listOf(mapOf("id" to 4.0), mapOf("id" to 7.0)))) }
+        assertEquals(NextCase.Is(7), repo.nextInDiary(4, disposed = false)); assertEquals(NextCase.Last, repo.nextInDiary(7, disposed = false))
+        answer = { java.io.IOException("no network") }                                       // the kept list answers
+        assertEquals(NextCase.Is(7), repo.nextInDiary(4, disposed = false)); assertEquals(NextCase.Last, repo.nextInDiary(7, disposed = false))
+        assertEquals(NextCase.Unread, repo.nextInDiary(9, disposed = false))                 // added after the list was kept
+        assertEquals(NextCase.Unread, repo.nextInDiary(4, disposed = true))                  // the whole diary was never kept
+    }
+
     @Test fun tabsAndHead() {
         val today = LocalDate.of(2026, 11, 23)
         val c = parseCase(mapOf("id" to 1.0, "next_date" to "2026-11-28", "court" to "Civil Judge", "court_line" to "Civil Judge at Ludhiana"))

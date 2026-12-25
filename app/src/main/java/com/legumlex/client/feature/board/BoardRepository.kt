@@ -170,21 +170,22 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     /**
      * The case after [caseId] in the diary's own order (owner, 20 Dec 2026): the Cases list as it opens (Ongoing), or every case for a disposed
-     * one; page by page. Null on the last case, or when the list cannot be read.
+     * one; page by page, from the list kept on this device when the server cannot be reached. Unread when neither can say.
      */
-    suspend fun nextInDiary(caseId: Int, disposed: Boolean): Int? {
+    internal suspend fun nextInDiary(caseId: Int, disposed: Boolean): NextCase {
         val q = if (disposed) CaseQuery(filter = "all") else CASES_START
         var offset = 0
         var takeFirst = false
         repeat(50) {
-            val p = casePage(q, offset).getOrNull() ?: return null
+            val (p, savedAt) = casePageOrSaved(q, offset).getOrNull() ?: return NextCase.Unread
             val ids = p.items.map { it.id }
-            if (takeFirst) return ids.firstOrNull()
-            if (caseId in ids) nextAfter(ids, caseId)?.let { return it } ?: run { takeFirst = true }
+            if (takeFirst) return ids.firstOrNull()?.let { NextCase.Is(it) } ?: NextCase.Last
+            if (caseId in ids) nextAfter(ids, caseId)?.let { return NextCase.Is(it) } ?: run { takeFirst = true }
             offset += CASES_PAGE
-            if (offset >= p.total || ids.isEmpty()) return null
+            // A kept list may be older than this case: when the case is not on it, it cannot say what comes next.
+            if (offset >= p.total || ids.isEmpty()) return if (savedAt != null && !takeFirst) NextCase.Unread else NextCase.Last
         }
-        return null
+        return NextCase.Last
     }
 
     /** REQ-038 038.2/038.3: the case's hearings and orders. */

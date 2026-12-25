@@ -129,6 +129,25 @@ internal fun weekTurns(dragPx: Float, widthPx: Float, velocityPx: Float, density
 }
 internal const val FLICK_DP_PER_S = 450f
 
+/** What a released (or cancelled) swipe of the week does. */
+internal enum class WeekRelease { Turn, SpringBack, Ignore }
+
+/** One turn of the week at a time: a swipe that ends while the week is turning is dropped, and the row is always ready again afterwards. */
+internal class WeekTurner {
+    var turning = false
+        private set
+
+    /** [dir] is [weekTurns]'s answer, 0 for a cancelled swipe. Turn takes the row at once; [turn] must follow. */
+    fun release(dir: Int): WeekRelease = when {
+        turning -> WeekRelease.Ignore
+        dir == 0 -> WeekRelease.SpringBack
+        else -> { turning = true; WeekRelease.Turn }
+    }
+
+    /** Runs the turn's steps; the row is ready again even when they are cut short. */
+    suspend fun turn(steps: suspend () -> Unit) { try { steps() } finally { turning = false } }
+}
+
 internal val WeekEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 /**
@@ -172,7 +191,7 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val shift = remember { androidx.compose.animation.core.Animatable(0f) }
     var widthPx by remember { mutableStateOf(0f) }
-    var turning by remember { mutableStateOf(false) }
+    val turner = remember { WeekTurner() }
     val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
     val currentSwipe by androidx.compose.runtime.rememberUpdatedState(onSwipe)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -186,24 +205,25 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
                 .onSizeChanged { widthPx = it.width.toFloat() }
                 .pointerInput(Unit) {
                     val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-                    detectHorizontalDragGestures(
-                        onDragStart = { tracker.resetTracking() },
-                        onDragEnd = {
-                            val v = tracker.calculateVelocity().x
-                            val dir = weekTurns(shift.value, widthPx, v, density)
-                            scope.launch {
-                                if (dir == 0 || turning) shift.animateTo(0f, androidx.compose.animation.core.tween(300, easing = WeekEase))
-                                else {
-                                    turning = true
+                    fun release(dir: Int) {
+                        when (turner.release(dir)) {
+                            WeekRelease.Ignore -> Unit
+                            WeekRelease.SpringBack -> scope.launch { shift.animateTo(0f, androidx.compose.animation.core.tween(300, easing = WeekEase)) }
+                            WeekRelease.Turn -> scope.launch {
+                                turner.turn {
                                     if (!still) shift.animateTo(-dir * widthPx, androidx.compose.animation.core.tween(380, easing = WeekEase))
-                                    currentSwipe(dir); shift.snapTo(0f); turning = false
+                                    currentSwipe(dir); shift.snapTo(0f)
                                 }
                             }
-                        },
-                        onDragCancel = { scope.launch { shift.animateTo(0f, androidx.compose.animation.core.tween(300, easing = WeekEase)) } },
+                        }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onDragEnd = { release(weekTurns(shift.value, widthPx, tracker.calculateVelocity().x, density)) },
+                        onDragCancel = { release(0) },
                     ) { change, amount ->
                         tracker.addPosition(change.uptimeMillis, change.position)
-                        if (!turning) scope.launch { shift.snapTo((shift.value + amount).coerceIn(-widthPx, widthPx)) }
+                        if (!turner.turning) scope.launch { shift.snapTo((shift.value + amount).coerceIn(-widthPx, widthPx)) }
                     }
                 },
         ) {

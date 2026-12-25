@@ -131,9 +131,10 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
 
     // The next case in the diary (owner, 20 Dec 2026): the Cases list's own order (Ongoing; the whole diary for a disposed case), however this
     // case was opened; its search and filters do not change it.
-    var nextId by remember { mutableStateOf<Int?>(null) }
+    var next by remember { mutableStateOf<NextCase?>(null) }
+    var nextTry by remember { mutableStateOf(0) }
     val disposedNow = c?.disposed
-    LaunchedEffect(caseId, disposedNow) { if (disposedNow != null) nextId = repo.nextInDiary(caseId, disposedNow) }
+    LaunchedEffect(caseId, disposedNow, nextTry) { next = null; if (disposedNow != null) next = repo.nextInDiary(caseId, disposedNow) }
     // The switch shows the new state at once; the server's answer settles it.
     var watchShown by remember { mutableStateOf<Boolean?>(null) }
 
@@ -153,7 +154,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                         watchShown = null
                         busy = false
                     }
-                }, nextId = nextId, onNext = onNextCase)
+                }, next = next, onNext = onNextCase, onRetryNext = { nextTry++ })
                 savedAt?.let { at -> NoteLine(BoardDates.savedLabel(at, today) + ". Connect to refresh.") }
             }
         }

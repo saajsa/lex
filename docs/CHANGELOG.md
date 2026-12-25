@@ -12,11 +12,12 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 ### Changed
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
 
-### Known, not fixed yet
-- Calendar and Cause List: a second swipe of the week within 0.4 seconds can stop the swipe until the screen is opened again.
-- "Nothing Charged" can show although a lookup was charged, when the connection breaks after the request was sent; Try Again pressed while
-  the first lookup still runs may be charged again.
-- The next-case panel looks as on the last case when the diary could not be read. Unknown years at the Bar draw 12 marks.
+### Fixed
+- Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).
+- Finding a case: "Nothing Charged" shows only when the request never left the phone. When the connection breaks on the way, a new message,
+  The Connection Broke, says credits may have been taken (REQ-137; needs the server's fix against double charges, REQ-137 part B, first).
+- Case page: when the diary could not be read, the next-case button says Try Again instead of looking like the last case (REQ-137).
+- Counsel Home: no marks for the years at the Bar when the years are not known (REQ-137).
 
 ## 0.9.4 (19): 2026-12-21, the first public release
 

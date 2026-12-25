@@ -247,7 +247,7 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
             Column(Modifier.padding(end = if (hasLean) ring + 8.dp else 0.dp)) {
                 if (p.enrolmentNo.isNotBlank() || council.isNotEmpty() || years.isNotEmpty()) {
                     // Owner, 20 Dec 2026: one tick a year at the Bar (the last one gold), rising one after another.
-                    YearTicks(yearTicks(p.yearsAtBar), onInk)
+                    yearTicks(p.yearsAtBar).let { if (it > 0) YearTicks(it, onInk) }
                     Column(Modifier.padding(top = 14.dp)) {
                         if (p.enrolmentNo.isNotBlank()) {
                             Text("Enrolment", fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f))
@@ -405,8 +405,8 @@ private fun DetailLine(name: String, text: String, ink: Color, edit: String? = n
     }
 }
 
-/** How many year ticks the card draws: one a year, at least one, at most [MAX_YEAR_TICKS]. */
-internal fun yearTicks(years: Int?): Int = (years ?: 12).coerceIn(1, MAX_YEAR_TICKS)
+/** How many year ticks the card draws: one a year, at least one, at most [MAX_YEAR_TICKS]; none when the years are not known. */
+internal fun yearTicks(years: Int?): Int = years?.coerceIn(1, MAX_YEAR_TICKS) ?: 0
 internal const val MAX_YEAR_TICKS = 30
 
 /** The ticks rise in, 22 ms apart (at once under reduced motion); the last one is gold. */

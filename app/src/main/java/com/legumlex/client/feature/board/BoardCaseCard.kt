@@ -102,6 +102,13 @@ internal fun cnrGrouped(cnr: String): String {
     return if (s.length == 16) "${s.substring(0, 4)} ${s.substring(4, 6)} ${s.substring(6, 12)} ${s.substring(12)}" else cnr
 }
 
+/** What follows a case in the diary: a case, nothing (the last one), or not known because the list could not be read. */
+internal sealed interface NextCase {
+    data class Is(val id: Int) : NextCase
+    data object Last : NextCase
+    data object Unread : NextCase
+}
+
 /** The next case in a page of the diary: the one after [id], or null when [id] is last on it or not on it. */
 internal fun nextAfter(ids: List<Int>, id: Int): Int? = ids.indexOf(id).takeIf { it >= 0 }?.let { ids.getOrNull(it + 1) }
 
@@ -141,12 +148,12 @@ private const val PILL_PAD = 4
 
 /**
  * The case card: the number with its ⋮, the parties large (they shrink to fit), the CNR in its parts; the Watch switch in the cutout; the gold
- * next-case panel on the right (grey and off on the last case of the diary, or while it is not known).
+ * next-case panel on the right (grey and off on the last case of the diary and while the list is read; Try Again when it could not be read).
  */
 @Composable
 internal fun CaseCard(
     c: BoardCase, watchOn: Boolean, watchEnabled: Boolean, onWatch: () -> Unit,
-    nextId: Int?, onNext: (Int) -> Unit,
+    next: NextCase?, onNext: (Int) -> Unit, onRetryNext: () -> Unit,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -188,15 +195,20 @@ internal fun CaseCard(
                 fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 2.5.sp, maxLines = 1)
         }
         // The next case panel, under the cutout.
-        val on = nextId != null
+        val id = (next as? NextCase.Is)?.id
+        val unread = next == NextCase.Unread
         Box(Modifier.matchParentSize().padding(top = (NOTCH_H + 12).dp, end = 12.dp, bottom = 12.dp), contentAlignment = Alignment.TopEnd) {
             Box(
                 Modifier.width(64.dp).fillMaxHeight()
-                    .clip(RoundedCornerShape(18.dp)).background(if (on) CARD_GOLD else Color(0xFF34342F))
-                    .clickable(enabled = on, role = Role.Button, onClickLabel = NEXT_CASE) { nextId?.let(onNext) }
-                    .semantics { contentDescription = NEXT_CASE },
+                    .clip(RoundedCornerShape(18.dp)).background(if (id != null) CARD_GOLD else Color(0xFF34342F))
+                    .clickable(enabled = id != null || unread, role = Role.Button, onClickLabel = if (unread) "Try Again" else NEXT_CASE) { if (id != null) onNext(id) else onRetryNext() }
+                    .semantics { contentDescription = if (unread) NEXT_CASE_UNREAD else NEXT_CASE },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = if (on) CARD_DARK_KNOB else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(26.dp)) }
+            ) {
+                if (unread) Text("Try\nAgain", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = if (id != null) CARD_DARK_KNOB else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(26.dp))
+            }
         }
     }
         WatchSwitch(watchOn, watchEnabled, labelW, pillW, onWatch, Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = 0.dp))
@@ -206,6 +218,7 @@ internal fun CaseCard(
 internal const val WATCH_OFF = "Watch"
 internal const val WATCH_ON = "Watching"
 internal const val NEXT_CASE = "Next Case In Your Diary"
+internal const val NEXT_CASE_UNREAD = "The Next Case Could Not Be Loaded. Try Again"
 
 /**
  * Watch Case as a switch in the card's cutout (owner, 20 Dec 2026): off, a light track with a white knob on the left and "Watch"; on, a gold track

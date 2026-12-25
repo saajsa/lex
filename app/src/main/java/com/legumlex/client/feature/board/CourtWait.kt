@@ -58,13 +58,21 @@ import kotlinx.coroutines.delay
 internal const val SLOW_AFTER_S = 8
 internal const val STOP_AFTER_S = 20
 
-/** Why a court read failed, when the app can tell: no connection, no answer in time, or the server's own failure. */
-enum class CourtFail { NoConnection, NoAnswer, ServerDown, Stopped }
+/** Why a court read failed, when the app can tell: no connection, one that broke on the way, no answer in time, or the server's own failure. */
+enum class CourtFail { NoConnection, ConnectionBroke, NoAnswer, ServerDown, Stopped }
+
+/**
+ * True only when the request surely never left the phone: no network, the host not found, the connection refused. OkHttp may send a request
+ * again by itself after a connection breaks and then report only the last failure; the earlier ones are in its suppressed list.
+ */
+internal fun Throwable.neverSent(): Boolean =
+    (this is java.net.UnknownHostException || this is java.net.ConnectException || this is java.net.NoRouteToHostException) && suppressed.all { it.neverSent() }
 
 /** The kind of failure, or null for a refusal the server worded (it keeps its own handling). */
 internal fun courtFail(t: Throwable): CourtFail? = when {
     t is java.net.SocketTimeoutException || t is java.io.InterruptedIOException && t !is java.net.SocketException -> CourtFail.NoAnswer
-    t.isOffline() -> CourtFail.NoConnection
+    t.neverSent() -> CourtFail.NoConnection
+    t.isOffline() -> CourtFail.ConnectionBroke
     (t.apiError().http ?: 0) >= 500 -> CourtFail.ServerDown
     else -> null
 }
@@ -72,6 +80,8 @@ internal fun courtFail(t: Throwable): CourtFail? = when {
 /** The failure screen's heading and sentence. The server's own words are used where it sent some (5xx). */
 internal fun courtFailText(f: CourtFail, serverWords: String?): Pair<String, String> = when (f) {
     CourtFail.NoConnection -> "No Connection" to "This needs a connection to reach the court. Check your connection and try again."
+    CourtFail.ConnectionBroke -> "The Connection Broke" to
+        "The court may still have answered, and credits may have been taken. Trying again soon won't charge you twice for the same case. Check your credit balance."
     CourtFail.NoAnswer -> "The Court Did Not Answer In Time" to
         "No answer came back in time. If the court answers later, nothing is added until you confirm it. Check your credit balance before you try again."
     CourtFail.ServerDown -> "The Court's Site Did Not Answer" to (serverWords ?: "The court's site could not be read just now. Try again in a few minutes.")
@@ -125,7 +135,7 @@ internal fun CourtFailPanel(f: CourtFail, serverWords: String?, onRetry: () -> U
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                when (f) { CourtFail.NoConnection -> Icons.Outlined.WifiOff; CourtFail.Stopped -> Icons.Outlined.PauseCircle; else -> Icons.Outlined.PriorityHigh },
+                when (f) { CourtFail.NoConnection, CourtFail.ConnectionBroke -> Icons.Outlined.WifiOff; CourtFail.Stopped -> Icons.Outlined.PauseCircle; else -> Icons.Outlined.PriorityHigh },
                 null, tint = if (warn) Lex.colors.danger.solid else Lex.colors.secondaryForeground, modifier = Modifier.size(38.dp),
             )
         }
