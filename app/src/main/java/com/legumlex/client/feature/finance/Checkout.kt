@@ -115,6 +115,18 @@ fun payTokenIn(url: String): String? = Regex("/cases/pay/([a-f0-9]{32})").find(u
 fun payfirstInvoiceId(r: Map<String, Any?>): Int? =
     ((r["data"] as? Map<*, *>)?.get("invoice_id") as? Number)?.toInt()?.takeIf { it > 0 }
 
+/**
+ * What a Razorpay sheet that ended without a payment says (REQ-137 D). Its "cancelled" also covers a UPI payment still pending and an answer
+ * it could not read, so only a sheet that never opened is said to be that. A pay-first fee has no invoice until it is paid: a client finds
+ * the paid one under Invoices, a lead sees the fee in My Enquiries.
+ */
+internal fun razorpayFailText(code: Int, payFirst: Boolean, lead: Boolean): String = when (code) {
+    Checkout.INVALID_OPTIONS, Checkout.TLS_ERROR, Checkout.INCOMPATIBLE_PLUGIN, Checkout.WEBVIEW_CREATION_FAILED ->
+        "The payment page couldn't open. Please try again."
+    else -> "Your payment isn't confirmed yet. Please check " +
+        (if (!payFirst) "the invoice" else if (lead) "My Enquiries" else "your invoices") + " before you pay again."
+}
+
 sealed interface PayOutcome {
     val invoiceId: Int
     data class Paid(override val invoiceId: Int, val amount: String, val note: String = "") : PayOutcome
@@ -234,8 +246,7 @@ class CheckoutViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun razorpayFailed(code: Int) {
-        finish(PayOutcome.NotPaid(invoiceId, if (code == Checkout.PAYMENT_CANCELED) "No payment was made."
-            else "The payment did not go through. Nothing was charged; you can try again."))
+        finish(PayOutcome.NotPaid(invoiceId, razorpayFailText(code, payFirst = token != null, lead = com.legumlex.client.data.auth.SessionRole.isLead)))
     }
 
     /** PayU's page closed (finished, or closed by the client): ask the server until it knows. */

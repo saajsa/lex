@@ -74,7 +74,7 @@ class MockupRoundTest {
         assertEquals(CourtFail.ConnectionBroke, courtFail(java.net.UnknownHostException().apply { addSuppressed(java.net.SocketException("Connection reset")) }))
         assertEquals(CourtFail.NoConnection, courtFail(java.net.ConnectException().apply { addSuppressed(java.net.ConnectException()) }))
         assertNull(courtFailChip(CourtFail.ConnectionBroke)); assertEquals(
-            "The Connection Broke" to "Credits may have been taken. Try again soon: the same case is not charged twice.", courtFailText(CourtFail.ConnectionBroke, null))
+            "Your Connection Dropped" to "We may have taken credits for this search. Try again soon, and you won't be charged twice for the same case.", courtFailText(CourtFail.ConnectionBroke, null))
         assertNull(courtFail(IllegalStateException("refused")))
         assertEquals("Nothing Charged", courtFailChip(CourtFail.NoConnection)); assertNull(courtFailChip(CourtFail.NoAnswer))
         assertEquals("Words from the server", courtFailText(CourtFail.ServerDown, "Words from the server").second)

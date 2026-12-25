@@ -140,10 +140,14 @@ internal fun leftOutNote(n: Int): String? = if (n <= 0) null else "${creditsText
 internal const val ORDERS_LINE = "Copies from eCourts. A fetched copy is kept: opening it again is free."
 internal const val HEARINGS_UNLOADED = "Update From Court to load hearings."
 
-/** Why a tab is empty, in the web's words: no CNR yet, not read yet, or eCourts lists none. [what] is "hearings" or "orders". */
-internal fun recordEmpty(what: String, hasCnr: Boolean, loaded: Boolean): String = when {
+/**
+ * Why a tab is empty: no CNR yet, not read yet, or eCourts lists none. [what] is "hearings" or "orders". [awaited]: hearings the registry has yet
+ * to list (REQ-137 D), so not for a decided case, nor under a next date it has already given.
+ */
+internal fun recordEmpty(what: String, hasCnr: Boolean, loaded: Boolean, awaited: Boolean = false): String = when {
     !hasCnr -> "${what.replaceFirstChar { it.uppercase() }} come from eCourts once the case has a CNR."
     !loaded -> "Update From Court to load $what."
+    awaited -> "The court registry hasn't listed any yet. Please allow some time."
     else -> "eCourts lists no $what for this case yet."
 }
 
@@ -156,9 +160,9 @@ internal fun hearingLine(h: BoardListing): String {
 
 /** An empty Hearings or Orders tab: the web's reason, and Update From Court Now right there when a read would load it. */
 @Composable
-private fun RecordEmptyCard(title: String, what: String, icon: androidx.compose.ui.graphics.vector.ImageVector, r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?) {
+private fun RecordEmptyCard(title: String, what: String, icon: androidx.compose.ui.graphics.vector.ImageVector, r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?, awaited: Boolean) {
     LexCard {
-        LexEmpty(title, recordEmpty(what, hasCnr, r.loaded), icon = icon,
+        LexEmpty(title, recordEmpty(what, hasCnr, r.loaded, awaited), icon = icon,
             action = if (offerRead(hasCnr, r.loaded)) ({ if (awaitingApproval()) AwaitingApproval() else LegumSecondaryButton(readLabel, { onRead?.invoke() }, enabled = onRead != null) }) else null)
     }
 }
@@ -295,7 +299,7 @@ internal const val TL_ORDER_GAP = 8
 internal fun CaseRecordSection(
     r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?, enabled: Boolean,
     onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, fetchingId: Int? = null,
-    nextDate: String? = null, mark: Sym? = null, moved: Boolean = false,
+    nextDate: String? = null, mark: Sym? = null, moved: Boolean = false, disposed: Boolean = false,
     /** REQ-051 D4: a kept order's Fetch Again From Court (long press). */
     onAgain: ((BoardOrder) -> Unit)? = null,
 ) {
@@ -313,7 +317,8 @@ internal fun CaseRecordSection(
             }
         }
     }
-    if (r.listings.isEmpty() && otherOrders(r).isEmpty()) RecordEmptyCard("No Hearings Yet", "hearings", Icons.Outlined.Event, r, hasCnr, readLabel, onRead)
+    if (r.listings.isEmpty() && otherOrders(r).isEmpty()) RecordEmptyCard("No Hearings Yet", "hearings", Icons.Outlined.Event, r, hasCnr, readLabel, onRead,
+        awaited = !disposed && nextDate.isNullOrBlank())
 }
 
 /**

@@ -56,7 +56,7 @@ class CaseListTest {
         assertTrue(row.contains("maxLines = 2,\n                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis"))   // the court line wraps, then ellipsis
         assertTrue(row.contains("val red = next != null && (next.isBefore(today) || movedToday(c, today))"))   // the right block's red: passed or moved
         assertTrue(s.contains("CaseRow(c, today, { onOpenCase(c.id) }, expanded = ex, onToggle = { open = if (ex) open - c.id else open + c.id })"))
-        assertTrue(row.contains("openNextLine(c, today)") && row.contains("\"No next date yet\""))
+        assertTrue(row.contains("openNextLine(c, today)") && row.contains("line?.first ?: noNextDate(c)"))
         // No dead code left from the old open state.
         assertTrue(s.contains("fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {"))
         assertFalse(s.contains("SnapshotStateMap<Int, CaseRecord>"))
@@ -112,6 +112,14 @@ class PassedNextDateTest {
         assertEquals("No Next Date", nextLine(case(null), today))
         // The list's open card shares the wording.
         assertEquals("Listed 8 Nov · Appearance · no new date yet" to true, openNextLine(case("2026-11-08", "Appearance"), today))
+    }
+
+    @Test fun noNextDateSaysWhoIsAwaited() {
+        fun c(vararg m: Pair<String, Any?>) = parseCase(mapOf("id" to 1.0, "has_cnr" to true, "read_at" to "2026-11-20 07:00:00", *m))
+        assertEquals("The court registry hasn't given a next date yet. Please allow some time.", noNextDate(c()))
+        assertEquals("No next date yet", noNextDate(c("has_cnr" to false)))                   // a hand case
+        assertEquals("No next date yet", noNextDate(c("read_at" to null)))                    // the court was not asked yet
+        assertEquals("No next date yet", noNextDate(c("decided_on" to "2026-11-19")))         // none is coming
     }
 
     @Test fun theTimelineNeverSaysUpcomingForAPassedDate() {

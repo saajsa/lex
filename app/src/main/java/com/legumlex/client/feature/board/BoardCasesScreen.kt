@@ -196,7 +196,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                 // The hearings carry the next date: its eCourts mark and red rules sit on the top row.
                 CaseRecordSection(x.record, x.hasCnr, readLabel, onRead, enabled = live && !getter.fetching,
                     nextDate = x.nextDate,
-                    mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today),
+                    mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today), disposed = x.disposed,
                     onOpen = { o -> onOpenOrder(o.id, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
             }
@@ -558,7 +558,7 @@ internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Un
             Column(Modifier.fillMaxWidth().padding(horizontal = CARD_INSET.dp, vertical = 12.dp)) {
                 // Owner, 24 Nov 2026 ("Next date + purpose"): the next listing, its purpose and the days to go; red when moved or within 2 days.
                 val line = openNextLine(c, today)
-                Text(line?.first ?: "No next date yet", style = MaterialTheme.typography.bodyMedium,
+                Text(line?.first ?: noNextDate(c), style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (line != null) FontWeight.SemiBold else null,
                     color = when { line == null -> Lex.colors.mutedForeground; line.second -> Lex.colors.danger.solid; else -> Lex.colors.foreground },
                     modifier = Modifier.padding(bottom = 10.dp))
@@ -622,6 +622,10 @@ internal fun openNextLine(c: BoardCase, today: java.time.LocalDate): Pair<String
     return if (d.isBefore(today)) listedLine(d, today, c.stage) to true
     else listOf("Next: $when_", c.stage.trim(), daysToGo(d, today)).filter { it.isNotEmpty() }.joinToString(" · ") to nextIsUrgent(c, d, today)
 }
+
+/** The open card's line for a case with no next date: the registry's silence, once the court's record was read; else plain. */
+internal fun noNextDate(c: BoardCase): String =
+    if (c.hasCnr && c.readAt != null && !c.disposed) "The court registry hasn't given a next date yet. Please allow some time." else "No next date yet"
 
 /** The badge above the title: "Last heard 12 Nov" (the year added when it is not this year's); none without a last date. */
 internal fun lastHeardBadge(lastDate: String?, today: java.time.LocalDate): String? =

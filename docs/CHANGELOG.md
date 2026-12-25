@@ -11,13 +11,16 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ### Changed
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
+- A case with a CNR but no hearings or no next date says that the court registry hasn't given them yet, and to allow some time (REQ-137).
 
 ### Fixed
 - Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).
 - Finding a case: "Nothing Charged" shows only when the request never left the phone. When the connection breaks on the way, a new message,
-  The Connection Broke, says credits may have been taken (REQ-137; needs the server's fix against double charges, REQ-137 part B, first).
+  Your Connection Dropped, says credits may have been taken (REQ-137; needs the server's fix against double charges, REQ-137 part B, first).
 - Case page: when the diary could not be read, the next-case button says Try Again instead of looking like the last case (REQ-137).
 - Counsel Home: no marks for the years at the Bar when the years are not known (REQ-137).
+- Paying by Razorpay: when the payment page ends without an answer, the app no longer says that nothing was paid. It asks to check the invoice
+  before paying again (REQ-137).
 
 ## 0.9.4 (19): 2026-12-21, the first public release
 
