@@ -178,7 +178,8 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
                 OutlinedButton(onClick = { tick++ }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Try Again") }
             }
             is SheetState.Ready -> LazyColumn(
-                Modifier.fillMaxSize().padding(inner).background(Zinc950),
+                // Owner, 20 Dec 2026: the day's pages slide in from the side the day moved to.
+                Modifier.fillMaxSize().padding(inner).background(Zinc950).daySlide(chosen),
                 verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(8.dp),
             ) {
                 items(s.sizes.size, key = { it }) { i ->

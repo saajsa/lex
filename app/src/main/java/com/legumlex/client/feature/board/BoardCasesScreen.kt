@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOpenOrder: (Int, String) -> Unit = { _, _ -> }) {
+fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOpenOrder: (Int, String) -> Unit = { _, _ -> }, onNextCase: (Int) -> Unit = {}) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -129,43 +129,32 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     val shownRefusal = refusal ?: getter.refusal
     val shownCode = if (refusal != null) refusalCode else getter.refusalCode
 
+    // The next case in the diary (owner, 20 Dec 2026): the Cases list's own order (Ongoing; the whole diary for a disposed case), however this
+    // case was opened; its search and filters do not change it.
+    var nextId by remember { mutableStateOf<Int?>(null) }
+    val disposedNow = c?.disposed
+    LaunchedEffect(caseId, disposedNow) { if (disposedNow != null) nextId = repo.nextInDiary(caseId, disposedNow) }
+    // The switch shows the new state at once; the server's answer settles it.
+    var watchShown by remember { mutableStateOf<Boolean?>(null) }
+
     Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
-        // The pinned head (owner, 23 Nov 2026: fewer buttons): the case and a ⋮ menu; the parties; the watch status as one line;
-        // the next date with share and update beside it as plain icons; its filing.
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // The case's status as a thin edge beside its number, as on its Cases tile. Drawn, not measured: no intrinsic height
-            // (a SubcomposeLayout below would refuse it).
-            val headEdge = c?.let { edgeColor(rowEdge(it, today)) }
-            Box(Modifier.drawBehind { headEdge?.let { col -> drawRoundRect(col, size = Size(4.dp.toPx(), size.height), cornerRadius = CornerRadius(2.dp.toPx())) } }
-                .padding(start = if (headEdge != null) 14.dp else 0.dp)) {
-            // Owner, 24 Nov 2026: no "Case" eyebrow; the case number, then the case title, in the heading face; the ⋮ on the first line.
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.weight(1f).padding(top = 4.dp)) {
-                    c?.let { CaseHeading(it) } ?: Text("…", fontFamily = com.legumlex.client.ui.theme.Display, fontSize = 30.sp, color = Lex.colors.foreground)
-                }
-                c?.let { x -> OverflowMenu(listOfNotNull(
-                    "Details" to { details = true },
-                    "File This Case" to { if (live) filing = true },
-                    if (combinedOffered(x.record.orders)) "All Kept Orders As One PDF" to { onOpenOrder(0, "All Kept Orders") } else null,
-                    "Remove From Your Diary" to { if (live && !busy) confirmRemove = true },
-                    "What The Symbols Mean" to { legend = true },
-                )) }
-            }
-            }
-            c?.let { x ->
-                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WatchRow(x.morningCheck, x.checkText, enabled = !busy && live) {
-                        busy = true; refusal = null; refusalCode = null
-                        scope.launch {
-                            // The action's reply has no Date History: the case page is read again so the history stays.
-                            repo.caseEdit(x.id, mapOf("morning_check" to if (x.morningCheck) "0" else "1")).onSuccess { c = it.copy(history = x.history, record = x.record); load() }
-                                .onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() }
-                            busy = false
-                        }
+        // The pinned head (owner, 20 Dec 2026): the case card, with Watch in its cutout and the next case on its right.
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val x = c
+            if (x == null) Box(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(24.dp)).background(CARD_INK))
+            else {
+                val watching = watchShown ?: x.morningCheck
+                CaseCard(x, watching, watchEnabled = !busy && live, onWatch = {
+                    busy = true; refusal = null; refusalCode = null; watchShown = !watching
+                    scope.launch {
+                        // The action's reply has no Date History: the case page is read again so the history stays.
+                        repo.caseEdit(x.id, mapOf("morning_check" to if (x.morningCheck) "0" else "1")).onSuccess { c = it.copy(history = x.history, record = x.record); load() }
+                            .onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() }
+                        watchShown = null
+                        busy = false
                     }
-                    CaseFilingLine(x)
-                    savedAt?.let { at -> NoteLine(BoardDates.savedLabel(at, today) + ". Connect to refresh.") }
-                }
+                }, nextId = nextId, onNext = onNextCase)
+                savedAt?.let { at -> NoteLine(BoardDates.savedLabel(at, today) + ". Connect to refresh.") }
             }
         }
         Column(
@@ -181,23 +170,32 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     NoteLine(it, danger = true)
                 }
                 if (busy) NoteLine("Working…")
-                if (x.needsEye && x.ecourtsDate != null && live) {
-                    NeedsEyeCard(
-                        listOf(NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate)), today,
-                        onAccept = { answering = it to DateAnswer.EcourtsRight },
-                    )
+                // Owner, 20 Dec 2026: Needs Your Eye as its own block, the two dates side by side; its button gives the same answer as Alerts.
+                val eyeDate = BoardDates.parse(x.ecourtsDate)
+                if (x.needsEye && eyeDate != null && live) {
+                    EyeBlock(eyeDate, BoardDates.parse(x.nextDate)) {
+                        answering = NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate) to DateAnswer.EcourtsRight
+                    }
                 }
-                // Owner, 24 Nov 2026: the next date element is gone (the hearings list carries it): its share and refresh sit on the
-                // Hearings header, its eCourts mark and red rules on the top hearing row.
+                // The quick actions (owner, 20 Dec 2026): Update, Share, File, Details as symbols; Update only where a read can run.
+                val canRead = x.hasCnr && !awaitingApproval()
+                CaseQuickActions(listOfNotNull(
+                    if (canRead) Triple(QUICK_UPDATE, readLabel, { onRead?.invoke(); Unit }) else null,
+                    Triple(QUICK_SHARE, "Share Summary", {
+                        if (!busy) { refusal = null; scope.launch { repo.shareText(x).onSuccess { sharing = it }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() } } }
+                        Unit
+                    }),
+                    Triple(QUICK_FILE, "File This Case", { if (live) filing = true; Unit }),
+                    Triple(QUICK_DETAILS, "Details", { details = true; Unit }),
+                    // Owner, 20 Dec 2026: the three-dot menu's other actions, here instead of beside the case number.
+                    if (combinedOffered(x.record.orders)) Triple(QUICK_ORDERS, "All Kept Orders As One PDF", { onOpenOrder(0, "All Kept Orders"); Unit }) else null,
+                    Triple(QUICK_SYMBOLS, "What The Symbols Mean", { legend = true; Unit }),
+                    Triple(QUICK_REMOVE, "Remove From Your Diary", { if (live && !busy) confirmRemove = true; Unit }),
+                ))
+                // The hearings carry the next date: its eCourts mark and red rules sit on the top row.
                 CaseRecordSection(x.record, x.hasCnr, readLabel, onRead, enabled = live && !getter.fetching,
-                    nextDate = x.nextDate, dot = rowEdge(x, today).takeIf { it == Edge.Red || it == Edge.Green }?.let { edgeColor(it) },
+                    nextDate = x.nextDate,
                     mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today),
-                    actions = {
-                        PlainIcon(Icons.Outlined.Share, "Share Summary") {
-                            if (!busy) { refusal = null; scope.launch { repo.shareText(x).onSuccess { sharing = it }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() } } }
-                        }
-                        if (x.hasCnr && !awaitingApproval()) PlainIcon(Icons.Outlined.Refresh, readLabel) { onRead?.invoke() }
-                    },
                     onOpen = { o -> onOpenOrder(o.id, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
             }
@@ -325,10 +323,10 @@ internal fun PlainIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, na
 
 /** A ⋮ menu of named actions. */
 @Composable
-internal fun OverflowMenu(items: List<Pair<String, () -> Unit>>) {
+internal fun OverflowMenu(items: List<Pair<String, () -> Unit>>, tint: androidx.compose.ui.graphics.Color = Lex.colors.foreground) {
     var open by remember { mutableStateOf(false) }
     Box {
-        androidx.compose.material3.IconButton({ open = true }, Modifier.semantics { contentDescription = "More" }) { Icon(Icons.Outlined.MoreVert, null, tint = Lex.colors.foreground) }
+        androidx.compose.material3.IconButton({ open = true }, Modifier.semantics { contentDescription = "More" }) { Icon(Icons.Outlined.MoreVert, null, tint = tint) }
         androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Lex.colors.card) {
             items.forEach { (label, act) -> androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() }) }
         }

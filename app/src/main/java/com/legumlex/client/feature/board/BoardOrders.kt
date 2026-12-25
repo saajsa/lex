@@ -179,6 +179,8 @@ data class TimelineRow(
     val metaLabel: String = "",
     /** The row of the case's next date (the UPCOMING or LISTED one): it carries the eCourts mark, and [red] when passed, moved or within 2 days. */
     val next: Boolean = false, val red: Boolean = false,
+    /** What took place at the hearing, from the court's business field (owner, 20 Dec 2026); null until the server sends it. */
+    val business: String? = null,
 )
 
 /**
@@ -203,8 +205,8 @@ internal fun timelineRows(r: CaseRecord, nextDate: String?, today: java.time.Loc
         out += TimelineRow(
             d, listOfNotNull(if (heard) "Heard" else "Listed", h.judge.takeIf { it.isNotBlank() }).joinToString(" · ").uppercase(),
             h.purpose.ifBlank { "Hearing" },
-            BoardDates.parse(h.nextDate)?.let { nd -> longNoDay(nd) + (h.nextPurpose.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") },
-            h.orders, metaLabel = "Next",
+            // Owner, 20 Dec 2026: no "Next" line on a hearing; the row above it already shows that date.
+            null, h.orders, business = h.business?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
     otherOrders(r).takeIf { it.isNotEmpty() }?.let { out += TimelineRow(null, "OTHER ORDERS", "Orders", null, it) }
@@ -238,53 +240,51 @@ internal const val TL_RULE_X = 64
 internal const val TL_TEXT_GAP = 17
 
 /**
- * One timeline row: the date block (the day big, the month in capitals, the year only when not this one, and for UPCOMING a dot in the
- * status colour), a 1dp divider drawn behind (no intrinsic measurement), then the content 80/20 with the order buttons.
+ * One timeline row (owner, 20 Dec 2026): three fixed columns. The date block, centred, always with its year; the content (eyebrow with the
+ * eCourts mark as a symbol alone, the title, what took place, the countdown); the orders in a column of their own behind a hairline, a faint
+ * dash when there are none, so every row keeps the grid.
  */
 @Composable
-internal fun TimelineRowView(row: TimelineRow, today: java.time.LocalDate, dot: Color?, enabled: Boolean, fetchingId: Int?,
+internal fun TimelineRowView(row: TimelineRow, enabled: Boolean, fetchingId: Int?,
                              onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, mark: Sym? = null, onAgain: ((BoardOrder) -> Unit)? = null) {
     val ink = if (row.red) Lex.colors.danger.solid else Lex.colors.foreground
     val line = Lex.colors.border
     Row(
-        Modifier.fillMaxWidth().drawBehind { val x = TL_RULE_X.dp.toPx(); drawLine(line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1.dp.toPx()) }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+        Modifier.fillMaxWidth().drawBehind {
+            val a = TL_RULE_X.dp.toPx(); drawLine(line, androidx.compose.ui.geometry.Offset(a, 0f), androidx.compose.ui.geometry.Offset(a, size.height), 1.dp.toPx())
+            val b = size.width - (ORDER_COLUMN + TL_ORDER_GAP).dp.toPx(); drawLine(line, androidx.compose.ui.geometry.Offset(b, 0f), androidx.compose.ui.geometry.Offset(b, size.height), 1.dp.toPx())
+        }.padding(vertical = 12.dp),
     ) {
-        Column(Modifier.width(TL_DATE_COL.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(TL_DATE_COL.dp).align(Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
             val d = row.date
             Text(d?.dayOfMonth?.toString()?.padStart(2, '0') ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = ink)
-            if (d != null) Text(d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold, color = if (row.red) ink else Lex.colors.secondaryForeground)
-            if (d != null && d.year != today.year) Text("${d.year}", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-            if (row.upcoming && dot != null) Box(Modifier.padding(top = 4.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+            if (d != null) {
+                Text(d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold, color = if (row.red) ink else Lex.colors.secondaryForeground)
+                Text("${d.year}", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+            }
         }
         Spacer(Modifier.width(TL_TEXT_GAP.dp))
-        // The eyebrow and title span the whole content width (the judge is never cut: the eyebrow wraps as it needs, usually two lines at most);
-        // below them the next line shares a row with the order buttons.
-        // Owner, 24 Nov 2026: one left edge and a steady rhythm for the eyebrow, title and meta; no arrow.
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // The eyebrow is the one letter-spaced line, as in the reference.
+        Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(end = TL_ORDER_GAP.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.eyebrow, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground, letterSpacing = 1.sp, modifier = Modifier.weight(1f, fill = false))
-                // The eCourts mark (Checked, Confirmed Today, Moved), as a small badge beside the next date's eyebrow.
-                if (row.next) mark?.let { m ->
-                    Spacer(Modifier.width(6.dp))
-                    Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(Lex.colors.muted).padding(horizontal = 5.dp, vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        SymbolIcon(m, 12.dp); Spacer(Modifier.width(3.dp))
-                        Text(m.label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.secondaryForeground, maxLines = 1)
-                    }
-                }
+                // The eCourts mark as a symbol alone (one tick, two for Confirmed Today); its name is read aloud and the legend explains it.
+                if (row.next) mark?.let { m -> Spacer(Modifier.width(6.dp)); SymbolIcon(m, 15.dp) }
             }
             Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Lex.colors.foreground)
-            if (row.meta != null || row.orders.isNotEmpty()) HearingSplit(row.orders, enabled, fetchingId, onOpen, onGet, onAgain) {
-                row.meta?.let { m -> Text(metaText(row.metaLabel, m, Lex.colors.mutedForeground), style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (row.next && row.red) FontWeight.SemiBold else null, color = if (row.next && row.red) ink else Lex.colors.secondaryForeground) }
-            }
+            row.business?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, color = Lex.colors.secondaryForeground) }
+            row.meta?.let { m -> Text(metaText(row.metaLabel, m, Lex.colors.mutedForeground), style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (row.next && row.red) FontWeight.SemiBold else null, color = if (row.next && row.red) ink else Lex.colors.secondaryForeground) }
+        }
+        Box(Modifier.width(ORDER_COLUMN.dp).padding(start = TL_ORDER_GAP.dp).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) {
+            if (row.orders.isEmpty()) Text("—", color = Lex.colors.border, style = MaterialTheme.typography.bodyMedium)
+            else OrderColumn(row.orders, enabled, fetchingId, onOpen, onGet, Modifier.fillMaxWidth(), onAgain)
         }
     }
 }
+
+/** The gap either side of the orders' hairline. */
+internal const val TL_ORDER_GAP = 8
 
 /**
  * The case's hearings (owner's reference, 23 Nov 2026): one card, rows divided by hairlines, each a date block, a divider and its
@@ -295,24 +295,20 @@ internal fun TimelineRowView(row: TimelineRow, today: java.time.LocalDate, dot: 
 internal fun CaseRecordSection(
     r: CaseRecord, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?, enabled: Boolean,
     onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, fetchingId: Int? = null,
-    nextDate: String? = null, dot: Color? = null, mark: Sym? = null, moved: Boolean = false,
-    actions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+    nextDate: String? = null, mark: Sym? = null, moved: Boolean = false,
     /** REQ-051 D4: a kept order's Fetch Again From Court (long press). */
     onAgain: ((BoardOrder) -> Unit)? = null,
 ) {
     val today = BoardDates.today()
     val rows = timelineRows(r, nextDate, today, moved)
-    // The section's header: "Hearings", with the case's share and refresh right-aligned on it (owner, 24 Nov 2026).
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        com.legumlex.client.ui.components.Eyebrow("Hearings", Modifier.weight(1f))
-        actions?.invoke(this)
-    }
+    // The section's header: "Hearings" alone; share and update are quick actions under the case card (owner, 20 Dec 2026).
+    com.legumlex.client.ui.components.Eyebrow("Hearings", Modifier.padding(top = 4.dp))
     if (rows.isNotEmpty()) {
         LexCard {
             Column(Modifier.padding(horizontal = 12.dp)) {
                 rows.forEachIndexed { i, row ->
                     if (i > 0) androidx.compose.material3.HorizontalDivider(color = Lex.colors.border)
-                    TimelineRowView(row, today, dot, enabled, fetchingId, onOpen, onGet, mark, onAgain)
+                    TimelineRowView(row, enabled, fetchingId, onOpen, onGet, mark, onAgain)
                 }
             }
         }

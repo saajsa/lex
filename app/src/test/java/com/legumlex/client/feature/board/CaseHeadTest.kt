@@ -54,14 +54,18 @@ class CaseHeadTest {
         val toggle = head.substringAfter("internal fun LexToggle(").substringBefore("\n}\n")
         assertTrue(toggle.contains("role = Role.Switch") && toggle.contains("minimumInteractiveComponentSize()") && toggle.contains("if (reduced) snap() else spring("))
         val screen = src("BoardCasesScreen.kt")!!
-        assertTrue(screen.contains("LexToggle(on, enabled, WATCH_TITLE, onToggle)") && !screen.contains("material3.Switch("))
+        assertFalse(screen.contains("material3.Switch("))
         assertFalse(screen.contains("PageHeader(eyebrow = \"Case\""))       // no "Case" eyebrow
-        assertTrue(screen.contains("CaseHeading(it)"))
-        // The next date element is gone; its share and refresh are on the Hearings header, its mark on the top row.
+        // Owner, 20 Dec 2026: the head is the case card (Watch in its cutout, the next case beside it); four quick actions; Needs Your Eye as a block.
+        assertTrue(screen.contains("CaseCard(x, watching") && screen.contains("CaseQuickActions(") && screen.contains("EyeBlock(eyeDate"))
         assertFalse(screen.contains("NextDateElement") || head.contains("NextDateElement") || head.contains("fun nextElement"))
-        assertTrue(screen.contains("mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today),") && screen.contains("actions = {"))
+        assertTrue(screen.contains("mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today),"))
+        val card = src("BoardCaseCard.kt")!!
+        val sw = card.substringAfter("private fun WatchSwitch(").substringBefore("\n}\n")
+        assertTrue(sw.contains("role = Role.Switch") && sw.contains("if (reduced) snap"))
+        // The Hearings header is the word alone: share and update left it for the quick actions.
         val section = src("BoardOrders.kt")!!.substringAfter("internal fun CaseRecordSection(").substringBefore("\n}\n")
-        assertTrue(section.contains("Eyebrow(\"Hearings\", Modifier.weight(1f))") && section.contains("actions?.invoke(this)"))
+        assertTrue(section.contains("Eyebrow(\"Hearings\"") && !section.contains("actions?.invoke"))
         val heading = head.substringAfter("internal fun CaseHeading(").substringBefore("\n}\n")
         assertTrue(heading.indexOf("c.heading.uppercase()") < heading.indexOf("partiesText(c"))   // the number, then the title
     }

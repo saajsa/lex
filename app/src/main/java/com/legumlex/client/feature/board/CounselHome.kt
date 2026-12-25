@@ -218,7 +218,8 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     val ring = ringSizeDp(maxWidth.value).dp
     val hasLean = sp.lean != null
     val numberSp = enrolmentSp(maxWidth.value)
-    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+    // Owner, 20 Dec 2026: more room under the last line, so the arrow's bump does not crowd it.
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 36.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(CounselGold), contentAlignment = Alignment.Center) {
                 Text(p.initials.take(2).ifBlank { "AD" }, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color(0xFF09090B))
@@ -245,17 +246,16 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(end = if (hasLean) ring + 8.dp else 0.dp)) {
                 if (p.enrolmentNo.isNotBlank() || council.isNotEmpty() || years.isNotEmpty()) {
-                    // One row of ticks with one gold tick, the divider.
-                    Row(Modifier.padding(top = 16.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(12) { i -> Box(Modifier.width(2.dp).height(12.dp).clip(RoundedCornerShape(1.dp)).background(if (i == 11) CounselGold else onInk.copy(alpha = 0.3f))) }
-                    }
+                    // Owner, 20 Dec 2026: one tick a year at the Bar (the last one gold), rising one after another.
+                    YearTicks(yearTicks(p.yearsAtBar), onInk)
                     Column(Modifier.padding(top = 14.dp)) {
                         if (p.enrolmentNo.isNotBlank()) {
                             Text("Enrolment", fontSize = 12.sp, lineHeight = 16.sp, color = onInk.copy(alpha = 0.6f))
                             Text(p.enrolmentNo, fontSize = numberSp.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), color = onInk, modifier = Modifier.padding(bottom = 8.dp))
                         }
                         if (council.isNotEmpty()) Text(council, fontSize = 14.sp, lineHeight = 20.sp, color = onInk)
-                        if (years.isNotEmpty()) Text(years, fontSize = 14.sp, lineHeight = 20.sp, color = onInk)
+                        // Owner, 20 Dec 2026: the years as a gold badge; its number counts up, again each time the details open.
+                        p.yearsAtBar?.let { YearsBadge(it, open) }
                     }
                 }
             }
@@ -265,41 +265,73 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
             }
         }
         enrolmentLine(p, BoardHub.notice.collectAsState().value?.state)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
-        if (open) Column(
-            Modifier.padding(top = 12.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        // Owner, 20 Dec 2026 (from the mock-up): the details grow open over 550 ms; the rule draws from the left and the lines rise in, 70 ms apart.
+        val calm = rememberReducedMotion()
+        androidx.compose.animation.AnimatedVisibility(
+            open,
+            enter = if (calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(tween(550, easing = FoldEase), expandFrom = Alignment.Top),
+            exit = if (calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(tween(420, easing = FoldEase), shrinkTowards = Alignment.Top) +
+                androidx.compose.animation.fadeOut(tween(200)),
         ) {
-            androidx.compose.material3.HorizontalDivider(color = onInk.copy(alpha = 0.2f))
-            DetailRow(Icons.Outlined.Home, p.chambers, "Chambers", onInk) {
-                Icon(
-                    Icons.Outlined.Edit, contentDescription = "Edit Chambers", tint = soft,
-                    modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable { editChambers = true },
+            Column(
+                Modifier.padding(top = 12.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Owner, 20 Dec 2026: the details as plain lines, a quiet label over each value, no icons; Edit as a word.
+                val rule = remember { Animatable(if (calm) 1f else 0f) }
+                LaunchedEffect(Unit) { if (!calm) { kotlinx.coroutines.delay(50); rule.animateTo(1f, tween(500, easing = FoldEase)) } }
+                androidx.compose.material3.HorizontalDivider(
+                    Modifier.graphicsLayer { scaleX = rule.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
+                    color = onInk.copy(alpha = 0.2f),
                 )
+                var i = 0
+                RiseIn(i++, calm) { DetailLine("Chambers", p.chambers, onInk, edit = "Edit Chambers") { editChambers = true } }
+                if (p.districtOptions.isNotEmpty()) RiseIn(i++, calm) { DetailLine("Where You Practise", p.homeDistrict.ifBlank { "Not chosen" }, onInk, edit = "Edit Where You Practise") { editDistrict = true } }
+                RiseIn(i++, calm) { DetailLine("Email", p.email, onInk) }
+                RiseIn(i++, calm) { DetailLine("Mobile", p.mobile, onInk) }
+                RiseIn(i, calm) { DetailLine("Courts And Districts", courtsLine(p), onInk, last = true) }
             }
-            if (p.districtOptions.isNotEmpty()) DetailRow(Icons.Outlined.LocationOn, p.homeDistrict.ifBlank { "Not chosen" }, "Where You Practise", onInk) {
-                Icon(
-                    Icons.Outlined.Edit, contentDescription = "Edit Where You Practise", tint = soft,
-                    modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable { editDistrict = true },
-                )
-            }
-            DetailRow(Icons.Outlined.Email, p.email, "Email", onInk)
-            DetailRow(Icons.Outlined.Phone, p.mobile, "Mobile", onInk)
-            DetailRow(Icons.Outlined.LocationOn, courtsLine(p), "Courts And Districts", onInk)
         }
     }
     }
     Spacer(Modifier.height(BumpBelow))
     }
     // The bump on the panel's bottom edge carries the arrow that folds the details; a 48 dp target over it.
-    val turn by animateFloatAsState(if (open) 180f else 0f, if (rememberReducedMotion()) snap() else tween(200, easing = WizardEase), label = "notch")
+    // Owner, 20 Dec 2026 (from the mock-up): the arrow turns over 550 ms with a small overshoot, dips while pressed, and a faint ring
+    // spreads from it on each tap; until the first tap it nods down now and then to say it opens.
+    val calm = rememberReducedMotion()
+    val turn by animateFloatAsState(if (open) 180f else 0f, if (calm) snap() else tween(550, easing = TurnEase), label = "notch")
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val dip by animateFloatAsState(if (pressed && !calm) 0.82f else 1f, if (calm) snap() else androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 700f), label = "dip")
+    val ring = remember { Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var used by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_used", false)) }
+    val nod = remember { Animatable(0f) }
+    LaunchedEffect(used, calm) {
+        if (used || calm) { nod.snapTo(0f); return@LaunchedEffect }
+        while (true) { kotlinx.coroutines.delay(900); nod.animateTo(1f, tween(450, easing = WizardEase)); nod.animateTo(0f, tween(450, easing = WizardEase)) }
+    }
     Box(
         Modifier.align(Alignment.BottomCenter).width(BumpWidth).height(48.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() }
+            .clickable(interactionSource = press, indication = null) {
+                open = !open
+                if (!used) used = true
+                detailsPrefs(context).edit().putBoolean("details_open", open).putBoolean("details_used", true).apply()
+                if (!calm) scope.launch { ring.snapTo(0f); ring.animateTo(1f, tween(550, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+            }
             .semantics { contentDescription = if (open) "Hide Details" else "Show Details" },
         contentAlignment = Alignment.TopCenter,
     ) {
+        val top = 48.dp - BumpBelow - BumpDepth / 2 - 4.dp
+        // The ring: a small disc of ink that grows five times over and fades (18% to nothing).
+        Canvas(Modifier.padding(top = top - 1.dp).size(10.dp).graphicsLayer { val k = 1f + 4f * ring.value; scaleX = k; scaleY = k; alpha = 0.18f * (1f - ring.value) }) {
+            drawCircle(onInk)
+        }
         // A thin chevron in the bump (down to open, up to close), centred on the bump's depth.
-        Canvas(Modifier.padding(top = 48.dp - BumpBelow - BumpDepth / 2 - 4.dp).size(14.dp, 8.dp).graphicsLayer { rotationZ = turn }) {
+        Canvas(Modifier.padding(top = top).size(14.dp, 8.dp).graphicsLayer {
+            rotationZ = turn; scaleX = dip; scaleY = dip; translationY = nod.value * 3.dp.toPx()
+        }) {
             val sw = 1.5.dp.toPx()
             drawLine(onInk, Offset(sw, sw), Offset(size.width / 2, size.height - sw), sw, StrokeCap.Round)
             drawLine(onInk, Offset(size.width / 2, size.height - sw), Offset(size.width - sw, sw), sw, StrokeCap.Round)
@@ -308,9 +340,22 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     }
 }
 
+/** The mock-up's curves: the fold (cubic-bezier .2,.8,.2,1) and the arrow's turn with its overshoot (.34,1.56,.64,1). */
+private val FoldEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+private val TurnEase = androidx.compose.animation.core.CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+
+/** One detail line rising 8 dp into place as it fades in, [i] x 70 ms after a 120 ms start (at once under reduced motion). */
+@Composable
+private fun RiseIn(i: Int, calm: Boolean, content: @Composable () -> Unit) {
+    val a = remember { Animatable(if (calm) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!calm) { kotlinx.coroutines.delay(120L + i * 70L); a.animateTo(1f, tween(500, easing = FoldEase)) } }
+    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() }) { content() }
+}
+
 private val PanelRadius = 32.dp
-private val BumpWidth = 84.dp
-private val BumpDepth = 14.dp
+/** Owner, 20 Dec 2026: a larger bump for the arrow (was 84 x 14 dp), near the mock-up's 120 x 28. */
+private val BumpWidth = 120.dp
+private val BumpDepth = 26.dp
 /** Room under the bump so the 48 dp tap target fits inside the card's bounds. */
 private val BumpBelow = 17.dp
 
@@ -345,13 +390,65 @@ object HomeBand {
 internal val PanelInk = Color(0xFF18181B)
 
 @Composable
-private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, name: String, ink: Color, trailing: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = "$name: ${text.ifBlank { "Not given" }}" }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
-        Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.weight(1f, fill = trailing == null))
-        trailing?.invoke()
+private fun DetailLine(name: String, text: String, ink: Color, edit: String? = null, last: Boolean = false, onEdit: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+                Text(name.uppercase(), fontSize = 10.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, color = ink.copy(alpha = 0.55f))
+                Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = ink)
+            }
+            if (edit != null) Text("Edit", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                modifier = Modifier.padding(start = 12.dp).clickable(onClickLabel = edit) { onEdit() }.semantics { contentDescription = edit }.padding(vertical = 6.dp))
+        }
+        if (!last) androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 10.dp), color = ink.copy(alpha = 0.1f))
     }
 }
+
+/** How many year ticks the card draws: one a year, at least one, at most [MAX_YEAR_TICKS]. */
+internal fun yearTicks(years: Int?): Int = (years ?: 12).coerceIn(1, MAX_YEAR_TICKS)
+internal const val MAX_YEAR_TICKS = 30
+
+/** The ticks rise in, 22 ms apart (at once under reduced motion); the last one is gold. */
+@Composable
+private fun YearTicks(n: Int, ink: Color) {
+    val still = rememberReducedMotion()
+    Row(Modifier.padding(top = 16.dp).height(12.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        repeat(n) { i ->
+            val a = remember { Animatable(if (still) 1f else 0f) }
+            LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(i * 22L); a.animateTo(1f, tween(400, easing = WizardEase)) } }
+            Box(Modifier.width(2.dp).height(12.dp).graphicsLayer { scaleY = a.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+                .clip(RoundedCornerShape(1.dp)).background(if (i == n - 1) CounselGold else ink.copy(alpha = 0.3f)))
+        }
+    }
+}
+
+/** "14 Years At The Bar" as a gold badge; the number counts up from 0 (700 ms) when shown and each time [open] turns on, with a small pop. */
+@Composable
+private fun YearsBadge(years: Int, open: Boolean) {
+    val still = rememberReducedMotion()
+    val n = remember { Animatable(if (still) years.toFloat() else 0f) }
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(open, years) {
+        if (still || !open && n.value == years.toFloat()) return@LaunchedEffect
+        n.snapTo(0f)
+        kotlinx.coroutines.coroutineScope {
+            launch { n.animateTo(years.toFloat(), tween(700, easing = androidx.compose.animation.core.CubicBezierEasing(0.33f, 1f, 0.68f, 1f))) }
+            launch { pop.snapTo(0.92f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
+        }
+    }
+    val ink = Color(0xFF17170F)
+    Row(
+        Modifier.padding(top = 12.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(RoundedCornerShape(8.dp)).background(CounselGold)
+            .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp).clearAndSetSemantics { contentDescription = yearsLine(years) },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(n.value.toInt().toString(), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 28.sp, color = ink,
+            textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 34.dp))
+        Text(if (years == 1) "Year\nAt The Bar" else "Years\nAt The Bar", fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+    }
+}
+
 
 
 // ---- Specialty Trait: the ring of the practice mix (REQ-091) ----------------------------------------

@@ -219,6 +219,12 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<String?>(null) }
+    // Owner, 20 Dec 2026: a search or lookup that fails for want of a connection or an answer (or that the counsel stops) shows a screen of its own.
+    var courtFailed by remember { mutableStateOf<CourtFail?>(null) }
+    var courtWords by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var tryNo by remember { mutableStateOf(0) }
+    var lastCnr by rememberSaveable { mutableStateOf("") }
 
     val parsed = sug?.parsed ?: SuggestParsed("", "", "", "", false)
     val type = typeInForce(parsed, pickedType)
@@ -231,9 +237,9 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         at > DISTRICT && dist.isBlank() -> DISTRICT
         at == TYPE && !typeNeeded -> COURT
         at >= COURT && type.isBlank() -> NUMBER
-        at == SEARCH && found == null && !saving -> COURT
+        at == SEARCH && found == null && !saving && courtFailed == null -> COURT
         at == MATCHES && found == null -> COURT
-        at == CONFIRM && lookup == null && !looking -> if (found == null) COURT else MATCHES
+        at == CONFIRM && lookup == null && !looking && courtFailed == null -> if (found == null) COURT else MATCHES
         at == DONE && added == null -> NUMBER
         else -> at
     }
@@ -306,13 +312,25 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     val closeIt: () -> Unit = { added?.let { onAdded(it.first, it.second) } ?: onClose() }
 
     fun fail(t: Throwable) { error = t.boardMessage(); code = t.boardCode() }
+    /** A failure the court caused (no connection, no answer, its site down): its own screen, and the balance read again. True when handled. */
+    fun courtFailure(t: Throwable): Boolean {
+        val f = courtFail(t) ?: return false
+        courtFailed = f; courtWords = t.boardMessage()
+        scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
+        return true
+    }
+    fun stopWaiting() {
+        job?.cancel(); job = null; saving = false; looking = false; courtFailed = CourtFail.Stopped; courtWords = null
+        scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
+    }
 
     fun search() {
-        saving = true; error = null; code = null; found = null; at = SEARCH
-        scope.launch {
+        saving = true; error = null; code = null; found = null; courtFailed = null; tryNo++; at = SEARCH
+        job = scope.launch {
             repo.caseSearch(court, type, parsed.number, parsed.year, district = if (court == ANY_COURT) dist else null)
                 .onSuccess { found = it; it.balance?.let(BoardHub::applyBalance) }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException || courtFailure(it)) return@onFailure
                     fail(it)
                     at = fieldStep(it.boardField(), typeNeeded)
                     PaywallBus.offer(it) { search() }
@@ -321,11 +339,11 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         }
     }
     fun lookupCnr(cnr: String) {
-        looking = true; saving = true; error = null; code = null; lookup = null; at = CONFIRM
-        scope.launch {
+        looking = true; saving = true; error = null; code = null; lookup = null; courtFailed = null; tryNo++; lastCnr = cnr; at = CONFIRM
+        job = scope.launch {
             repo.cnrLookup(cnr)
                 .onSuccess { lookup = it; PaidStash.save(context, it); BoardHub.applyBalance(it.balance) }
-                .onFailure { fail(it); at = if (found != null && cnr != cnrOf(q)) MATCHES else NUMBER; PaywallBus.offer(it) { lookupCnr(cnr) } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException || courtFailure(it)) return@onFailure; fail(it); at = if (found != null && cnr != cnrOf(q)) MATCHES else NUMBER; PaywallBus.offer(it) { lookupCnr(cnr) } }
             looking = false; saving = false
         }
     }
@@ -343,7 +361,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         }
     }
     fun back() {
-        error = null; code = null
+        error = null; code = null; courtFailed = null
         when (shown) {
             DISTRICT -> onClose()
             NUMBER -> at = DISTRICT
@@ -372,7 +390,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
             ready = when (shown) { DISTRICT -> dist.isNotBlank(); NUMBER -> numberReady(parsed); TYPE -> pickedType.isNotBlank(); COURT -> court.isNotBlank() && courtPhase == 2; CONFIRM -> lookup != null; else -> false },
             saving = saving && shown != SEARCH, savingLabel = if (shown == CONFIRM) (if (looking) "Fetching…" else "Adding…") else "Searching eCourts…",
             saveLabel = "Add To My Diary", nextLabel = when { shown == NUMBER && parsed.cnr -> "Add By CNR"; shown == COURT -> "Search eCourts"; else -> "Next" },
-            showActions = shown != SEARCH && shown != MATCHES && shown != DONE, error = error,
+            showActions = shown != SEARCH && shown != MATCHES && shown != DONE && courtFailed == null, error = error,
             onClose = closeIt, onStep = { back() }, onNext = { next() }, onSave = { confirm() },
         ) {
             AnimatedContent(
@@ -534,7 +552,10 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                             Spacer(Modifier.height(8.dp))
                             Text(searchFooter(searchTenths), color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
-                        SEARCH -> SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
+                        SEARCH -> courtFailed?.let { f -> CourtFailPanel(f, courtWords, onRetry = { search() }, onBack = { courtFailed = null; at = COURT }) } ?: Column {
+                            SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
+                            if (found == null) CourtWaitNote(tryNo) { stopWaiting() }
+                        }
                         MATCHES -> {
                             val f = found
                             WizardHeading("Pick The Case", if (f != null) matchesHeader(f.matches.size, f.cached, searchTenths) else "")
@@ -569,7 +590,9 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                         CONFIRM -> {
                             WizardHeading("Add This Case", "")
                             val l = lookup
-                            if (l == null) {
+                            val cf = courtFailed
+                            if (l == null && cf != null) CourtFailPanel(cf, courtWords, onRetry = { lookupCnr(lastCnr) }, onBack = { courtFailed = null; at = if (found != null) MATCHES else NUMBER })
+                            else if (l == null) {
                                 Busy("Fetching The Court Record")
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, BorderColor, RoundedCornerShape(12.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Shimmer(Modifier.fillMaxWidth(0.8f).height(22.dp))
@@ -577,6 +600,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Shimmer(Modifier.weight(1f).height(36.dp)); Shimmer(Modifier.weight(1f).height(36.dp)) }
                                     Shimmer(Modifier.fillMaxWidth(0.7f).height(36.dp))
                                 }
+                                CourtWaitNote(tryNo) { stopWaiting() }
                             } else Cascade(0) {
                                 Column {
                                     Text(l.case.title.ifBlank { l.case.cnr }, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

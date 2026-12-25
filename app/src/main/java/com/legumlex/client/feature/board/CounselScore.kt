@@ -11,6 +11,7 @@ import java.util.Locale
 
 /** The profile card's roll (REQ-091 A7): the Bar Council line ("Bar Council of Punjab") and the years line ("14 years at the Bar"); a line is empty when the server gives nothing. */
 internal fun councilLine(p: HomeProfile): String = if (p.barCouncil.isBlank()) "" else "Bar Council of ${p.barCouncil}"
+internal fun yearsLine(years: Int): String = "$years ${if (years == 1) "year" else "years"} at the Bar"
 internal fun yearsLine(p: HomeProfile): String = p.yearsAtBar?.let { "$it ${if (it == 1) "year" else "years"} at the Bar" }.orEmpty()
 
 /** The profile card's second line: the trade and the first district, whichever are given, one per line. */

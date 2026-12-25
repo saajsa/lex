@@ -270,7 +270,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
             t.short?.let { sh -> ShortBanner(sh) }
             if (t.short == null) lowCreditsText(t.credits)?.let { LowBanner(it) }
             // Owner, 24 Nov 2026: no tracked-cases and days-of-checks line above the calendar (days left stay on Credits and in the banners).
-            MonthsRow(selected) { picking = true }
+            MonthsRow(selected, onPick = { picking = true }, onJump = { selectedIso = BoardDates.api(it) })
             WeekRow(
                 selected, today, counts,
                 onPick = { selectedIso = BoardDates.api(it) },
@@ -279,10 +279,14 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
         }
         Spacer(Modifier.height(14.dp))
         // The day, on a black sheet whose top-right corner sweeps up into the calendar. Print is the bar's.
-        LazyColumn(
+        // The sheet stays put; the day's content on it slides in from the side the day moved to (owner, 20 Dec 2026).
+        Box(
             // The sheet ends above the floating bar, so the page colour shows around the bar as in the design.
             Modifier.weight(1f).fillMaxWidth().padding(bottom = (com.legumlex.client.ui.navigation.LocalCounselClearance.current - 24.dp).coerceAtLeast(0.dp))
                 .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(SheetBlack),
+        ) {
+        LazyColumn(
+            Modifier.fillMaxSize().daySlide(selected),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -364,6 +368,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                     }
                 }
             }
+        }
         }
     }
 

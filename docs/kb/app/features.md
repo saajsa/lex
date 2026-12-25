@@ -335,3 +335,58 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 - Billing: `feature/board/PlanBilling.kt`. `com.android.billingclient:billing:9.2.1` (the Java artifact; billing-ktx 8.1+ needs kotlin-stdlib 2.2+, which the project's Kotlin 2.0.21 cannot read). Product `counsel_plan`; base plan from `plan.play.base_plan_ids[code]`; offer `play.offer_id` only while `trial_available`; `setObfuscatedAccountId(play.obfuscated_account_id)`. Purchased, unacknowledged tokens go to POST `board/plan/play`; the server acknowledges, the app never does. Restore on sign-in/app start (`PlanRestore` from MainActivity) via queryPurchasesAsync with `base_plan_id` blank (a Purchase carries no base plan).
 - Server fields read beyond the first contract (accepted by the Advisor 2026-12-18, web adding): `plan.catalog[]`, `base_plan_ids` map, `plan.live_cases`, `plan.subscribe_refusal` (verify_required / pending_approval show AwaitingApproval in place of Subscribe; other codes the server message), POST `board/plan/cancel` for trial/admin/razorpay plans with the web confirm (409 cancel_in_play opens the Play subscription centre).
 - Tests: `PlanBillingTest` (parsing, badges, offer choice, purchase → verify with fakes). Not exercised: a real Play purchase (no merchant account / products yet).
+
+## Counsel case page redesign (owner, 2026-12-20, built 2026-12-20, uncommitted)
+- **Source:** the owner reworked the page in the HTML mock-up (`docs/mockups/current`, "Diary: Case Page"), then asked for it in the app ("What are you waiting for?"). The brief is `docs/mockups/REQ-draft-case-page.md`; it has no REQ number yet.
+- **Head:** `feature/board/BoardCaseCard.kt` `CaseCard`, a dark card (`#121211`, radius 24, faint line pattern).
+  - It shows the case number with the ⋮ menu (same items as before), the parties at Inter 600 (28sp over 2 lines down to 16sp over 3, `PARTY_STEPS`), and the CNR in parts (`cnrGrouped`, 4-2-6-4).
+  - Court, folder and tags, the filing line, the status edge and the Watch row left the head. They stay in Details.
+- **Watch switch:** it sits in a cutout at the card's top right (`CaseNotchShape`; the cutout's width follows the switch).
+  - Off: a light track, white knob left, "Watch". On: a gold track, dark knob right, "Watching".
+  - It is role Switch and sends `morning_check` through `caseEdit` as before. The switch shows the new state at once, and the server's reply settles it.
+- **Next case:** a gold panel at the card's right edge (`NEXT_CASE`) opens the next case in the diary's own order: `BoardRepository.nextInDiary`, `CASES_START` (Ongoing), or every case for a disposed one, page by page.
+  - This holds whichever screen opened the case. Search and filters do not change it.
+  - The panel is grey on the last case. The new case replaces this one on the back stack (`NavGraph` `onNextCase`).
+- **Quick actions:** `CaseQuickActions` shows Update From Court (only with a CNR and outside approval review), Share Summary, File This Case and Details, as filled ink symbols with tooltips. The Hearings header is now the word alone.
+- **Needs Your Eye:** `EyeBlock`, a soft red block showing eCourts vs. Your Diary (struck through). Its button opens the same `DateAnswerDialog` (EcourtsRight). "The dates differ" and "Accept eCourts Date" are wording the owner has not yet approved.
+- **Hearings:** `TimelineRowView` is laid out in three columns:
+  - The date, centred, always with its year.
+  - The content: the eyebrow with the eCourts mark as an icon alone (Checked one tick, Confirmed Today `DoneAll`), the title, `business`, and the countdown.
+  - The orders, in their own 84dp column behind a hairline, with a faint dash when there are none.
+  - Heard rows lost the "NEXT …" meta, and the upcoming dot is gone.
+- **Waiting on the server:**
+  - `listings[].business` is still null, so the line shows only when it is filled.
+  - Party arrays for the "and Anr." / "and Ors." rule are not sent yet, so names show as sent.
+- **Tests:** `CaseCardTest` (CNR parts, next-case pick, party steps, business line). `CaseHeadTest` and `CourtOrdersTest` were updated to the new head and rows. Device check: emulator only.
+
+## Home, Calendar and court-waiting changes from the mock-up (owner, 2026-12-20, built 2026-12-20, uncommitted)
+- **Source:** the owner's mock-up rounds 2 and 3 (`docs/mockups/current`, `c2.js`/`c3.js`). Picked by the owner on 2026-12-20: the Home profile card, the Calendar week swipe and the eCourts waiting messages. Alerts, Plan, the Diary list and the wizards in the mock-up already matched the app.
+- **Home profile card** (`CounselHome.kt`):
+  - One tick a year at the Bar (`yearTicks`, at most 30, the last one gold). The ticks rise in 22 ms apart.
+  - The years show as a gold badge, "14 Years At The Bar" (`YearsBadge`). The number counts up when the card shows and each time the details open.
+  - The details are plain lines with a quiet capitals label over each value and no icons (`DetailLine`). The lines are Chambers, Where You Practise, Email, Mobile and Courts And Districts. Chambers and Where You Practise have an underlined Edit.
+  - The details toggle (owner, 2026-12-20, "the toggle animation needs fixing") follows the mock-up:
+    - The details grow open over 550 ms and fold away over 420 ms. The rule draws from the left, and the lines rise in 70 ms apart.
+    - The arrow turns over 550 ms with a small overshoot. It dips while pressed, and a faint ring spreads from it on each tap.
+    - Until the first tap the arrow nods; `details_used` in the details prefs stops this.
+    - Reduced motion makes all of this still.
+    - The panel has 36 dp of room under the last line, and the arrow's bump is 120 x 26 dp (it was 20 dp, and 84 x 14 dp). The owner asked for this on 2026-12-20: "the bottom border needs more padding".
+- **Calendar and Cause List** (`CounselCalendar.kt`):
+  - `WeekRow` follows the finger, with the weeks either side in view. On release it turns the week when the drag passes 22% of the width or is a flick over 450 dp/s (`weekTurns`); otherwise it springs back.
+  - `MonthsRow` slides the month names as the month changes. Tapping a neighbouring month goes to its 1st (`monthJump`); tapping the bold month still opens the picker.
+  - The day's content on the black sheet, and the Cause List's pages, slide in from the side the day moved to (`Modifier.daySlide`).
+  - Reduced motion makes all of this still.
+- **Waiting on the court** (`CourtWait.kt`): this covers the Add By Case Number search, its CNR fetch, and Add By CNR.
+  - After 8 s a note says "The Court's Site Is Slow Just Now". After 20 s it says "Still Waiting On The Court" and offers Stop Waiting, which cancels the call.
+  - A failure the court or the network caused gets its own screen with Try Again and Back. `courtFail` decides which: No Connection (with "Nothing Charged"), Did Not Answer In Time (a socket timeout), the Site Did Not Answer (5xx, using the server's words) or You Stopped Waiting.
+  - The balance is read again after any of these. Refusals the server words itself (402, a wrong number, an expired lookup) keep their old handling.
+  - All this wording is the app's own proposal and not yet in the KB; it promises no refunds. Order fetch and Import do not use it yet.
+- **Tests:** `MockupRoundTest`. Phone check: still to do; the AIN065 was locked when the build was installed.
+
+## Case page: no three-dot menu (owner, 2026-12-20, built, uncommitted)
+- The owner said: "It looks repetitive. Do we really need this hamburger three-dot button?" Later: "Add those buttons that are needed next to the buttons below the card."
+- The card has no menu beside the case number now. The menu's three actions that were nowhere else join the row of symbols under the card, so the order is: Update, Share, File, Details, All Kept Orders As One PDF (only when `combinedOffered`), What The Symbols Mean (?), and Remove From Your Diary (bin, still behind its confirmation).
+- The row shares out its width, at most 56 dp a button, so seven fit on a phone.
+- **The Legum Lex mark on orders.** The server's counsel order fetch (`Board_ecourts::order_fetch`) saves the court's copy without the mark that the staff sweep adds (`Order_watermark`). The app shows what the server serves, so the fix is on the server: see `docs/mockups/REQ-draft-order-watermark.md`, which is for the Advisor.
+  - **Built on the server as REQ-122.** The Advisor committed it on dev (board `4c4ac05`, cases `fde0b3cf`) after the test engineer's check, with all 9 suites passing. New counsel fetches carry "Legum Lex · <site>" up the left margin and "Retrieved from the court's record by Legum Lex on <date> · CNR … · <file>" at the foot. Copies kept before it stay unmarked. There is no app change.
+  - It reaches production only once the owner approves the push and pulls it. Not yet seen in the app: that needs a paid order fetch, and the Advisor's sample was a near-blank page.

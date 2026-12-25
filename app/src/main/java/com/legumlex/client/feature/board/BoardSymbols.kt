@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
@@ -159,7 +160,9 @@ internal fun toneColor(t: SymTone): Color = when (t) {
 fun edgeColor(e: Edge): Color = toneColor(e.sym.tone)
 
 private fun iconOf(s: Sym): ImageVector? = when (s) {
-    Sym.Checked, Sym.CheckedToday -> Icons.Outlined.Check
+    // Owner, 20 Dec 2026: one tick for Checked, two for Confirmed Today.
+    Sym.Checked -> Icons.Outlined.Check
+    Sym.CheckedToday -> Icons.Outlined.DoneAll
     Sym.Moved -> Icons.Outlined.Update
     Sym.NeedsEye -> Icons.Outlined.PriorityHigh
     Sym.Undated -> Icons.Outlined.RadioButtonUnchecked

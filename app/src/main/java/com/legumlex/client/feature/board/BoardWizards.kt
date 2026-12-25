@@ -234,25 +234,39 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
     var code by remember { mutableStateOf<String?>(null) }
     // A plain note (not an error): what Not This Case did.
     var note by remember { mutableStateOf<String?>(null) }
+    // Owner, 20 Dec 2026: waiting on the court shows a slow note and Stop Waiting; a failure the court caused gets a screen of its own.
+    var courtFailed by remember { mutableStateOf<CourtFail?>(null) }
+    var courtWords by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var tryNo by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck) } }
     // The review step needs the lookup; without it (the screen came back after the process died) the CNR step is shown.
     val found = lookup
     val at = if (step == 1 && found == null) 0 else step
     // REQ-101: a 402 opens the paywall sheet; once credits are bought the lookup runs again.
     fun find() {
-        saving = true; error = null; code = null; note = null
-        scope.launch {
+        saving = true; error = null; code = null; note = null; courtFailed = null; tryNo++
+        job = scope.launch {
             repo.cnrLookup(cnr.trim())
                 .onSuccess { lookup = it; PaidStash.save(context, it); BoardHub.applyBalance(it.balance); step = 1 }
-                .onFailure { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { find() } }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) return@onFailure
+                    val f = courtFail(it)
+                    if (f != null) { courtFailed = f; courtWords = it.boardMessage(); repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) } }
+                    else { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { find() } }
+                }
             saving = false
         }
+    }
+    fun stopWaiting() {
+        job?.cancel(); job = null; saving = false; courtFailed = CourtFail.Stopped; courtWords = null
+        scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
     }
 
     WizardDialog(onDismiss = { if (!saving) onClose() }) {
         WizardFrame(
             title = "Add By CNR", steps = listOf("Find", "Add"), step = at, ready = at == 1 || cnr.length == 16,
-            saving = saving, savingLabel = if (at == 0) "Reading The Court Record…" else "Adding…",
+            saving = saving, savingLabel = if (at == 0) "Reading The Court Record…" else "Adding…", showActions = courtFailed == null,
             saveLabel = "Add To My Diary", nextLabel = "Find This Case" + (cost?.let { " (${creditsTitle(it)})" } ?: ""),
             error = error, onClose = onClose, onStep = { error = null; code = null; step = it },
             onNext = if (at == 0) ({ find() }) else null,
@@ -273,7 +287,9 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
                 }
             },
         ) {
-            if (at == 0) {
+            val cf = courtFailed
+            if (at == 0 && cf != null) CourtFailPanel(cf, courtWords, onRetry = { find() }, onBack = { courtFailed = null })
+            else if (at == 0) {
                 WizardHeading("Find The Case", "The 16 characters on the case's page on eCourts.")
                 WizardTextField("CNR", cnr, { cnr = it.uppercase().filter { ch -> !ch.isWhitespace() }.take(16) }, placeholder = "PBLD010012342026", trailing = { CnrScanButton { cnr = it } })
                 note?.let { Text(it, color = PrimaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -281,6 +297,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
                     "Finding this case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
+                if (saving) CourtWaitNote(tryNo) { stopWaiting() }
             } else found?.let { l ->
                 WizardHeading(l.case.title.ifBlank { l.case.cnr }, "CNR ${l.case.cnr}" + if (l.case.caseType.isNotBlank()) " · ${l.case.caseType}" else "")
                 WizardRows(cnrFacts(l.case, BoardDates.today()))

@@ -33,6 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -110,61 +115,130 @@ internal fun partiesOf(petitioner: String, respondent: String, title: String): P
     Regex("""^(.+?)\s+(?:v\.?|vs\.?|v/s)\s+(.+)$""", RegexOption.IGNORE_CASE).find(title.trim())?.let { it.groupValues[1].trim() to it.groupValues[2].trim() }
         ?: if (petitioner.isNotBlank() && respondent.isNotBlank()) petitioner.trim() to respondent.trim() else null
 
-/** The months across the top: the month of the chosen day in bold, its neighbours faded. Tap for the picker. */
+/** The first day of the month [months] away from [d]'s: where a tap on a neighbouring month name goes. */
+internal fun monthJump(d: LocalDate, months: Int): LocalDate = d.withDayOfMonth(1).plusMonths(months.toLong())
+
+/** Which way the day moved: 1 forward, -1 back, 0 the same day. */
+internal fun dayDirection(from: LocalDate?, to: LocalDate): Int = when { from == null || from == to -> 0; to.isAfter(from) -> 1; else -> -1 }
+
+/** How far a released week has to travel to turn: 22% of its width, or a flick faster than [FLICK_DP_PER_S]. */
+internal fun weekTurns(dragPx: Float, widthPx: Float, velocityPx: Float, density: Float): Int = when {
+    widthPx <= 0f -> 0
+    kotlin.math.abs(dragPx) > widthPx * 0.22f || kotlin.math.abs(velocityPx) > FLICK_DP_PER_S * density -> if (dragPx < 0f || (dragPx == 0f && velocityPx < 0f)) 1 else -1
+    else -> 0
+}
+internal const val FLICK_DP_PER_S = 450f
+
+internal val WeekEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+
+/**
+ * The months across the top: the month of the chosen day in bold, its neighbours faded (owner, 20 Dec 2026: the names slide along as the
+ * month changes). Tap the bold month for the picker; tap a neighbour to go to its first day.
+ */
 @Composable
-internal fun MonthsRow(date: LocalDate, onPick: () -> Unit) {
-    val (prev, cur, next) = monthsAround(date)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onPick).padding(top = 10.dp),
-        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(prev, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color(0xFFC9C6BF), maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline().offset(x = (-28).dp))
-        Text(cur, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Lex.colors.foreground, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline().offset(x = (-28).dp))
-        Text(next, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color(0xFFC9C6BF), maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline().offset(x = (-28).dp))
+internal fun MonthsRow(date: LocalDate, onPick: () -> Unit, onJump: ((LocalDate) -> Unit)? = null) {
+    val ym = java.time.YearMonth.from(date)
+    val still = rememberReducedMotion()
+    androidx.compose.animation.AnimatedContent(
+        targetState = ym, label = "months",
+        transitionSpec = {
+            val dir = if (targetState.isAfter(initialState)) 1 else -1
+            if (still) androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap())
+            else (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(420, easing = WeekEase)) { w -> dir * w / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(420, easing = WeekEase)) { w -> -dir * w / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)))
+        },
+    ) { m ->
+        val d = m.atDay(1)
+        val (prev, cur, next) = monthsAround(d)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            val faded = Modifier.alignByBaseline().offset(x = (-28).dp)
+            Text(prev, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color(0xFFC9C6BF), maxLines = 1, softWrap = false,
+                modifier = faded.clickable(enabled = onJump != null, onClickLabel = "Go To $prev") { onJump?.invoke(monthJump(date, -1)) })
+            Text(cur, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Lex.colors.foreground, maxLines = 1, softWrap = false,
+                modifier = faded.clickable(onClickLabel = "Choose A Date", onClick = onPick))
+            Text(next, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color(0xFFC9C6BF), maxLines = 1, softWrap = false,
+                modifier = faded.clickable(enabled = onJump != null, onClickLabel = "Go To $next") { onJump?.invoke(monthJump(date, 1)) })
+        }
     }
 }
 
-/** The week: letters, dates, the chosen day as a black pill, a dot under each day that has cases. Swipe sideways for another week. */
+/**
+ * The week (owner, 20 Dec 2026): it follows the finger, with the weeks either side in view, and on release either turns to the next week
+ * or springs back; a tap picks a date. Letters, dates, the chosen day as a black pill, a dot under each day that has cases.
+ */
 @Composable
 internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, Int>, onPick: (LocalDate) -> Unit, onSwipe: (Int) -> Unit) {
-    val days = weekDays(selected)
-    var drag by remember { mutableStateOf(0f) }
-    Column(
-        Modifier.fillMaxWidth().pointerInput(selected) {
-            detectHorizontalDragGestures(
-                onDragStart = { drag = 0f },
-                onDragEnd = { if (drag < -80f) onSwipe(1) else if (drag > 80f) onSwipe(-1); drag = 0f },
-                onDragCancel = { drag = 0f },
-            ) { _, amount -> drag += amount }
-        },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    val still = rememberReducedMotion()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val shift = remember { androidx.compose.animation.core.Animatable(0f) }
+    var widthPx by remember { mutableStateOf(0f) }
+    var turning by remember { mutableStateOf(false) }
+    val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
+    val currentSwipe by androidx.compose.runtime.rememberUpdatedState(onSwipe)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             listOf("S", "M", "T", "W", "T", "F", "S").forEach {
                 Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 11.sp, color = Lex.colors.mutedForeground)
             }
         }
-        Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.Top) {
-            days.forEach { d ->
-                val on = d == selected
-                val listed = (counts[BoardDates.api(d)] ?: 0) > 0
-                Column(
-                    Modifier.weight(1f).clickable { onPick(d) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (on) Column(
-                        Modifier.size(width = 38.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1D1D1B)),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(if (d == today) "TODAY" else d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(), fontSize = 8.5.sp, letterSpacing = 0.8.sp, color = Color.White, maxLines = 1, softWrap = false)
-                        Text(d.dayOfMonth.toString(), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White)
-                    } else {
-                        Text(
-                            d.dayOfMonth.toString(), fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp),
-                            color = if (d == today) Lex.colors.foreground else if (listed) Lex.colors.foreground else Lex.colors.mutedForeground,
-                        )
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(if (listed) Color(0xFF1D1D1B) else Color.Transparent))
+        Box(
+            Modifier.fillMaxWidth().height(58.dp).clipToBounds()
+                .onSizeChanged { widthPx = it.width.toFloat() }
+                .pointerInput(Unit) {
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    detectHorizontalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onDragEnd = {
+                            val v = tracker.calculateVelocity().x
+                            val dir = weekTurns(shift.value, widthPx, v, density)
+                            scope.launch {
+                                if (dir == 0 || turning) shift.animateTo(0f, androidx.compose.animation.core.tween(300, easing = WeekEase))
+                                else {
+                                    turning = true
+                                    if (!still) shift.animateTo(-dir * widthPx, androidx.compose.animation.core.tween(380, easing = WeekEase))
+                                    currentSwipe(dir); shift.snapTo(0f); turning = false
+                                }
+                            }
+                        },
+                        onDragCancel = { scope.launch { shift.animateTo(0f, androidx.compose.animation.core.tween(300, easing = WeekEase)) } },
+                    ) { change, amount ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (!turning) scope.launch { shift.snapTo((shift.value + amount).coerceIn(-widthPx, widthPx)) }
                     }
+                },
+        ) {
+            // Three weeks side by side: the one before, the chosen one, the one after; the row slides between them.
+            listOf(-1, 0, 1).forEach { k ->
+                val wk = shiftWeek(currentSelected, k)
+                WeekDays(wk, selected = if (k == 0) selected else null, today = today, counts = counts, onPick = onPick,
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = k * widthPx + shift.value })
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekDays(any: LocalDate, selected: LocalDate?, today: LocalDate, counts: Map<String, Int>, onPick: (LocalDate) -> Unit, modifier: Modifier) {
+    Row(modifier.height(58.dp), verticalAlignment = Alignment.Top) {
+        weekDays(any).forEach { d ->
+            val on = d == selected
+            val listed = (counts[BoardDates.api(d)] ?: 0) > 0
+            Column(
+                Modifier.weight(1f).clickable { onPick(d) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (on) Column(
+                    Modifier.size(width = 38.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1D1D1B)),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(if (d == today) "TODAY" else d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(), fontSize = 8.5.sp, letterSpacing = 0.8.sp, color = Color.White, maxLines = 1, softWrap = false)
+                    Text(d.dayOfMonth.toString(), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White)
+                } else {
+                    Text(
+                        d.dayOfMonth.toString(), fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp),
+                        color = if (d == today) Lex.colors.foreground else if (listed) Lex.colors.foreground else Lex.colors.mutedForeground,
+                    )
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(if (listed) Color(0xFF1D1D1B) else Color.Transparent))
                 }
             }
         }
@@ -172,8 +246,25 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
 }
 
 /**
+ * The day's content slides in from the side the day moved to (owner, 20 Dec 2026), 40 dp and a fade over 320 ms; still under reduced motion.
+ * Put it on the content that shows the chosen day, not on its sheet.
+ */
+@Composable
+internal fun Modifier.daySlide(day: LocalDate): Modifier {
+    val still = rememberReducedMotion()
+    var last by remember { mutableStateOf<LocalDate?>(null) }
+    val a = remember { androidx.compose.animation.core.Animatable(1f) }
+    var dir by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(day) {
+        dir = dayDirection(last, day); last = day
+        if (dir != 0 && !still) { a.snapTo(0f); a.animateTo(1f, androidx.compose.animation.core.tween(320, easing = WeekEase)) }
+    }
+    return this.graphicsLayer { alpha = 0.2f + 0.8f * a.value; translationX = dir * (1f - a.value) * 40.dp.toPx() }
+}
+
+/**
  * "Petitioner vs. Respondent": "vs." in italic and a muted colour at the text's own size and weight (no box, no outline).
- * The parties come from the server's two names, else the title split at its "v." / "vs" / "v/s".
+ * The parties come from the server's short title split at its "v." / "vs" / "v/s", else its two full names.
  */
 internal fun partiesText(petitioner: String, respondent: String, title: String, fallback: String, muted: Color): AnnotatedString = buildAnnotatedString {
     val pair = partiesOf(petitioner, respondent, title)

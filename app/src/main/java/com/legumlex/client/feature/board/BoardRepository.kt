@@ -168,6 +168,25 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     /** One page of the Cases list (REQ-038 038.5): the chip's filter, the court, folder and tag pickers, the search. */
     suspend fun casePage(q: CaseQuery, offset: Int): Result<CasePage> = casePageOrSaved(q, offset).map { it.first }
 
+    /**
+     * The case after [caseId] in the diary's own order (owner, 20 Dec 2026): the Cases list as it opens (Ongoing), or every case for a disposed
+     * one; page by page. Null on the last case, or when the list cannot be read.
+     */
+    suspend fun nextInDiary(caseId: Int, disposed: Boolean): Int? {
+        val q = if (disposed) CaseQuery(filter = "all") else CASES_START
+        var offset = 0
+        var takeFirst = false
+        repeat(50) {
+            val p = casePage(q, offset).getOrNull() ?: return null
+            val ids = p.items.map { it.id }
+            if (takeFirst) return ids.firstOrNull()
+            if (caseId in ids) nextAfter(ids, caseId)?.let { return it } ?: run { takeFirst = true }
+            offset += CASES_PAGE
+            if (offset >= p.total || ids.isEmpty()) return null
+        }
+        return null
+    }
+
     /** REQ-038 038.2/038.3: the case's hearings and orders. */
     suspend fun orders(caseId: Int): Result<CaseRecord> = runCatching { parseRecord(data(api.boardOrders(caseId))) }
 

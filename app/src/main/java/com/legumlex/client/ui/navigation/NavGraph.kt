@@ -526,6 +526,8 @@ fun LegumNavGraph(navController: NavHostController) {
                 onBack    = { navController.popBackStack() },
                 onCredits = { navController.navigate(Route.BoardCredits.path) },
                 onOpenOrder = { oid, title -> navController.navigate(Route.BoardOrder.build(caseId, oid, title)) },
+                // The next case replaces this one, so Back returns to wherever the counsel came from.
+                onNextCase = { id -> navController.navigate(Route.BoardCase.build(id)) { popUpTo(Route.BoardCase.path) { inclusive = true } } },
             )
         }
         composable(
