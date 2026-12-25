@@ -41,14 +41,4 @@ class WorkspaceTest {
         assertEquals(Verdict.Keep, decideAccess(true, listOf(Answer.Failed)))
         assertEquals(Verdict.Keep, decideAccess(false, emptyList()))
     }
-
-    @Test fun `the chambers request is trimmed and cut to the server limits`() {
-        val f = chambersFields("  214, District Courts ", " Ludhiana", "141001 ")
-        assertEquals(mapOf("address" to "214, District Courts", "city" to "Ludhiana", "zip" to "141001"), f)
-        val long = chambersFields("a".repeat(300), "c".repeat(200), "9".repeat(40))
-        assertEquals(191, long["address"]!!.length)
-        assertEquals(100, long["city"]!!.length)
-        assertEquals(15, long["zip"]!!.length)
-        assertEquals(setOf("address", "city", "zip"), f.keys)
-    }
 }

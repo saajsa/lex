@@ -4,9 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import com.legumlex.client.ui.theme.InverseText
-import com.legumlex.client.ui.theme.AccentInk
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -479,70 +475,6 @@ fun AddCnrWizard(caseId: Int, caseName: String, onClose: () -> Unit, onDone: (Bo
         }
     }
 }
-
-// ---- chambers (the Home profile card) -------------------------------------------
-
-/** Where the counsel sits: address, then city and PIN code, then (REQ-109 A4) Where You Practise. The web's wizard, its wording and limits. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun ChambersWizard(onClose: () -> Unit, onSaved: (String) -> Unit, districtOptions: List<String> = emptyList(), homeDistrict: String = "", startAtDistrict: Boolean = false, addressNow: String = "", cityNow: String = "", zipNow: String = "") {
-    val context = LocalContext.current
-    val repo = remember { BoardRepository(context) }
-    val scope = rememberCoroutineScope()
-    val withDistrict = districtOptions.isNotEmpty()
-    // Only the district: the server keeps every field not sent, so the address is not touched.
-    val only = startAtDistrict && withDistrict
-    var step by rememberSaveable { mutableStateOf(if (startAtDistrict && withDistrict) 2 else 0) }
-    var address by rememberSaveable { mutableStateOf(addressNow) }
-    var city by rememberSaveable { mutableStateOf(cityNow) }
-    var zip by rememberSaveable { mutableStateOf(zipNow) }
-    var district by rememberSaveable { mutableStateOf(homeDistrict) }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    WizardDialog(onDismiss = onClose) {
-        WizardFrame(
-            title = if (only) "Where You Practise" else "Your Chambers", steps = if (only) listOf("Where You Practise") else listOf("Address", "City And PIN Code") + if (withDistrict) listOf("Where You Practise") else emptyList(), step = if (only) 0 else step,
-            ready = only || address.isNotBlank(), saving = saving, saveLabel = if (only) "Save" else "Save Chambers",
-            error = error, onClose = onClose, onStep = { error = null; step = it },
-            onSave = {
-                saving = true; error = null
-                scope.launch {
-                    (if (only) repo.districtSave(district) else repo.chambersSave(address, chambersChanged(city, cityNow), chambersChanged(zip, zipNow), if (withDistrict) district else null)).onSuccess(onSaved).onFailure {
-                        error = it.boardMessage()
-                        if (it.boardCode() == "address") step = 0
-                        if (it.boardCode() == "district") step = 2
-                    }
-                    saving = false
-                }
-            },
-        ) {
-            if (step == 0) {
-                WizardHeading("Where You Sit", "The address of your chambers.")
-                WizardTextField("Address", address, { address = it.take(191) }, placeholder = "214, District Courts")
-            } else if (step == 1) {
-                WizardHeading("City And PIN Code", "")
-                WizardTextField("City", city, { city = it.take(100) }, placeholder = "Ludhiana")
-                WizardTextField("PIN Code", zip, { zip = it.take(15) }, placeholder = "141001")
-            } else {
-                WizardHeading("Where You Practise", "")
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("") + districtOptions).forEach { d ->
-                        val on = d == district
-                        Box(
-                            Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) AccentInk else Surface1)
-                                .border(1.dp, if (on) AccentInk else BorderStrong, RoundedCornerShape(20.dp)).clickable { district = d }.padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(d.ifBlank { "Not Chosen" }, color = if (on) InverseText else PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** REQ-112 A2: a city or PIN is sent only when the counsel changed it from what is stored; an untouched blank is never sent over a stored value. */
-internal fun chambersChanged(now: String, stored: String): String? = if (now.trim() == stored.trim()) null else now
 
 /** REQ-112 A8: the cases an import left out, in the server's words (up to five named); empty when it added them all or the server says nothing. */
 internal fun notAddedText(d: ImportDone): String {

@@ -1198,11 +1198,6 @@ interface ApiService {
     @POST("board/cases/cnr")
     suspend fun boardCaseByCnr(@Field("cnr") cnr: String): Map<String, Any?>
 
-    /** The counsel's chambers: address (required, 191), city (100), zip (15). Returns {data:{chambers}}. */
-    @FormUrlEncoded
-    @POST("board/chambers")
-    suspend fun boardChambers(@FieldMap fields: Map<String, String>): Map<String, Any?>
-
     /** The cause list's PDF for a day in the counsel's own format. The caller closes the body. */
     @Streaming
     @GET("board/sheet")

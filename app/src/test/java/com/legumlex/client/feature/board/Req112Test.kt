@@ -30,12 +30,6 @@ class Req112Test {
         assertFalse(SessionEvents.endedSince(System.currentTimeMillis() + 5_000))
     }
 
-    @Test fun chambers_never_send_a_blank_over_a_stored_value() {
-        assertNull(chambersChanged("Ludhiana", "Ludhiana")); assertNull(chambersChanged("", "")); assertEquals("", chambersChanged("", "Ludhiana"))
-        val f = chambersFields("a", chambersChanged("", ""), chambersChanged("141001", ""))
-        assertEquals(mapOf("address" to "a", "zip" to "141001"), f)
-    }
-
     @Test fun search_figures_come_from_the_server() {
         assertEquals("Search: 0.6 Credit · Repeat Within A Day Free", searchFooter(6))
         assertEquals("Search: Repeat Within A Day Free", searchFooter(null))
@@ -77,10 +71,5 @@ class Req112Test {
 
     @Test fun a_failed_approve_says_what_the_server_said() {
         assertEquals("Your response could not be sent. Please check your connection and try again.", com.legumlex.client.feature.notices.approveMessage(java.io.IOException()))
-    }
-
-    @Test fun a_chambers_profile_carries_the_stored_fields_when_sent() {
-        val h = parseHome(mapOf("profile" to mapOf("address" to "214", "city" to "Ludhiana", "zip" to "141001")))
-        assertEquals(Triple("214", "Ludhiana", "141001"), Triple(h.profile.address, h.profile.city, h.profile.zip))
     }
 }

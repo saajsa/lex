@@ -37,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Home
@@ -55,7 +54,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import com.legumlex.client.feature.counsel.isVerified
 import androidx.compose.ui.Alignment
@@ -166,7 +164,7 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
     ) {
         // REQ-119 A1: two panels; the light profile panel and its notch lie over the top of the dark panel.
         Column(Modifier.fillMaxWidth()) {
-            ProfileCard(h.profile, h.specialty, picked, { picked = it }, onReload, Modifier.zIndex(1f))
+            ProfileCard(h.profile, h.specialty, picked, { picked = it }, Modifier.zIndex(1f))
             if (steps == null) {
                 // Under the bump, the room below it for the tap target, and the bottom corners.
                 val pull = BumpDepth + BumpBelow + PanelRadius
@@ -195,16 +193,11 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
 // ---- the profile card (7f) -------------------------------------------------------------------
 
 @Composable
-private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, onChambersSaved: () -> Unit, modifier: Modifier = Modifier) {
+private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick: (Int?) -> Unit, modifier: Modifier = Modifier) {
     val trade = sp.trade
     val context = LocalContext.current
-    var editChambers by rememberSaveable { mutableStateOf(false) }
-    var editDistrict by rememberSaveable { mutableStateOf(false) }
-    if (editChambers || editDistrict) ChambersWizard(
-        onClose = { editChambers = false; editDistrict = false }, onSaved = { editChambers = false; editDistrict = false; onChambersSaved() },
-        districtOptions = p.districtOptions, homeDistrict = p.homeDistrict, startAtDistrict = editDistrict, addressNow = p.address, cityNow = p.city, zipNow = p.zip,
-    )
-    var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", true)) }
+    // REQ-140 (owner, 25 Dec 2026): closed until the counsel opens it; then as they left it. Nothing is edited here (the website's profile page is).
+    var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", false)) }
     // REQ-119 A2: square at the header and the screen edges; the bottom is one curve with the centre bump.
     val shape = PanelShape
     // REQ-119 A1: the light panel (the card surface, ink text) in both themes; gold stays the one accent.
@@ -277,7 +270,7 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                 Modifier.padding(top = 12.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Owner, 20 Dec 2026: the details as plain lines, a quiet label over each value, no icons; Edit as a word.
+                // Owner, 20 Dec 2026: the details as plain lines, a quiet label over each value, no icons.
                 val rule = remember { Animatable(if (calm) 1f else 0f) }
                 LaunchedEffect(Unit) { if (!calm) { kotlinx.coroutines.delay(50); rule.animateTo(1f, tween(500, easing = FoldEase)) } }
                 androidx.compose.material3.HorizontalDivider(
@@ -285,11 +278,10 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
                     color = onInk.copy(alpha = 0.2f),
                 )
                 var i = 0
-                RiseIn(i++, calm) { DetailLine("Chambers", p.chambers, onInk, edit = "Edit Chambers") { editChambers = true } }
-                if (p.districtOptions.isNotEmpty()) RiseIn(i++, calm) { DetailLine("Where You Practise", p.homeDistrict.ifBlank { "Not chosen" }, onInk, edit = "Edit Where You Practise") { editDistrict = true } }
+                RiseIn(i++, calm) { DetailLine("Chambers", p.chambers, onInk) }
                 RiseIn(i++, calm) { DetailLine("Email", p.email, onInk) }
                 RiseIn(i++, calm) { DetailLine("Mobile", p.mobile, onInk) }
-                RiseIn(i, calm) { DetailLine("Courts And Districts", courtsLine(p), onInk, last = true) }
+                RiseIn(i, calm) { DetailLine("District", districtLine(p), onInk, last = true) }
             }
         }
     }
@@ -390,16 +382,11 @@ object HomeBand {
 internal val PanelInk = Color(0xFF18181B)
 
 @Composable
-private fun DetailLine(name: String, text: String, ink: Color, edit: String? = null, last: Boolean = false, onEdit: () -> Unit = {}) {
+private fun DetailLine(name: String, text: String, ink: Color, last: Boolean = false) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
-                Text(name.uppercase(), fontSize = 10.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, color = ink.copy(alpha = 0.55f))
-                Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = ink)
-            }
-            if (edit != null) Text("Edit", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                modifier = Modifier.padding(start = 12.dp).clickable(onClickLabel = edit) { onEdit() }.semantics { contentDescription = edit }.padding(vertical = 6.dp))
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) {
+            Text(name.uppercase(), fontSize = 10.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, color = ink.copy(alpha = 0.55f))
+            Text(text.ifBlank { "Not given" }, style = MaterialTheme.typography.bodyMedium, color = ink)
         }
         if (!last) androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 10.dp), color = ink.copy(alpha = 0.1f))
     }

@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.board
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,7 +11,7 @@ class CounselScoreTest {
         "profile" to mapOf(
             "name" to "Loop App Advocate", "display_name" to "Adv. Loop App Advocate", "initials" to "LAA", "bar_council" to "Punjab", "enrolment_no" to "ZZ/9001/2015",
             "years_at_bar" to 11.0, "chambers" to "214, District Courts, Ludhiana, 141001", "email" to "loop@example.org", "mobile" to "+919000000098",
-            "courts" to 4.0, "districts" to listOf("Ludhiana", "Jalandhar"), "districts_n" to 2.0, "days_on_platform" to 0.0,
+            "courts" to 4.0, "districts" to listOf("Court No. 6", "Ludhiana", "room 2", "", "Jalandhar"), "districts_n" to 2.0, "days_on_platform" to 0.0,
         ),
         "tiles" to mapOf(
             "diary" to mapOf("ongoing" to 11.0, "criminal" to 1.0, "civil" to 8.0, "ni" to 1.0, "unknown" to 1.0),
@@ -159,6 +160,22 @@ class CounselScoreTest {
         assertEquals("", councilLine(p.copy(barCouncil = "")))
         assertEquals(listOf("Civil Litigator (Suits)", "Ludhiana"), profileSubs("Civil Litigator (Suits)", p))
         assertEquals(listOf("Ludhiana"), profileSubs("", p))
+        assertEquals(listOf("Moga"), profileSubs("", p.copy(homeDistrict = "Moga")))   // their own first, as the District line
+    }
+
+    @Test fun theDistrictLineIsAPlaceNeverACourtRoom() {
+        val p = parseHome(home).profile
+        assertEquals("Ludhiana · Jalandhar", districtLine(p))                              // none chosen: the cases' districts
+        assertEquals("Moga", districtLine(p.copy(homeDistrict = "Moga")))
+        val rooms = parseHome(mapOf("profile" to mapOf("districts" to listOf("Court No. 6", "Court No. 2")))).profile
+        assertEquals("Not chosen", districtLine(rooms)); assertEquals(emptyList<String>(), profileSubs("", rooms))
+        assertEquals(listOf("Courtallam"), parseHome(mapOf("profile" to mapOf("districts" to listOf("Courtallam")))).profile.districts)   // a place that only begins so
+    }
+
+    /** REQ-140 (owner): the card starts closed and nothing is edited on it. */
+    @Test fun theProfileCardStartsClosedAndIsReadOnly() {
+        val card = java.io.File("src/main/java/com/legumlex/client/feature/board/CounselHome.kt").readText()
+        assertTrue(card.contains("getBoolean(\"details_open\", false)")); assertFalse(card.contains("\"Edit"))
     }
 
     @Test fun tradeAndLeanReadTolerantly() {

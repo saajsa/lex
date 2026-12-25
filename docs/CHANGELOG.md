@@ -17,6 +17,10 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - Case page: with a date shown, the card below no longer says No Hearings Yet. It says Earlier Hearings Not Loaded, or No Earlier Hearings once
   the court's record was read (REQ-137).
 - Cause List without a connection: a shorter message (REQ-137).
+- Counsel Home: the profile card starts closed, and stays as the counsel leaves it. Its last line is one District, never a court room (REQ-140).
+
+### Removed
+- Counsel Home: editing Chambers and Where You Practise on the profile card. They are changed on the website's profile page (REQ-140).
 
 ### Fixed
 - Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).

@@ -480,13 +480,12 @@ internal fun parseOrder(d: Map<String, Any?>) = OrderStatus(d["order"].str(), d[
 data class HomeProfile(
     val name: String, val displayName: String, val initials: String, val barCouncil: String, val enrolmentNo: String,
     val yearsAtBar: Int?, val chambers: String, val email: String, val mobile: String,
-    val courts: Int, val districts: List<String>, val daysOnPlatform: Int,
+    /** The districts of the counsel's cases; never a court room. */
+    val districts: List<String>, val daysOnPlatform: Int,
     /** The firm's check of the enrolment, as the server says: pending | verified | rejected, or empty when it does not say. */
     val review: String = "",
-    /** REQ-109 A4: Where You Practise, and the districts it may be set to (empty when the server offers none). */
-    val homeDistrict: String = "", val districtOptions: List<String> = emptyList(),
-    /** REQ-112 A2: the stored chambers fields, when the server sends them (optional); the edit opens with them and never sends a blank over them. */
-    val address: String = "", val city: String = "", val zip: String = "",
+    /** REQ-109 A4: Where You Practise. */
+    val homeDistrict: String = "",
 )
 
 data class HomeTiles(
@@ -518,6 +517,9 @@ data class CounselHome(
     val account: AccountNotice? = null, val accountSent: Boolean = false,
 )
 
+/** "Court No. 6" among the districts is a court room, not a place: left out, as the web's profile page does. */
+private val COURT_ROOM = Regex("^(court|room)\\b", RegexOption.IGNORE_CASE)
+
 internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val p = d["profile"].map()
     val sp = d["analytics"].map()["specialty"].map()
@@ -531,11 +533,10 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
         profile = HomeProfile(
             name = p["name"].str(), displayName = p["display_name"].str(), initials = p["initials"].str(), barCouncil = p["bar_council"].str(),
             enrolmentNo = p["enrolment_no"].str(), yearsAtBar = p["years_at_bar"].intOrNull(), chambers = p["chambers"].str(), email = p["email"].str(),
-            mobile = p["mobile"].str(), courts = p["courts"].int(), districts = (p["districts"] as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+            mobile = p["mobile"].str(), districts = (p["districts"] as? List<*>)?.mapNotNull { (it as? String)?.takeIf { d -> d.isNotBlank() && !COURT_ROOM.containsMatchIn(d.trim()) } }.orEmpty(),
             daysOnPlatform = p["days_on_platform"].int(),
             review = p["review"].str().takeIf { it in setOf("pending", "verified", "rejected") }.orEmpty(),
-            address = p["address"].str(), city = p["city"].str(), zip = p["zip"].str(),
-            homeDistrict = p["home_district"].str(), districtOptions = (p["district_options"] as? List<*>)?.mapNotNull { (it as? String)?.takeIf { d -> d.isNotBlank() } }.orEmpty(),
+            homeDistrict = p["home_district"].str().trim(),
         ),
         tiles = HomeTiles(
             ongoing = dy["ongoing"].int(), criminal = dy["criminal"].int(), civil = dy["civil"].int(), ni = dy["ni"].int(), unknown = dy["unknown"].int(),
@@ -556,12 +557,6 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
         },
     )
 }
-
-/** The chambers request, as the web's wizard sends it: trimmed, cut to the server's limits (address 191, city 100, PIN 15). */
-/** A null city or PIN is not sent (the server then keeps what is stored). */
-internal fun chambersFields(address: String, city: String?, zip: String?, district: String? = null): Map<String, String> = mapOf(
-    "address" to address.trim().take(191),
-) + (if (city != null) mapOf("city" to city.trim().take(100)) else emptyMap()) + (if (zip != null) mapOf("zip" to zip.trim().take(15)) else emptyMap()) + (if (district != null) mapOf("district" to district.trim()) else emptyMap())
 
 /** The line Counsel Home shows while the firm has not yet verified the enrolment (REQ-010); nothing is said for any other state. */
 const val ENROLMENT_PENDING_LINE = "Your enrolment is with our reviewers."

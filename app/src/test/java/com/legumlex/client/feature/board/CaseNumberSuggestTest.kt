@@ -97,10 +97,9 @@ class CaseNumberSuggestTest {
     }
 
     @Test fun homeDistrictParses() {
-        val p = parseHome(mapOf("profile" to mapOf("name" to "X", "home_district" to "Moga", "district_options" to listOf("Moga", "", "Ludhiana", 5)), "tiles" to emptyMap<String, Any?>())).profile
-        assertEquals("Moga", p.homeDistrict); assertEquals(listOf("Moga", "Ludhiana"), p.districtOptions)
+        val p = parseHome(mapOf("profile" to mapOf("name" to "X", "home_district" to "Moga"), "tiles" to emptyMap<String, Any?>())).profile
+        assertEquals("Moga", p.homeDistrict)
         val none = parseHome(mapOf("profile" to mapOf("name" to "X"), "tiles" to emptyMap<String, Any?>())).profile
-        assertEquals("", none.homeDistrict); assertTrue(none.districtOptions.isEmpty())
-        assertEquals("Moga", chambersFields("a", "", "", " Moga ")["district"]); assertFalse(chambersFields("a", "", "").containsKey("district"))
+        assertEquals("", none.homeDistrict)
     }
 }

@@ -14,12 +14,11 @@ internal fun councilLine(p: HomeProfile): String = if (p.barCouncil.isBlank()) "
 internal fun yearsLine(years: Int): String = "$years ${if (years == 1) "year" else "years"} at the Bar"
 internal fun yearsLine(p: HomeProfile): String = p.yearsAtBar?.let { "$it ${if (it == 1) "year" else "years"} at the Bar" }.orEmpty()
 
-/** The profile card's second line: the trade and the first district, whichever are given, one per line. */
-internal fun profileSubs(trade: String, p: HomeProfile): List<String> = listOfNotNull(trade.takeIf { it.isNotBlank() }, p.districts.firstOrNull()?.takeIf { it.isNotBlank() })
+/** The profile card's second line: the trade and the district (their own, else the first of their cases), whichever are given, one per line. */
+internal fun profileSubs(trade: String, p: HomeProfile): List<String> = listOfNotNull(trade.takeIf { it.isNotBlank() }, p.homeDistrict.ifBlank { p.districts.firstOrNull().orEmpty() }.takeIf { it.isNotBlank() })
 
-/** "4 courts · Ludhiana · Jalandhar". */
-internal fun courtsLine(p: HomeProfile): String =
-    (listOf("${creditsText(p.courts)} ${if (p.courts == 1) "court" else "courts"}") + p.districts).joinToString(" · ")
+/** The card's District line (REQ-140): the counsel's own district, else those of their cases ("Ludhiana · Jalandhar"). */
+internal fun districtLine(p: HomeProfile): String = p.homeDistrict.ifBlank { p.districts.joinToString(" · ") }.ifBlank { "Not chosen" }
 
 /** "Civil 8 · Criminal 1 · NI Act 1 · 1 not known", the Diary tile's line. */
 internal fun diaryLine(t: HomeTiles): String =
