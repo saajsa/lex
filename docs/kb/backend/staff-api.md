@@ -22,13 +22,15 @@ Paths are relative to `…/api/`. `J/` = staff `app/src/main/java/com/legumlex/s
 | `check_token()` | Row exists; not expired; for a Staff App token: not passed in a query string, staff active, `last_password_change` not newer than `quota_created_at` | [CODE api@9df1506 models/Api_model.php:703-740] |
 | **Bad token → 404** | A missing token answers HTTP 404 `{status:false, message:'Token is not found'}` (line 797); an invalid, expired or revoked token answers HTTP 404 with the check's message, e.g. `Token expired or revoked` (line 845). **Not 401.** Rate limit → 429 | [CODE api@9df1506 controllers/REST_Controller.php:797,845] (verified 2026-11-07) |
 | Staff identity | `api_token_staff()` reads `Authtoken`, finds the row with numeric `user`, checks expiry and active staff, returns the tblstaff row; missing → controllers answer 401 `Unauthorized`. It does **not** check `last_password_change` or a query-string token, unlike `check_token()` | [CODE api@9df1506 helpers/api_helper.php:260-286] |
-| Consequence | `auth/me` (Auth controller, uses only `api_token_staff()`) still answers 200 after a password change, while every REST call answers 404 | [CODE api@9df1506 controllers/Auth.php; REST_Controller.php:845] |
+| Consequence | `auth/me` (Auth controller, uses only `api_token_staff()`) still answers 200 after a password change, while every REST call answers 404. **[Corrected 2026-12-25, REQ-134]** No longer so: `api_token_staff()` checks the password change too, so `auth/me` and the other auth endpoints answer 401; every refused token carries `code: token_ended`, status and message unchanged | [CODE api@9df1506 controllers/Auth.php; REST_Controller.php:845] [CODE api@66438b4 helpers/api_helper.php:311-312; controllers/Auth.php:272; controllers/REST_Controller.php:796,844] |
 | Function permissions | `api_staff_can($staff,$cap,$fn)` → `cases_can()` / `cases_can_any()`; `api_staff_client_ids($staff,$fn)` scopes rows to the member's clients in `tblcases_counselors` (null = admin, all); `api_consultation_scope_sql()`; `api_seed_staff_context()` sets `staff_user_id` for this request only | [CODE api@9df1506 helpers/api_helper.php:432-457,488-540] |
 | CSRF | `api\/.+` in core `csrf_exclude_uris` | [CODE application/config/config.php:490] |
 | Envelope | `{status: bool, data?, message?}` plus endpoint keys (caseboard, home, notifications `unread_count`) | [CODE api@9df1506 controllers/*.php] |
 | Routing | Explicit routes `config/routes.php:5-203`; generics `api/X` → `X/data`, `api/X/{num}` → `X/data/{num}`; an unrouted `api/X/Y` falls to HMVC: controller X, method `Y_{verb}` (used by `courts/room`, `home`, `lexmail/*`, `advocate/*`) | [CODE api@9df1506 config/routes.php:206-220] |
 
-App side: the staff `AuthInterceptor` adds `Authtoken` unless `X-Skip-Auth: 1` [CODE lexco@e52a8ca J/data/api/AuthInterceptor.kt:14-20]. There is **no automatic sign-out on any status**; `ApiParsing` maps 401 to "Your session has expired. Sign in again." and 404 to "Not found." [CODE lexco@e52a8ca J/data/api/ApiParsing.kt:59-72]. So after a 90-day expiry, a password change or deactivation, most screens say "Not found." until the user signs out by hand (or the next cold start, where Splash's `auth/me` check may still pass after a password change).
+**Since 2026-12-25 (REQ-135, REQ-134; contract in `coordination/contracts.md`).** `options` and `credential` are the standard WebAuthn JSON, passed unchanged between the server and Credential Manager; a question is good once, for five minutes. The two-factor challenge gains `backup` (bool): the member has backup codes left. With `X-App-Caps: 2fa-setup, push-interest`, `auth/me` and every answer with a full token carry `push_interest`, one per sign-in: the app subscribes to it alone, or to `staff-{id}` when it is missing.
+
+App side: the staff `AuthInterceptor` adds `Authtoken` unless `X-Skip-Auth: 1` [CODE lexco@e52a8ca J/data/api/AuthInterceptor.kt:14-20]. There is **no automatic sign-out on any status**; `ApiParsing` maps 401 to "Your session has expired. Sign in again." and 404 to "Not found." [CODE lexco@e52a8ca J/data/api/ApiParsing.kt:59-72]. So after a 90-day expiry, a password change or deactivation, most screens say "Not found." until the user signs out by hand (or the next cold start, where Splash's `auth/me` check may still pass after a password change). **[Corrected 2026-12-25, REQ-134]** True of staff app builds up to 846c32e. From the next release the app signs out by itself on `code: token_ended`, whatever the status: it clears the session and the push subscription and opens sign-in with "You have been signed out. Please sign in again." Against a server that sends no code it still behaves as described here [CODE lexco, uncommitted on 846c32e, J/data/auth/TwoFactor.kt `TokenEndedInterceptor`, `endSession`].
 
 ## 2. Token scopes (STAFF_APP_FEATURES)
 
@@ -53,7 +55,13 @@ Every row except `auth/*` needs a valid Staff App token and a feature in STAFF_A
 | Method | Path | ::method | Request | Response | Codes | App | Screen |
 |---|---|---|---|---|---|---|---|
 | POST | auth/login | login | email, password | `{status, token, staff}` or, with 2FA on, `{status:true, two_factor:"email"\|"app", ref, to}` [CODE api@9df1506 controllers/Auth.php:646,667] | 401, 403, 405, 422, 429, 500 | ✓ | LoginScreen (skip-auth) |
-| POST | auth/two_factor | two_factor | ref, code | `{status, token, staff}` | 405, 422 (`error`), 429, 500 | ✓ | LoginScreen TwoFactorStep |
+| POST | auth/two_factor | two_factor | ref, code (since 2026-12-25 also a backup code: ten letters, any case, dash or not) | `{status, token, staff}` | 405, 422 (`error`), 429, 500 | ✓ | LoginScreen TwoFactorStep |
+| POST | auth/passkey/options (REQ-135, 2026-12-25) | passkey | none | `{status, options}` | 404 (any: hide the feature) | ✓ | LoginScreen (skip-auth) |
+| POST | auth/passkey | passkey | credential (the phone's JSON as text) | as login | 403, 404, 422 `passkey_expired`\|`passkey_unknown`\|`passkey_failed` | ✓ | LoginScreen (skip-auth) |
+| POST | auth/passkey/add_options | my_passkeys | current (when asked) | `{status, options}` | 401, 404, 422 `needs_proof`, 429 `wait` | ✓ | PasskeyOfferScreen, PasskeysScreen |
+| POST | auth/passkey/add | my_passkeys | credential, name | `{status, passkey}` | 401, 404, 409 `passkey_exists`, 422 | ✓ | same |
+| GET | auth/passkey/list | my_passkeys | none | `{status, passkeys:[{id, name, created_at, last_used_at\|null}], backup_codes}` (`backup_codes`: how many are left) | 401, 404 | ✓ | PasskeysScreen, ProfileScreen |
+| POST | auth/passkey/rename · forget | my_passkeys | id, name · id | `{status}` | 401, 404 `passkey_not_found`, 422 `name_required` (rename) | ✓ | PasskeysScreen |
 | POST | auth/google | google | id_token | `{status, token, staff}` (or 2FA challenge) | none listed | ✓ | LoginScreen Google |
 | GET | auth/google_config | google_config | none | client id | none | ✓ | LoginScreen |
 | POST | auth/otp/{request\|status\|sms\|verify} | otp | number / ref / code | step body; verify also runs the 2FA step when on [CODE api@9df1506 controllers/Auth.php:191-192] | none listed | ✗ | none (no staff mobile-code sign-in in the app) |
@@ -185,18 +193,18 @@ All 34 routes in `config/routes.php:130-165` are used by the app except **POST l
 | Admin partner pay | GET lexcent/admin/partner-pay; POST …/partner-pay/{id}/{approve,mark-paid} | PartnerPayApprovalScreen |
 | P&L | GET lexcent/admin/pl/summary; GET lexcent/admin/pl | LexcentPLScreen |
 | Tithe | GET lexcent/admin/tithe/periods[/{id}]; POST …/periods/{id}/{recompute,finalise,reopen,disbursements}; DELETE lexcent/admin/tithe/disbursements/{id} | TitheScreen |
-| Invoices | GET lexcent/invoices/summary; GET lexcent/invoices (status, q, page); GET lexcent/invoices/{id}; POST …/{id}/payments `{amount,date,paymentmode,transactionid,note,send_receipt}`; POST …/{id}/cancel; POST …/{id}/send; GET …/{id}/pdf | MoneyHubScreen sheet, InvoiceDetailScreen, RecordPaymentSheet (through Perfex `Payments_model`) |
+| Invoices | GET lexcent/invoices/summary; GET lexcent/invoices (status, q, page); GET lexcent/invoices/{id} (since 2026-12-25 `data.issuer_details {name, legal_name, address, phone, gstin, pan, from_lines[]}`: the footer draws `from_lines` as they come, and no business when it is missing; REQ-123); POST …/{id}/payments `{amount,date,paymentmode,transactionid,note,send_receipt}`; POST …/{id}/cancel; POST …/{id}/send; GET …/{id}/pdf | MoneyHubScreen sheet, InvoiceDetailScreen, RecordPaymentSheet (through Perfex `Payments_model`) |
 
 ### 3.9 Advocate self-onboarding (`require_staff()` per method)
 
 | Method | Path | Codes | App | Screen |
 |---|---|---|---|---|
 | GET | advocate/status | none | ✓ | AdvocateOnboardingScreens (steps derived from status) |
-| POST | advocate/start · restart | none | ✓ | same |
-| POST | advocate/upload | 409, 422, 500 (document_type, document) | ✓ | same (bar_council_id, pan, aadhaar) |
+| POST | advocate/start · restart | restart: 409 once the agreement is signed (REQ-120, 2026-12-19) | ✓ | same |
+| POST | advocate/upload | 409, 422, 429 (30/h, retry_after; REQ-120), 500 (document_type, document) | ✓ | same (bar_council_id, pan, aadhaar) |
 | POST | advocate/review | JSON | ✓ | same |
 | GET | advocate/agreement | 409 | ✓ | same |
-| POST | advocate/execute | 409, 422, 500 | ✓ | same (Leegality eSign; dev Leegality is LIVE, never call in tests) |
+| POST | advocate/execute | 409, 422, 429 (10/h, retry_after; REQ-120), 500 | ✓ | same (Leegality eSign; dev Leegality is LIVE, never call in tests) |
 | POST | advocate/refresh | 404 | ✓ | same |
 
 ### 3.10 Lexmail (constructor: staff 401, `api_seed_staff_context`, `mail_acl->can_access` 403, then `mail_service->as_staff`)
@@ -229,7 +237,7 @@ A 403 from any lexmail call sets `MailUnreadHolder.open=false` and hides the Mai
 | App calls with no route | 0 (every called controller is in STAFF_APP_FEATURES) |
 | Declared, never called | 4: `downloadConsultationAttachment`, `downloadConsultationDocRequestFile`, `pendingFunnelReviews`, `downloadConsultationFunnelDocument` |
 | Verb methods / unused by the app | 258 / about 130 (mostly stock Perfex, out of token scope) |
-| Mismatches | Dead token answers 404 with no auto sign-out; `auth/me` disagrees after a password change; benign: `scope` on causelist/density and `isread` on notifications are ignored |
+| Mismatches | Dead token answers 404 with no auto sign-out; `auth/me` disagrees after a password change (**[Corrected 2026-12-25, REQ-134]** both settled: `token_ended`, see section 1; the sign-out needs the staff app release after 846c32e); benign: `scope` on causelist/density and `isread` on notifications are ignored |
 
 ## Open questions
 
