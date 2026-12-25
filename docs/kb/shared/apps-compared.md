@@ -12,7 +12,7 @@ Client = `/mnt/b/and_studio/legum-lex-android` (saajsa/lex, `com.legumlex.client
 |---|---|---|---|
 | HEAD | 6c069eb 2026-11-01 21:21 UTC | e52a8ca 2026-11-01 20:12 UTC | [GIT] |
 | Commits | 112 (from d0822cf 2026-10-19, app already at 0.2.1) | 95 (from 47287d8 2026-10-21, app already at 0.1.2) | [GIT] |
-| Version | 0.4.1 (code 8) | 0.2.0 (code 4) in source; production staff app was 0.2.2 on 2026-10-30 | [CODE lex@6c069eb app/build.gradle.kts:54-55] [CODE lexco@e52a8ca app/build.gradle.kts:43-44] [SESSION 3adfe568 2026-10-30] |
+| Version | 0.4.1 (code 8) | 0.2.0 (code 4) in source; source 0.3.0 (code 5) since 2026-12-25; live on Play is 0.2.0 (4), read in the Play Console 2026-12-25 (the 0.2.2 of 2026-10-30 was an error) | [CODE lex@6c069eb app/build.gradle.kts:54-55] [CODE lexco@e52a8ca app/build.gradle.kts:43-44] [SESSION 3adfe568 2026-10-30] |
 | Kotlin files | 176 | about 46,000 lines | [CODE] |
 | Backend | `customers_api` (module), base `…/customers_api/v1/` | `api` (module), base `…/api/` | [CODE both build.gradle.kts] |
 
