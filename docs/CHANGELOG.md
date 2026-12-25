@@ -11,12 +11,15 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ### Changed
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
-- A case with a CNR but no hearings or no next date says that the court registry hasn't given them yet, and to allow some time (REQ-137).
+- A case with a CNR but no hearings or no next date says that it isn't updated yet (REQ-137).
+- Finding a case: shorter messages when the court is slow, gives no answer or its site is down, and after Stop Waiting. A failure of our own server
+  is no longer called the court's (REQ-137).
 
 ### Fixed
 - Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).
 - Finding a case: "Nothing Charged" shows only when the request never left the phone. When the connection breaks on the way, a new message,
-  Your Connection Dropped, says credits may have been taken (REQ-137; needs the server's fix against double charges, REQ-137 part B, first).
+  Your Connection Dropped, asks to try again soon and says that nobody is charged twice (REQ-137; needs the server's fix against double
+  charges, REQ-137 part B, first; so do No Answer Yet and You Stopped Waiting).
 - Case page: when the diary could not be read, the next-case button says Try Again instead of looking like the last case (REQ-137).
 - Counsel Home: no marks for the years at the Bar when the years are not known (REQ-137).
 - Paying by Razorpay: when the payment page ends without an answer, the app no longer says that nothing was paid. It asks to check the invoice

@@ -58,8 +58,8 @@ import kotlinx.coroutines.delay
 internal const val SLOW_AFTER_S = 8
 internal const val STOP_AFTER_S = 20
 
-/** Why a court read failed, when the app can tell: no connection, one that broke on the way, no answer in time, or the server's own failure. */
-enum class CourtFail { NoConnection, ConnectionBroke, NoAnswer, ServerDown, Stopped }
+/** Why a court read failed, when the app can tell: no connection, one that broke on the way, no answer in time, the court's site, or our own server. */
+enum class CourtFail { NoConnection, ConnectionBroke, NoAnswer, CourtDown, ServerError, Stopped }
 
 /**
  * True only when the request surely never left the phone: no network, the host not found, the connection refused. OkHttp may send a request
@@ -73,20 +73,24 @@ internal fun courtFail(t: Throwable): CourtFail? = when {
     t is java.net.SocketTimeoutException || t is java.io.InterruptedIOException && t !is java.net.SocketException -> CourtFail.NoAnswer
     t.neverSent() -> CourtFail.NoConnection
     t.isOffline() -> CourtFail.ConnectionBroke
-    (t.apiError().http ?: 0) >= 500 -> CourtFail.ServerDown
-    else -> null
+    else -> t.apiError().let { serverFail(it.http, it.code) }
 }
 
-/** The failure screen's heading and sentence. The server's own words are used where it sent some (5xx). */
-internal fun courtFailText(f: CourtFail, serverWords: String?): Pair<String, String> = when (f) {
-    CourtFail.NoConnection -> "No Connection" to "This needs a connection to reach the court. Check your connection and try again."
-    CourtFail.ConnectionBroke -> "Your Connection Dropped" to
-        "We may have taken credits for this search. Try again soon, and you won't be charged twice for the same case."
-    CourtFail.NoAnswer -> "The Court Did Not Answer In Time" to
-        "No answer came back in time. If the court answers later, nothing is added until you confirm it. Check your credit balance before you try again."
-    CourtFail.ServerDown -> "The Court's Site Did Not Answer" to (serverWords ?: "The court's site could not be read just now. Try again in a few minutes.")
-    CourtFail.Stopped -> "You Stopped Waiting" to
-        "The court may still answer, but nothing is added until you confirm it. Check your credit balance before you try again."
+/** A 5xx: the court's site only when the server says so (ecourts_failed, nothing charged); any other is our own. Null for a refusal. */
+internal fun serverFail(http: Int?, code: String?): CourtFail? = when {
+    http == null || http < 500 -> null
+    code == "ecourts_failed" -> CourtFail.CourtDown
+    else -> CourtFail.ServerError
+}
+
+/** The failure screen's heading and sentence. Short (owner, 25 Dec 2026): what happened, what to do, charged or not. */
+internal fun courtFailText(f: CourtFail): Pair<String, String> = when (f) {
+    CourtFail.NoConnection -> "No Connection" to "Please check your connection and try again."
+    CourtFail.ConnectionBroke -> "Your Connection Dropped" to "Please try again soon. You won't be charged twice."
+    CourtFail.NoAnswer -> "No Answer Yet" to "Please check back again soon. You won't be charged twice."
+    CourtFail.CourtDown -> "The Court's Site Is Down" to "Please check back again. You haven't been charged."
+    CourtFail.ServerError -> "Something Went Wrong" to "Please check back again."
+    CourtFail.Stopped -> "You Stopped Waiting" to "Nothing was added. If you try again soon, you won't be charged twice."
 }
 
 /** The small chip under a failure: only where the app knows it (no request reached the server). */
@@ -108,8 +112,8 @@ internal fun CourtWaitNote(key: Any, onStop: (() -> Unit)?) {
                 Column(Modifier.weight(1f)) {
                     Text(if (still) "Still Waiting On The Court" else "The Court's Site Is Slow Just Now", color = Lex.colors.foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (still) "You can stop waiting and try again later. Nothing is added until you confirm it."
-                        else "This is common on busy mornings. We are still waiting.",
+                        if (still) "You can stop and try again soon."
+                        else "Please wait a little longer.",
                         color = Lex.colors.secondaryForeground, fontSize = 13.sp, lineHeight = 18.sp,
                     )
                 }
@@ -121,8 +125,8 @@ internal fun CourtWaitNote(key: Any, onStop: (() -> Unit)?) {
 
 /** A failed court read: an icon disc that pops, the heading, what happened, a chip where it is known, and Try Again with Back. */
 @Composable
-internal fun CourtFailPanel(f: CourtFail, serverWords: String?, onRetry: () -> Unit, onBack: () -> Unit) {
-    val (title, line) = courtFailText(f, serverWords)
+internal fun CourtFailPanel(f: CourtFail, onRetry: () -> Unit, onBack: () -> Unit) {
+    val (title, line) = courtFailText(f)
     val still = rememberReducedMotion()
     val pop = remember { Animatable(if (still) 1f else 0.6f) }
     LaunchedEffect(Unit) { if (!still) pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 400f)) }

@@ -123,8 +123,8 @@ fun payfirstInvoiceId(r: Map<String, Any?>): Int? =
 internal fun razorpayFailText(code: Int, payFirst: Boolean, lead: Boolean): String = when (code) {
     Checkout.INVALID_OPTIONS, Checkout.TLS_ERROR, Checkout.INCOMPATIBLE_PLUGIN, Checkout.WEBVIEW_CREATION_FAILED ->
         "The payment page couldn't open. Please try again."
-    else -> "Your payment isn't confirmed yet. Please check " +
-        (if (!payFirst) "the invoice" else if (lead) "My Enquiries" else "your invoices") + " before you pay again."
+    else -> "Payment not confirmed yet. Please check " +
+        (if (!payFirst) "the invoice" else if (lead) "My Enquiries" else "your invoices") + " before paying again."
 }
 
 sealed interface PayOutcome {

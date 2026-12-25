@@ -147,7 +147,7 @@ internal const val HEARINGS_UNLOADED = "Update From Court to load hearings."
 internal fun recordEmpty(what: String, hasCnr: Boolean, loaded: Boolean, awaited: Boolean = false): String = when {
     !hasCnr -> "${what.replaceFirstChar { it.uppercase() }} come from eCourts once the case has a CNR."
     !loaded -> "Update From Court to load $what."
-    awaited -> "The court registry hasn't listed any yet. Please allow some time."
+    awaited -> "Not updated yet. Please check back again."
     else -> "eCourts lists no $what for this case yet."
 }
 

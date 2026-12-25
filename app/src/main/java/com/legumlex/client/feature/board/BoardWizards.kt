@@ -236,7 +236,6 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
     // Owner, 20 Dec 2026: waiting on the court shows a slow note and Stop Waiting; a failure the court caused gets a screen of its own.
     var courtFailed by remember { mutableStateOf<CourtFail?>(null) }
-    var courtWords by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var tryNo by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck) } }
@@ -252,14 +251,14 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) return@onFailure
                     val f = courtFail(it)
-                    if (f != null) { courtFailed = f; courtWords = it.boardMessage(); repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) } }
+                    if (f != null) { courtFailed = f; repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) } }
                     else { error = it.boardMessage(); code = it.boardCode(); PaywallBus.offer(it) { find() } }
                 }
             saving = false
         }
     }
     fun stopWaiting() {
-        job?.cancel(); job = null; saving = false; courtFailed = CourtFail.Stopped; courtWords = null
+        job?.cancel(); job = null; saving = false; courtFailed = CourtFail.Stopped
         scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
     }
 
@@ -288,7 +287,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
             },
         ) {
             val cf = courtFailed
-            if (at == 0 && cf != null) CourtFailPanel(cf, courtWords, onRetry = { find() }, onBack = { courtFailed = null })
+            if (at == 0 && cf != null) CourtFailPanel(cf, onRetry = { find() }, onBack = { courtFailed = null })
             else if (at == 0) {
                 WizardHeading("Find The Case", "The 16 characters on the case's page on eCourts.")
                 WizardTextField("CNR", cnr, { cnr = it.uppercase().filter { ch -> !ch.isWhitespace() }.take(16) }, placeholder = "PBLD010012342026", trailing = { CnrScanButton { cnr = it } })

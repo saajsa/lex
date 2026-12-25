@@ -378,9 +378,9 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
   - Reduced motion makes all of this still.
 - **Waiting on the court** (`CourtWait.kt`): this covers the Add By Case Number search, its CNR fetch, and Add By CNR.
   - After 8 s a note says "The Court's Site Is Slow Just Now". After 20 s it says "Still Waiting On The Court" and offers Stop Waiting, which cancels the call.
-  - A failure the court or the network caused gets its own screen with Try Again and Back. `courtFail` decides which: No Connection (with "Nothing Charged"; only when the request surely never left the phone, `neverSent`, REQ-137), Your Connection Dropped (it may have been sent; no chip), Did Not Answer In Time (a socket timeout), the Site Did Not Answer (5xx, using the server's words) or You Stopped Waiting.
+  - A failure the court or the network caused gets its own screen with Try Again and Back. `courtFail` decides which: No Connection (with "Nothing Charged"; only when the request surely never left the phone, `neverSent`, REQ-137), Your Connection Dropped (it may have been sent; no chip), No Answer Yet (a socket timeout), The Court's Site Is Down (5xx with `ecourts_failed`: nothing charged), Something Went Wrong (any other 5xx: our own server) or You Stopped Waiting.
   - The balance is read again after any of these. Refusals the server words itself (402, a wrong number, an expired lookup) keep their old handling.
-  - All this wording is the app's own proposal and not yet in the KB; it promises no refunds. Order fetch and Import do not use it yet.
+  - The wording is REQ-137 Part D, second round (owner, 25 Dec 2026: "Do not keep the wording long"): at most three short sentences: what, what to do, charged or not. "You won't be charged twice" rests on the server's REQ-137 Part B. Order fetch and Import do not use it yet.
 - **Tests:** `MockupRoundTest`. Phone check: still to do; the AIN065 was locked when the build was installed.
 
 ## Case page: no three-dot menu (owner, 2026-12-20, built, uncommitted)

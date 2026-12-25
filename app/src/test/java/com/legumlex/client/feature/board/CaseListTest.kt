@@ -116,7 +116,7 @@ class PassedNextDateTest {
 
     @Test fun noNextDateSaysWhoIsAwaited() {
         fun c(vararg m: Pair<String, Any?>) = parseCase(mapOf("id" to 1.0, "has_cnr" to true, "read_at" to "2026-11-20 07:00:00", *m))
-        assertEquals("The court registry hasn't given a next date yet. Please allow some time.", noNextDate(c()))
+        assertEquals("Next date isn't updated yet.", noNextDate(c()))
         assertEquals("No next date yet", noNextDate(c("has_cnr" to false)))                   // a hand case
         assertEquals("No next date yet", noNextDate(c("read_at" to null)))                    // the court was not asked yet
         assertEquals("No next date yet", noNextDate(c("decided_on" to "2026-11-19")))         // none is coming

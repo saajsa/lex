@@ -73,11 +73,19 @@ class MockupRoundTest {
         // OkHttp sent it, lost the connection, tried again and found no network: the first failure decides.
         assertEquals(CourtFail.ConnectionBroke, courtFail(java.net.UnknownHostException().apply { addSuppressed(java.net.SocketException("Connection reset")) }))
         assertEquals(CourtFail.NoConnection, courtFail(java.net.ConnectException().apply { addSuppressed(java.net.ConnectException()) }))
-        assertNull(courtFailChip(CourtFail.ConnectionBroke)); assertEquals(
-            "Your Connection Dropped" to "We may have taken credits for this search. Try again soon, and you won't be charged twice for the same case.", courtFailText(CourtFail.ConnectionBroke, null))
+        assertNull(courtFailChip(CourtFail.ConnectionBroke)); assertEquals("Your Connection Dropped" to "Please try again soon. You won't be charged twice.", courtFailText(CourtFail.ConnectionBroke))
+        assertEquals("No Answer Yet" to "Please check back again soon. You won't be charged twice.", courtFailText(CourtFail.NoAnswer))
+        assertEquals("No Connection" to "Please check your connection and try again.", courtFailText(CourtFail.NoConnection))
+        // The court's site is named only when the server says it was the court.
+        assertEquals(CourtFail.CourtDown, serverFail(503, "ecourts_failed"))
+        listOf("ecourts_off", "busy", null).forEach { assertEquals(CourtFail.ServerError, serverFail(503, it)) }
+        assertEquals(CourtFail.ServerError, serverFail(500, null))
+        assertNull(serverFail(422, "cnr")); assertNull(serverFail(402, "insufficient_credits")); assertNull(serverFail(null, null))
+        assertEquals("The Court's Site Is Down" to "Please check back again. You haven't been charged.", courtFailText(CourtFail.CourtDown))
+        assertEquals("Something Went Wrong" to "Please check back again.", courtFailText(CourtFail.ServerError))
+        assertNull(courtFailChip(CourtFail.CourtDown)); assertNull(courtFailChip(CourtFail.ServerError))
+        assertEquals("You Stopped Waiting" to "Nothing was added. If you try again soon, you won't be charged twice.", courtFailText(CourtFail.Stopped))
         assertNull(courtFail(IllegalStateException("refused")))
         assertEquals("Nothing Charged", courtFailChip(CourtFail.NoConnection)); assertNull(courtFailChip(CourtFail.NoAnswer))
-        assertEquals("Words from the server", courtFailText(CourtFail.ServerDown, "Words from the server").second)
-        assertEquals("You Stopped Waiting", courtFailText(CourtFail.Stopped, null).first)
     }
 }

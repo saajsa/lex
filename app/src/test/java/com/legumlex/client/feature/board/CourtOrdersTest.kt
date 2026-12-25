@@ -45,7 +45,7 @@ class CourtOrdersTest {
         assertEquals("Copies from eCourts. A fetched copy is kept: opening it again is free.", ORDERS_LINE)
         assertEquals("Hearings come from eCourts once the case has a CNR.", recordEmpty("hearings", hasCnr = false, loaded = false))
         assertEquals("Update From Court to load orders.", recordEmpty("orders", hasCnr = true, loaded = false))
-        assertEquals("The court registry hasn't listed any yet. Please allow some time.", recordEmpty("hearings", hasCnr = true, loaded = true, awaited = true))
+        assertEquals("Not updated yet. Please check back again.", recordEmpty("hearings", hasCnr = true, loaded = true, awaited = true))
         assertEquals("Hearings come from eCourts once the case has a CNR.", recordEmpty("hearings", hasCnr = false, loaded = true, awaited = true))
         assertEquals("Update From Court to load hearings.", recordEmpty("hearings", hasCnr = true, loaded = false, awaited = true))
         assertEquals("eCourts lists no orders for this case yet.", recordEmpty("orders", hasCnr = true, loaded = true))

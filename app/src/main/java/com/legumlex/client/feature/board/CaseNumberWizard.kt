@@ -221,7 +221,6 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     var code by remember { mutableStateOf<String?>(null) }
     // Owner, 20 Dec 2026: a search or lookup that fails for want of a connection or an answer (or that the counsel stops) shows a screen of its own.
     var courtFailed by remember { mutableStateOf<CourtFail?>(null) }
-    var courtWords by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var tryNo by remember { mutableStateOf(0) }
     var lastCnr by rememberSaveable { mutableStateOf("") }
@@ -315,12 +314,12 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     /** A failure the court caused (no connection, no answer, its site down): its own screen, and the balance read again. True when handled. */
     fun courtFailure(t: Throwable): Boolean {
         val f = courtFail(t) ?: return false
-        courtFailed = f; courtWords = t.boardMessage()
+        courtFailed = f
         scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
         return true
     }
     fun stopWaiting() {
-        job?.cancel(); job = null; saving = false; looking = false; courtFailed = CourtFail.Stopped; courtWords = null
+        job?.cancel(); job = null; saving = false; looking = false; courtFailed = CourtFail.Stopped
         scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
     }
 
@@ -552,7 +551,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                             Spacer(Modifier.height(8.dp))
                             Text(searchFooter(searchTenths), color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
-                        SEARCH -> courtFailed?.let { f -> CourtFailPanel(f, courtWords, onRetry = { search() }, onBack = { courtFailed = null; at = COURT }) } ?: Column {
+                        SEARCH -> courtFailed?.let { f -> CourtFailPanel(f, onRetry = { search() }, onBack = { courtFailed = null; at = COURT }) } ?: Column {
                             SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
                             if (found == null) CourtWaitNote(tryNo) { stopWaiting() }
                         }
@@ -591,7 +590,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                             WizardHeading("Add This Case", "")
                             val l = lookup
                             val cf = courtFailed
-                            if (l == null && cf != null) CourtFailPanel(cf, courtWords, onRetry = { lookupCnr(lastCnr) }, onBack = { courtFailed = null; at = if (found != null) MATCHES else NUMBER })
+                            if (l == null && cf != null) CourtFailPanel(cf, onRetry = { lookupCnr(lastCnr) }, onBack = { courtFailed = null; at = if (found != null) MATCHES else NUMBER })
                             else if (l == null) {
                                 Busy("Fetching The Court Record")
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, BorderColor, RoundedCornerShape(12.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

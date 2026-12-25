@@ -625,7 +625,7 @@ internal fun openNextLine(c: BoardCase, today: java.time.LocalDate): Pair<String
 
 /** The open card's line for a case with no next date: the registry's silence, once the court's record was read; else plain. */
 internal fun noNextDate(c: BoardCase): String =
-    if (c.hasCnr && c.readAt != null && !c.disposed) "The court registry hasn't given a next date yet. Please allow some time." else "No next date yet"
+    if (c.hasCnr && c.readAt != null && !c.disposed) "Next date isn't updated yet." else "No next date yet"
 
 /** The badge above the title: "Last heard 12 Nov" (the year added when it is not this year's); none without a last date. */
 internal fun lastHeardBadge(lastDate: String?, today: java.time.LocalDate): String? =

@@ -24,9 +24,9 @@ class PayFirstTest {
     }
 
     @Test fun aRazorpaySheetThatEndedPromisesNothing() {
-        listOf(0, 2, 99).forEach { assertEquals("Your payment isn't confirmed yet. Please check the invoice before you pay again.", razorpayFailText(it, payFirst = false, lead = false)) }
-        assertEquals("Your payment isn't confirmed yet. Please check your invoices before you pay again.", razorpayFailText(0, payFirst = true, lead = false))
-        assertEquals("Your payment isn't confirmed yet. Please check My Enquiries before you pay again.", razorpayFailText(0, payFirst = true, lead = true))
+        listOf(0, 2, 99).forEach { assertEquals("Payment not confirmed yet. Please check the invoice before paying again.", razorpayFailText(it, payFirst = false, lead = false)) }
+        assertEquals("Payment not confirmed yet. Please check your invoices before paying again.", razorpayFailText(0, payFirst = true, lead = false))
+        assertEquals("Payment not confirmed yet. Please check My Enquiries before paying again.", razorpayFailText(0, payFirst = true, lead = true))
         listOf(3, 6, 7, 8).forEach { assertEquals("The payment page couldn't open. Please try again.", razorpayFailText(it, payFirst = false, lead = false)) }
     }
 
