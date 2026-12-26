@@ -30,6 +30,35 @@ data class PlanPlay(val productId: String, val basePlanIds: Map<String, String>,
 /** One plan on offer (board_plan_catalog): code, name, the server's price (rupees a month incl. GST) and its case cap. */
 data class PlanOffer(val code: String, val name: String, val price: Double, val casesCap: Int)
 
+/** REQ-145 Addition 1: one way to go up, offered to the test counsel before the press. */
+data class PlanWay(val mode: String, val label: String, val text: String)
+
+/** REQ-145: a change from the running plan, as the server words it; [mode] is Play's replacement mode by name. */
+data class PlanChange(val mode: String, val text: String, val warning: String?, val ways: List<PlanWay> = emptyList())
+
+/** REQ-145: a plan on sale (`plans`); [action] is buy, change, own or none; [trialText] is the badge while the trial is open. */
+data class PlanTile(
+    val code: String, val name: String, val price: Double, val priceText: String, val cases: Int, val included: List<String>,
+    val note: String, val recommended: Boolean, val basePlanId: String, val offerId: String?, val trialText: String?,
+    val action: String, val change: PlanChange?, val reason: String? = null,
+)
+
+/** REQ-145: the counsel's running plan (`own`), also when it is off sale; [next] is the server's line on what comes. */
+data class OwnPlan(val code: String, val name: String, val price: Double, val included: List<String>, val next: String?, val again: PlanContinue? = null)
+
+/** `own.continue`: a cancelled plan that still runs goes on again, without a charge for days already paid; also a plan off sale. */
+data class PlanContinue(val basePlanId: String, val mode: String, val button: String, val text: String, val warning: String?)
+
+/** Only with all the server's words and the one mode that charges nothing now. */
+private fun parseContinue(v: Any?): PlanContinue? {
+    val m = v.map()
+    if (m["mode"] != "WITHOUT_PRORATION") return null
+    return PlanContinue(
+        m["base_plan_id"].strOrNull() ?: return null, "WITHOUT_PRORATION", m["button"].strOrNull() ?: return null,
+        m["text"].strOrNull() ?: return null, m["warning"].strOrNull(),
+    )
+}
+
 data class PlanView(
     val code: String?, val name: String?, val price: Double?, val casesCap: Int, val casesUsed: Int?,
     val status: String, val source: String?, val periodEnd: String?, val trialAvailable: Boolean, val trialDays: Int,
@@ -40,7 +69,7 @@ data class PlanView(
     val subscribeRefusal: String? = null, val subscribeRefusalMessage: String? = null,
     /** renews: false once cancelled (it runs to period_end and stops); true when the server leaves it out. */
     val renews: Boolean = true,
-    /** Amendments 5-6: the plan the trial belongs to (the 25-case plan when absent) and what the counsel lacks for it ("verify", "case"). */
+    /** Amendments 5-6: the plan the trial belongs to and what the counsel lacks for it ("verify", "case"). */
     val trialPlan: String? = null, val trialNeeds: List<String> = emptyList(),
     /** state_missing: the counsel's State is not on record; a paid Play purchase is not opened until it is (the trial is unaffected). */
     val stateMissing: Boolean = false,
@@ -48,7 +77,23 @@ data class PlanView(
     val trialOpen: Boolean? = null,
     /** REQ-144: the plan has ended and the checks wait for the counsel's word; what one costs with credits, per "hearing" or "check". */
     val checksStopped: Boolean = false, val checksCost: Int = 0, val checksPer: String = "check",
+    /** REQ-145: null from an older server (the screen then follows [catalog]); empty when nothing is sold. */
+    val plans: List<PlanTile>? = null, val own: OwnPlan? = null, val trialTerms: List<String> = emptyList(),
+    /** True only for the named test counsel: Google's refusals are shown as they came. */
+    val test: Boolean = false,
+    /** Changing plans is after launch: only the server's `changes_open` opens it while a plan runs. */
+    val changesOpen: Boolean = false,
 )
+
+/** A plan that still runs (also cancelled with time left, or waiting for a payment): no second one is sold. */
+internal fun PlanView.running(): Boolean = isLive() || status == "on_hold"
+
+/** The owner's words. */
+internal const val CHANGE_AFTER_CANCEL = "To change your plan, cancel it first. You can choose another when it ends."
+
+/** In place of a renewal date once a payment has failed; null otherwise. */
+internal fun paymentLine(p: PlanView): String? = if (p.status != "grace" && p.status != "on_hold") null
+    else "Your payment failed." + if (p.source == "play") " Put it right in Google Play." else ""
 
 /** Whether a paid Subscribe must wait for the counsel's State. */
 internal fun planNeedsState(p: PlanView, trial: Boolean): Boolean = p.stateMissing && !trial && !p.isLive()
@@ -59,11 +104,6 @@ internal fun trialBarLine(p: PlanView?): String? =
 
 internal const val STATE_NEEDED = "Add your State in your profile before you pay. It decides the GST on your invoice."
 
-internal const val TRIAL_PLAN = "plan25"
-
-/** The plan code the trial is given with: the server's, else the 25-case plan; never the 50-case plan. */
-internal fun PlanView.trialCode(): String = trialPlan?.takeIf { it.isNotBlank() && it != "plan50" } ?: TRIAL_PLAN
-
 /** The trial is on offer: the server says so, nothing is missing, and Play has the offer. */
 internal fun PlanView.trialOn(): Boolean = trialAvailable && trialNeeds.isEmpty() && play?.offerId != null
 
@@ -71,13 +111,13 @@ internal fun PlanView.trialOn(): Boolean = trialAvailable && trialNeeds.isEmpty(
 internal fun PlanView.trialIsOpen(): Boolean = trialBarLine(this) != null
 
 /** The trial's "N Days Free" badge: on the trial plan while the trial is open, ready or not. */
-internal fun PlanView.trialBadgeFor(code: String): Boolean = trialIsOpen() && code == trialCode()
+internal fun PlanView.trialBadgeFor(code: String): Boolean = trialIsOpen() && code == trialPlan
 
 /** What the open trial still needs, from the server's trial_needs only ("verify", "case"); empty when ready or not open. */
 internal fun PlanView.trialStepsLeft(): List<String> = if (trialIsOpen()) trialNeeds.filter { it == "verify" || it == "case" } else emptyList()
 
 /** The trial is shown with this plan only. */
-internal fun PlanView.trialFor(code: String): Boolean = trialOn() && code == trialCode()
+internal fun PlanView.trialFor(code: String): Boolean = trialOn() && code == trialPlan
 
 /** The statuses that hold the plan's benefit (BOARD_PLAN_LIVE). */
 internal fun PlanView.isLive(): Boolean = status in setOf("trial", "active", "grace")
@@ -101,8 +141,9 @@ internal fun planCardState(p: PlanView): String? = if (p.status == "none") null 
 internal fun planCardLine(p: PlanView): String? {
     val on = planDay(p.periodEnd)
     return when {
+        paymentLine(p) != null -> paymentLine(p)
         p.status == "none" -> "You Are On Credits"
-        on.isEmpty() || p.status == "on_hold" -> null
+        on.isEmpty() -> null
         !p.held() -> "Ended $on"
         p.status == "trial" -> if (p.renews) "Trial Ends $on" else "Trial Ends $on, Will Not Renew"
         p.source == "admin" -> "Granted Until $on"
@@ -111,10 +152,17 @@ internal fun planCardLine(p: PlanView): String? {
     }
 }
 
-/** The pill: the larger plan changes, the smaller upgrades, no plan looks at plans. */
+/** The plans the screen shows: a live plan first with its own price (also when off sale), then the server's order. */
+internal fun planList(p: PlanView): List<PlanOffer> {
+    val own = p.code?.takeIf { p.isLive() } ?: return p.catalog
+    val price = p.price ?: return p.catalog
+    return listOf(PlanOffer(own, p.name.orEmpty(), price, p.casesCap)) + p.catalog.filter { it.code != own }
+}
+
+/** The pill: a plan with a larger one on sale upgrades, else it changes; no plan looks at plans. */
 internal fun planCardButton(p: PlanView): String = when {
     !p.held() -> "More Plans"
-    p.code == "plan25" -> "Upgrade"
+    (p.plans?.map { it.cases } ?: p.catalog.map { it.casesCap }).any { it > p.casesCap } -> "Upgrade"
     else -> "Change Plan"
 }
 
@@ -130,9 +178,7 @@ internal fun parsePlan(v: Any?): PlanView? {
     val pl = m["play"].map()
     val play = pl["product_id"].strOrNull()?.let { pid ->
         val raw = pl["base_plan_ids"]
-        // A map {plan50: "plan50-monthly"} as asked; a bare list is matched to the code by prefix (shortcut: drop once the map is live).
-        val ids = (raw as? Map<*, *>)?.entries?.mapNotNull { (k, id) -> (id as? String)?.let { k.toString() to it } }?.toMap()
-            ?: (raw as? List<*>)?.filterIsInstance<String>()?.associateBy { it.substringBefore('-') }.orEmpty()
+        val ids = (raw as? Map<*, *>)?.entries?.mapNotNull { (k, id) -> (id as? String)?.let { k.toString() to it } }?.toMap().orEmpty()
         PlanPlay(pid, ids, pl["offer_id"].strOrNull(), pl["obfuscated_account_id"].str())
     }
     return PlanView(
@@ -153,8 +199,66 @@ internal fun parsePlan(v: Any?): PlanView? {
         checksStopped = m["checks_stopped"] == true, checksCost = m["checks_cost"].int(), checksPer = m["checks_per"].strOrNull() ?: "check",
         trialOpen = m["trial_open"] as? Boolean,
         trialNeeds = (m["trial_needs"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        plans = (m["plans"] as? List<*>)?.mapNotNull { parseTile(it) },
+        own = m["own"].map().let { o ->
+            o["code"].strOrNull()?.let { OwnPlan(it, o["name"].str(), o["price"].amount(), o["included"].strings(), o["next"].map()["text"].strOrNull(), parseContinue(o["continue"])) }
+        },
+        trialTerms = m["trial_terms"].strings(),
+        test = m["test"] == true,
+        changesOpen = m["changes_open"] == true,
     )
 }
+
+private fun Any?.amount(): Double = (this as? Number)?.toDouble() ?: (this as? String)?.toDoubleOrNull() ?: 0.0
+private fun Any?.strings(): List<String> = (this as? List<*>)?.filterIsInstance<String>().orEmpty()
+
+private val MODES = setOf("CHARGE_FULL_PRICE", "WITHOUT_PRORATION")
+
+private fun parseTile(v: Any?): PlanTile? {
+    val m = v.map()
+    val code = m["code"].strOrNull() ?: return null
+    val c = m["change"].map()
+    // Ways the app cannot make are left out; a change with none left to make offers nothing.
+    val ways = (c["ways"] as? List<*>)?.mapNotNull { w ->
+        val x = w.map()
+        x["mode"].strOrNull()?.takeIf { it in MODES }?.let { PlanWay(it, x["label"].str(), x["text"].str()) }
+    }
+    val makeable = if (ways == null) c["mode"].strOrNull() in MODES else ways.isNotEmpty()
+    val change = if (!makeable || c["when"] !in listOf("now", "next") || c["direction"] !in listOf("up", "down")) null
+    else PlanChange(c["mode"].str(), c["text"].str(), c["warning"].strOrNull(), ways.orEmpty())
+    // An unknown action, or a change the app cannot make as described, offers nothing.
+    val action = m["action"].strOrNull()?.takeIf { it == "buy" || it == "own" || (it == "change" && change != null) } ?: "none"
+    return PlanTile(
+        code, m["name"].str(), m["price"].amount(), m["price_text"].str(), m["cases"].int(), m["included"].strings(), m["note"].str(),
+        m["recommended"] == true, m["base_plan_id"].str(), m["offer_id"].strOrNull(), m["trial"].map()["text"].strOrNull(), action, change,
+        m["reason"].strOrNull().takeIf { m["action"] == "none" },
+    )
+}
+
+/** Whether Google Play can sell a tile: not asked yet, no such base plan, another price or currency, or yes. */
+enum class Sale { CHECKING, NOT_IN_PLAY, OTHER_PRICE, OK }
+
+data class TileSale(val sale: Sale, val offer: PlayOffer?, val trial: Boolean, val badge: String?)
+
+/**
+ * The offer behind a tile. A trial shows only when Play has the server's offer with a free first phase: a counsel never taps
+ * a free trial and is charged. No badge while trial steps are still to be done.
+ */
+internal fun tileSale(t: PlanTile, offers: List<PlayOffer>, checked: Boolean, stepsLeft: Boolean): TileSale {
+    val mine = offers.filter { it.basePlanId == t.basePlanId }
+    val free = t.offerId?.let { id -> mine.firstOrNull { it.offerId == id && it.free } }
+    val offer = free ?: mine.firstOrNull { it.offerId == null }
+    val sale = when {
+        !checked -> Sale.CHECKING
+        offer == null -> Sale.NOT_IN_PLAY
+        !priceAgrees(offer, t.price) -> Sale.OTHER_PRICE
+        else -> Sale.OK
+    }
+    val trial = free != null && sale == Sale.OK
+    return TileSale(sale, offer, trial, t.trialText?.takeIf { trial && !stepsLeft })
+}
+
+internal const val CANT_BUY = "This plan can't be bought with this Google account just now."
 
 private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
@@ -163,21 +267,53 @@ internal fun planDay(s: String?): String = BoardDates.parse(s)?.format(DAY).orEm
 internal fun planDay(d: LocalDate): String = d.format(DAY)
 
 /** An offer of the product, reduced to what the choice needs. */
-data class PlayOffer(val basePlanId: String, val offerId: String?, val token: String, val price: String)
+data class PlayOffer(
+    val basePlanId: String, val offerId: String?, val token: String, val price: String, val micros: Long,
+    val currency: String = "INR", val free: Boolean = false,
+)
+
+/** Google's monthly price is the server's; else the plan is not offered. */
+internal fun priceAgrees(o: PlayOffer, serverPrice: Double): Boolean = o.currency == "INR" && o.micros == Math.round(serverPrice * 1_000_000)
 
 /**
- * The offer to buy for a base plan: the server's trial offer while it says a trial is available (and Play has it for this
+ * The offer to buy for a base plan: the server's trial offer when the trial goes with this plan (and Play has it for this
  * user), else the base plan itself. Null when Play has neither.
  */
-internal fun pickOffer(offers: List<PlayOffer>, basePlanId: String, trialOfferId: String?, trialAvailable: Boolean): PlayOffer? {
+internal fun pickOffer(offers: List<PlayOffer>, basePlanId: String, trialOfferId: String?, trial: Boolean): PlayOffer? {
     val mine = offers.filter { it.basePlanId == basePlanId }
-    // The trial offer belongs to the 25-case base plan only (owner, Amendment 5).
-    if (trialAvailable && trialOfferId != null && basePlanId.startsWith(TRIAL_PLAN)) mine.firstOrNull { it.offerId == trialOfferId }?.let { return it }
+    if (trial && trialOfferId != null) mine.firstOrNull { it.offerId == trialOfferId }?.let { return it }
     return mine.firstOrNull { it.offerId == null }
 }
 
 /** What a purchase from Play needs for the server. */
-data class PlayPurchase(val token: String, val products: List<String>, val purchased: Boolean, val acknowledged: Boolean)
+data class PlayPurchase(val token: String, val products: List<String>, val purchased: Boolean, val acknowledged: Boolean, val account: String? = null)
+
+/** Two counsel, one Google account (proposed words). */
+internal const val OTHER_COUNSEL = "This Google account already has a Legum Lex plan for another counsel. Please buy with your own Google account."
+internal const val NOT_CHARGED = " You haven't been charged."
+
+/** A purchase made under another counsel's account id. One without an id is left to the server. */
+private fun PlayPurchase.another(accountId: String) = !account.isNullOrEmpty() && account != accountId
+
+internal fun otherCounsel(list: List<PlayPurchase>, productId: String, accountId: String): Boolean =
+    list.any { productId in it.products && it.another(accountId) }
+
+/**
+ * Before Google's sheet, for a purchase and for a change: asks Play what this Google account holds. Returns why no sheet
+ * opens, else null after [sheet] ran with the running purchase's token (changes only; an ended plan is not listed).
+ */
+internal suspend fun openSheet(
+    owned: suspend () -> List<PlayPurchase>, productId: String, accountId: String, change: Boolean, sheet: (oldToken: String?) -> Unit,
+): String? {
+    val list = owned()
+    if (otherCounsel(list, productId, accountId)) return OTHER_COUNSEL + NOT_CHARGED
+    // Play lists only what still runs: a second plan is never bought over it.
+    val running = list.firstOrNull { it.purchased && productId in it.products }
+    if (!change && running != null) return CHANGE_AFTER_CANCEL
+    val old = if (change) running?.token ?: return CANT_BUY else null
+    sheet(old)
+    return null
+}
 
 fun interface PlanVerifier { suspend fun verify(productId: String, basePlanId: String, token: String): Result<PlanView?> }
 
@@ -186,17 +322,36 @@ fun interface PlanVerifier { suspend fun verify(productId: String, basePlanId: S
  * A pending purchase waits (Play tells us again when it completes); an acknowledged one the server already has.
  * Null when there was nothing to send; else the last answer (a failure is kept, and the next start sends it again).
  */
-internal suspend fun verifyPurchases(list: List<PlayPurchase>, productId: String, basePlanId: String, v: PlanVerifier): Result<PlanView?>? {
+internal suspend fun verifyPurchases(list: List<PlayPurchase>, productId: String, basePlanId: String, accountId: String, v: PlanVerifier): Result<PlanView?>? {
     var last: Result<PlanView?>? = null
     for (p in list) {
-        if (!p.purchased || p.acknowledged || productId !in p.products) continue
+        if (!p.purchased || p.acknowledged || productId !in p.products || p.another(accountId)) continue
         val r = v.verify(productId, basePlanId, p.token)
         if (last == null || last.isSuccess) last = r
     }
     return last
 }
 
-internal fun Purchase.toPlay() = PlayPurchase(purchaseToken, productsList.map { it.productId }, purchaseState == Purchase.PurchaseState.PURCHASED, isAcknowledged)
+internal fun Purchase.toPlay() = PlayPurchase(purchaseToken, productsList.map { it.productId }, purchaseState == Purchase.PurchaseState.PURCHASED, isAcknowledged,
+    accountIdentifiers?.obfuscatedAccountId)
+
+/** Google's answer as it came, for the test counsel. */
+internal fun googleAnswer(code: Int, debug: String): String {
+    val name = when (code) {   // spelled out: the release build may not keep the library's field names
+        BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> "SERVICE_DISCONNECTED"
+        BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED -> "FEATURE_NOT_SUPPORTED"
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE -> "SERVICE_UNAVAILABLE"
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> "BILLING_UNAVAILABLE"
+        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE -> "ITEM_UNAVAILABLE"
+        BillingClient.BillingResponseCode.DEVELOPER_ERROR -> "DEVELOPER_ERROR"
+        BillingClient.BillingResponseCode.ERROR -> "ERROR"
+        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> "ITEM_ALREADY_OWNED"
+        BillingClient.BillingResponseCode.ITEM_NOT_OWNED -> "ITEM_NOT_OWNED"
+        BillingClient.BillingResponseCode.NETWORK_ERROR -> "NETWORK_ERROR"
+        else -> "CODE $code"
+    }
+    return "Google Play: $name. $debug".trim()
+}
 
 /** Google Play's subscription centre for this product (Manage and Cancel are Play's). */
 internal fun playManageUrl(productId: String, pkg: String) =
@@ -237,18 +392,38 @@ class PlayBilling(context: Context) {
         }
     }
 
-    fun launch(activity: Activity, details: ProductDetails, offerToken: String, accountId: String): BillingResult =
-        client.launchBillingFlow(activity, BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offerToken).build()))
-            .setObfuscatedAccountId(accountId)
-            .build())
+    /** [replace]: the running purchase's token and the server's mode, so the plan is changed and no second one is bought. */
+    fun launch(activity: Activity, details: ProductDetails, offerToken: String, accountId: String, replace: Pair<String, String>? = null): BillingResult {
+        val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offerToken)
+        val flow = BillingFlowParams.newBuilder().setObfuscatedAccountId(accountId)
+        if (replace != null) {
+            val (token, mode) = replace
+            product.setSubscriptionProductReplacementParams(
+                BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.newBuilder()
+                    .setOldProductId(details.productId)
+                    .setReplacementMode(
+                        if (mode == "CHARGE_FULL_PRICE") BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.ReplacementMode.CHARGE_FULL_PRICE
+                        else BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.ReplacementMode.WITHOUT_PRORATION,
+                    ).build(),
+            )
+            flow.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(token).build())
+        }
+        return client.launchBillingFlow(activity, flow.setProductDetailsParamsList(listOf(product.build())).build())
+    }
 
     fun end() = client.endConnection()
 }
 
+/** One price format: rupees as the app writes them, another currency as Google writes it. */
+internal fun shownPrice(formatted: String, micros: Long, currency: String): String = if (currency == "INR") planRupees(micros / 1_000_000.0) else formatted
+
 /** The offers of a Play product; the price shown is the recurring phase (the last), as Play formats it. */
 internal fun ProductDetails.offers(): List<PlayOffer> = subscriptionOfferDetails.orEmpty().map { o ->
-    PlayOffer(o.basePlanId, o.offerId, o.offerToken, o.pricingPhases.pricingPhaseList.lastOrNull()?.formattedPrice.orEmpty())
+    val month = o.pricingPhases.pricingPhaseList.lastOrNull()
+    PlayOffer(
+        o.basePlanId, o.offerId, o.offerToken, month?.let { shownPrice(it.formattedPrice, it.priceAmountMicros, it.priceCurrencyCode) }.orEmpty(), month?.priceAmountMicros ?: 0,
+        month?.priceCurrencyCode.orEmpty(), o.pricingPhases.pricingPhaseList.firstOrNull()?.priceAmountMicros == 0L,
+    )
 }
 
 /** On sign-in and app start: owned plan purchases the server has not acknowledged go to the server (restore). */
@@ -262,7 +437,7 @@ object PlanRestore {
         try {
             val repo = BoardRepository(context)
             // A Play purchase does not carry its base plan: blank, the server reads it from Google.
-            verifyPurchases(billing.owned().map { it.toPlay() }, play.productId, "") { pid, bp, t -> repo.planPlay(pid, bp, t) }
+            verifyPurchases(billing.owned().map { it.toPlay() }, play.productId, "", play.accountId) { pid, bp, t -> repo.planPlay(pid, bp, t) }
                 ?.onSuccess { p -> p?.let { BoardHub.setPlan(it) } }
                 ?.onFailure { doneFor = null }
         } finally { billing.end() }

@@ -15,8 +15,17 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - Plan: Turn On Checks after a plan has ended (REQ-144).
 - "Not confirmed yet" on a case whose date the court has not confirmed, with Update From Court at No Charge (REQ-144).
 - "Included" or the credits on paid actions, when the server says (REQ-144).
+- Plan: a plan no longer on sale stays listed first, at its own price, for the counsel who holds it (REQ-145).
+- Plan: a Google account that already holds another counsel's plan is told so before any payment (REQ-145).
+- Plan: a short reason where a change isn't offered, and Manage In Google Play first when a payment has failed (REQ-145).
+- Plan: while a plan runs no second one is sold; to change, cancel first (REQ-145).
+- Plan: continue a cancelled plan that still runs, without paying again for days already paid, when the server offers it (REQ-145).
+- Plan: a failed payment is said as such, in place of a renewal date (REQ-145).
 
 ### Changed
+- Plan: the plans on sale, their prices and "Included" lines come from the server; a free trial shows only when Google Play has it (REQ-145).
+- Plan: names, order and the trial's plan follow the server; a plan whose Google Play price differs is not offered (REQ-145).
+- Add By Case Number: the court step shows the case type once (REQ-145).
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
 - A case with a CNR but no hearings or no next date says that it isn't updated yet (REQ-137).
 - Finding a case: shorter messages when the court is slow, gives no answer or its site is down, and after Stop Waiting. A failure of our own server

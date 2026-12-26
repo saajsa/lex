@@ -138,6 +138,10 @@ internal fun typeInForce(p: SuggestParsed, picked: String): String = p.typeCode.
 
 internal fun caseLabel(type: String, number: String, year: String) = "${type.ifBlank { "?" }}/${number.ifBlank { "?" }}/${year.ifBlank { "?" }}"
 
+/** "CC/52/2025 · Complaint Case"; the type once when it has no longer name. */
+internal fun courtHeading(type: String, number: String, year: String, name: String): String =
+    caseLabel(type, number, year) + if (cnrOf(name) == cnrOf(type)) "" else " · $name"
+
 /** The type's name from the lists the server sent; the code itself when it is in none. */
 internal fun typeName(s: Suggest?, code: String): String =
     ((s?.typesMine.orEmpty()) + (s?.typesOther.orEmpty())).firstOrNull { it.code == code }?.label?.takeIf { it.isNotBlank() } ?: code
@@ -648,7 +652,7 @@ private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Uni
                             }
                         }
                         COURT -> {
-                            WizardHeading("The Court", caseLabel(type, parsed.number, parsed.year) + " · " + typeLabel)
+                            WizardHeading("The Court", courtHeading(type, parsed.number, parsed.year, typeLabel))
                             val sg = courtSug
                             if (courtPhase == 2 && sg == null) {
                                 LegumSecondaryButton("Try Again", { error = null; tries++ })
