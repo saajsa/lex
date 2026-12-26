@@ -84,7 +84,22 @@ data class BoardCase(
     val readAt: String? = null,
     /** eCourts gives a decision date or a disposal (the server's DISPOSED rule). */
     val disposed: Boolean = false,
+    /** REQ-144, all additive (null or false from an older server): a High Court list item's date column in words, and names the court does not show. */
+    val dateText: String? = null,
+    val namesHidden: Boolean = false,
+    val unconfirmed: Unconfirmed? = null,
+    val checkFailedText: String? = null,
+    /** "Last Checked 26 Dec 2026, 10:23 PM", and whose record that was. */
+    val lastChecked: String? = null,
+    val checkedSource: String? = null,
+    /** The price of Update From Court (the case's `actions.read`), sent while plans are on. */
+    val readPrice: Price? = null,
+    /** The High Court's block: only on a High Court case's own read. */
+    val highCourt: HighCourtCase? = null,
 ) {
+    /** What only the case's own read carries, kept when an action's reply replaces the case. */
+    fun keepingRead(from: BoardCase): BoardCase = copy(history = from.history, record = from.record, readPrice = from.readPrice, highCourt = from.highCourt)
+
     /** The court line: the court, then the bench the server names (else the room). */
     val courtLine: String get() = listOf(courtShown, judgeShown).filter { it.isNotBlank() }.joinToString(" · ")
 
@@ -237,6 +252,8 @@ data class CreditsData(
     val quickLoad: List<QuickLoad> = emptyList(),
     val recentSpends: List<RecentSpend> = emptyList(),
     val forecast: Forecast? = null,
+    /** REQ-144: what adding and searching cost this counsel now, in the server's words; null from an older server. */
+    val showAdd: Price? = null, val showSearch: Price? = null,
 )
 
 /** One point of How Credits Work: [key] (result, record, success, worth) picks the app's icon; the words are the server's. */
@@ -287,6 +304,14 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         dateMovedOn = m["date_moved_on"].strOrNull(),
         readAt = m["read_at"].strOrNull(),
         disposed = m["decided_on"].strOrNull() != null || m["disposal"].strOrNull() != null,
+        dateText = m["date_text"].strOrNull(),
+        namesHidden = m["names_hidden"] == true || m["high_court"].map()["names_hidden"] == true,
+        unconfirmed = m["date_unconfirmed"].map().takeIf { it.isNotEmpty() }?.let { Unconfirmed(it["date"].strOrNull(), it["text"].str()) },
+        checkFailedText = m["check_failed_text"].strOrNull(),
+        lastChecked = m["last_checked"].map()["text"].strOrNull(),
+        checkedSource = m["last_checked"].map()["source_label"].strOrNull(),
+        readPrice = parsePrice(m["actions"].map()["read"]),
+        highCourt = parseHighCourt(m["high_court"]),
     )
 }
 
@@ -382,6 +407,8 @@ internal fun parseCredits(d: Map<String, Any?>): CreditsData {
         priceChanges = d["price_changes"].list().map { PriceChange(it["action"].str(), it["label"].str(), it["now"].int(), it["next"].int(), it["from"].str()) },
         creditView = parseCreditView(d["credit_view"]),
         firstLoadMatched = d["first_load_matched"] == true || parseCreditView(d["credit_view"]).firstLoadMatched,
+        showAdd = parsePrice(d["show"].map()["add"]),
+        showSearch = parsePrice(d["show"].map()["search"]),
         card = d["card"].map().takeIf { it.isNotEmpty() }?.let { WalletCard(it["name"].str(), it["enrolment"].str(), it["years"].intOrNull()) },
         quickLoad = d["quick_load"].list().map { QuickLoad(it["credits"].int(), it["price"].dbl(), it["matched"].int(), it["pack"].strOrNull()?.takeIf { k -> k.isNotBlank() }) }.filter { it.credits > 0 },
         recentSpends = d["recent_spends"].list().map { RecentSpend(it["label"].str(), it["case_id"].intOrNull(), it["date"].str(), it["credits"].int()) },

@@ -85,8 +85,12 @@ import java.io.File
 data class BoardOrder(
     val id: Int, val label: String, val date: String?, val kind: String, val state: String, val cost: Int,
     val pages: Int?, val size: Int?, val fetchedAt: String?,
+    /** REQ-144, additive: the price while plans are on; a file the court doesn't show; one file for two orders. */
+    val price: Price? = null, val courtHides: Boolean = false, val oneFile: Boolean = false, val copyId: Int? = null,
 ) {
     /** Kept on the platform: free to open. */
+    /** The order whose kept copy is opened: another one's when the court gives one file for both. */
+    val openId: Int get() = copyId ?: id
     val fetched: Boolean get() = state != "available"
     /** Signed or encrypted: opens on its own, never joined into the combined PDF. */
     val sealed: Boolean get() = state == "signed" || state == "encrypted"
@@ -104,7 +108,14 @@ internal fun parseCourtOrder(m: Map<String, Any?>) = BoardOrder(
     // An unknown or absent state is treated as not fetched: the server then answers the fetch as it sees fit.
     state = m["state"].str().takeIf { it in setOf("available", "on_file", "signed", "encrypted") } ?: "available",
     cost = m["cost"].int(), pages = m["pages"].intOrNull(), size = m["size"].intOrNull(), fetchedAt = m["fetched_at"].strOrNull(),
+    price = parsePrice(m["price"]), courtHides = m["court_hides"] == true, oneFile = m["one_file"] == true, copyId = m["copy_id"].intOrNull(),
 )
+
+/** A second order of the same file takes the kept state of the one that holds the copy, as the web does. */
+private fun sharedCopies(orders: List<BoardOrder>): List<BoardOrder> = orders.map { o ->
+    val kept = o.copyId?.let { id -> orders.firstOrNull { it.id == id } } ?: return@map o
+    o.copy(state = kept.state, pages = kept.pages, price = kept.price ?: o.price)
+}
 
 internal fun parseRecord(d: Map<String, Any?>) = CaseRecord(
     loaded = d["record_loaded"] == true,
@@ -112,7 +123,7 @@ internal fun parseRecord(d: Map<String, Any?>) = CaseRecord(
         BoardListing(it["date"].str(), it["purpose"].str(), it["business"].strOrNull(), it["judge"].str(), it["item"].strOrNull(), it["outcome"].strOrNull(),
             it["next_date"].strOrNull(), it["next_purpose"].str(), it["orders"].list().map(::parseCourtOrder))
     },
-    orders = d["orders"].list().map(::parseCourtOrder),
+    orders = sharedCopies(d["orders"].list().map(::parseCourtOrder)),
 )
 
 internal fun parseOrderFetch(d: Map<String, Any?>) = OrderFetch(d["charged"].int(), d["balance"].int(), parseCourtOrder(d["order"].map()))

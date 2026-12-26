@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,7 +97,24 @@ private val CARD_DARK_KNOB = Color(0xFF141414)
 /** The parties' sizes: 28sp down to 22sp over 2 lines, then 20sp to 16sp over 3; an ellipsis only at the last. */
 internal val PARTY_STEPS = listOf(28 to 2, 26 to 2, 24 to 2, 22 to 2, 20 to 3, 18 to 3, 16 to 3)
 
-internal fun nextPartyStep(i: Int, overflowed: Boolean): Int = if (overflowed && i < PARTY_STEPS.lastIndex) i + 1 else i
+/** How the parties are set: the step of [PARTY_STEPS], and each side as shown ([second] null for a title that is not "A v. B"). */
+internal data class FittedParties(val step: Int, val first: String, val second: String?)
+
+/**
+ * The first step at which the whole title fits its lines. When even the last does not, each side is shortened by itself with "…",
+ * so the second party's name is always there (REQ-144).
+ */
+internal fun fitParties(first: String, second: String?, fits: (step: Int, first: String, second: String?) -> Boolean): FittedParties {
+    PARTY_STEPS.indices.forEach { if (fits(it, first, second)) return FittedParties(it, first, second) }
+    fun cut(s: String, n: Int) = if (s.length <= n) s else s.take(n).trimEnd() + "…"
+    var low = 1
+    var high = maxOf(first.length, second?.length ?: 0)
+    while (low < high) {
+        val mid = (low + high + 1) / 2
+        if (fits(PARTY_STEPS.lastIndex, cut(first, mid), second?.let { cut(it, mid) })) low = mid else high = mid - 1
+    }
+    return FittedParties(PARTY_STEPS.lastIndex, cut(first, low), second?.let { cut(it, low) })
+}
 
 /** A CNR read in its parts, "PBPT 02 000077 2024" (state and district, establishment, number, year); any other form is left as it is. */
 internal fun cnrGrouped(cnr: String): String {
@@ -141,6 +161,26 @@ internal class CaseNotchShape(private val nw: Dp, private val nh: Dp, private va
     }
 }
 
+@Composable
+private fun CardParties(c: BoardCase, modifier: Modifier) {
+    val muted = Color.White.copy(alpha = 0.55f)
+    val pair = if (c.namesHidden) null else partiesOf(c.petitioner, c.respondent, c.title)
+    val one = if (c.namesHidden) NAMES_NOT_SHOWN else c.title.ifBlank { c.cnr }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    fun style(step: Int) = PARTY_STEPS[step].first.let { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = it.sp, lineHeight = (it * 1.18f).sp) }
+    fun text(a: String, b: String?) = if (b == null) AnnotatedString(a) else partiesText(a, b, "", "", muted)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val fit = remember(pair, one, width, density) {
+            fitParties(pair?.first ?: one, pair?.second) { step, a, b ->
+                measurer.measure(text(a, b), style(step), constraints = Constraints(maxWidth = width)).lineCount <= PARTY_STEPS[step].second
+            }
+        }
+        Text(text(fit.first, fit.second), color = Color.White, style = style(fit.step), maxLines = PARTY_STEPS[fit.step].second, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 private const val NOTCH_H = 46
 private const val PILL_H = 38
 private const val KNOB = 30
@@ -180,14 +220,7 @@ internal fun CaseCard(
             Text(c.heading, color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = 6.dp))
             if (!titleRepeatsNumber(c)) {
-                var step by remember(c.id, c.title, c.petitioner, c.respondent) { mutableIntStateOf(0) }
-                val (size, lines) = PARTY_STEPS[step]
-                Text(
-                    partiesText(c, Color.White.copy(alpha = 0.55f)), color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold,
-                    fontSize = size.sp, lineHeight = (size * 1.18f).sp, maxLines = lines, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { r -> step = nextPartyStep(step, r.hasVisualOverflow) },
-                    modifier = Modifier.padding(top = 10.dp),
-                )
+                CardParties(c, Modifier.padding(top = 10.dp))
             }
           }
             Spacer(Modifier.height(16.dp))
@@ -211,7 +244,10 @@ internal fun CaseCard(
             }
         }
     }
-        WatchSwitch(watchOn, watchEnabled, labelW, pillW, onWatch, Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = 0.dp))
+        // REQ-144: a High Court case whose checks have stopped has no switch.
+        if (c.highCourt?.checkStopped == true) Box(Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = PILL_PAD.dp).width(pillW).height(PILL_H.dp).clip(CircleShape).background(Lex.colors.muted),
+            contentAlignment = Alignment.Center) { Text("Stopped", color = Lex.colors.foreground, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+        else WatchSwitch(watchOn, watchEnabled, labelW, pillW, onWatch, Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = 0.dp))
     }
 }
 
@@ -285,7 +321,7 @@ internal val QUICK_REMOVE = Icons.Filled.Delete
  * through), and one button that opens the same answer as Alerts gives ("eCourts Is Right?").
  */
 @Composable
-internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?, onAccept: () -> Unit) {
+internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?, court: String = "eCourts", onAccept: () -> Unit) {
     val red = Lex.colors.danger
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(red.softBg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,11 +333,11 @@ internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?,
             Text(EYE_DIFFER, color = red.softText, style = MaterialTheme.typography.bodySmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            EyeDate("eCourts", BoardDates.long(ecourts), red.softText, false, Modifier.weight(1f))
+            EyeDate(court, BoardDates.long(ecourts), red.softText, false, Modifier.weight(1f))
             Text("vs.", color = red.softText, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp))
             EyeDate("Your Diary", diary?.let { BoardDates.long(it) } ?: "No Date", Lex.colors.secondaryForeground, diary != null, Modifier.weight(1f))
         }
-        LegumPrimaryButton(EYE_ACCEPT, onAccept, Modifier.fillMaxWidth())
+        LegumPrimaryButton(if (court == "eCourts") EYE_ACCEPT else "Accept $court Date", onAccept, Modifier.fillMaxWidth())
     }
 }
 

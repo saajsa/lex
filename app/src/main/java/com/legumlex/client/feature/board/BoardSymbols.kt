@@ -281,7 +281,8 @@ fun OrderColumn(orders: List<BoardOrder>, enabled: Boolean, fetchingId: Int?, on
     val density = androidx.compose.ui.platform.LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val small = MaterialTheme.typography.labelSmall
-    val captions = orders.indices.map { orderCaption(orders, it) }
+    // REQ-144: while plans are on, a copy not yet kept says what it costs ("Included", "4 Credits").
+    val captions = orders.indices.map { i -> orders[i].price?.label?.takeIf { !orders[i].fetched } ?: orderCaption(orders, i) }
     val widest = remember(captions, small) {
         with(density) { captions.maxOfOrNull { measurer.measure(it, small, softWrap = false, maxLines = 1).size.width.toDp().value } ?: 0f }
     }

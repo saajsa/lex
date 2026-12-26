@@ -276,7 +276,7 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     /** Add By Case Number (REQ-109): the lists, and the search itself. */
     suspend fun courts(q: String): Result<List<SearchCourt>> = runCatching { parseCourts(data(api.boardCourts(q))) }
-    suspend fun suggest(q: String, type: String = "", cq: String = "", district: String? = null): Result<Suggest> = runCatching { parseSuggest(data(api.boardCaseNumberSuggest(q, type, "", cq, district))) }
+    suspend fun suggest(q: String, type: String = "", cq: String = "", district: String? = null, high: Int? = null): Result<Suggest> = runCatching { parseSuggest(data(api.boardCaseNumberSuggest(q, type, "", cq, district, high))) }
     suspend fun caseTypes(q: String): Result<List<CaseTypeOption>> = runCatching { parseCaseTypes(data(api.boardCaseTypes(q))) }
     /** A district-wide search sends [district] and no court (REQ-109 A2). */
     suspend fun caseSearch(court: String, caseType: String, number: String, year: String, district: String? = null): Result<CaseSearch> =
@@ -284,6 +284,20 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     /** Add By CNR, step two (free): the case found is added to the diary. */
     suspend fun cnrConfirm(lookupId: String): Result<BoardCase> = runCatching { parseCase(data(api.boardCnrConfirm(lookupId))["case"].map()) }
+
+    // ---- High Court (REQ-144) -----------------------------------------------
+
+    suspend fun highCourt(): Result<HcOffer> = runCatching { parseHcOffer(data(api.boardHighCourt())) }
+
+    suspend fun highCourtFind(type: String, number: String, year: String): Result<HcLookup> = runCatching { parseHcLookup(data(api.boardHighCourtFind(type, number, year))) }
+
+    /** The case added, and the server's sentence about it. */
+    suspend fun highCourtConfirm(lookupId: String): Result<Pair<BoardCase, String>> = runCatching {
+        val d = data(api.boardHighCourtConfirm(lookupId))
+        parseCase(d["case"].map()) to d["message"].str()
+    }
+
+    suspend fun planChecks(): Result<PlanView?> = runCatching { parsePlan(data(api.boardPlanChecks())["credit_view"].map()["plan"]) }
 
     /** A hand-added case (free). Never carries a CNR: the server refuses one. */
     suspend fun handAdd(fields: Map<String, String>): Result<BoardCase> = runCatching { parseCase(data(api.boardCaseAdd(fields - "cnr"))["case"].map()) }

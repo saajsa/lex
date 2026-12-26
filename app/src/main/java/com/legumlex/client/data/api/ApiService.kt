@@ -1172,7 +1172,7 @@ interface ApiService {
 
     /** REQ-109 A1 (free, never calls eCourts): the typed number read into type, number and year, the types to pick from, and the courts that hear the type (diary first). */
     @GET("board/case_number/suggest")
-    suspend fun boardCaseNumberSuggest(@Query("q") q: String, @Query("type") type: String, @Query("court") court: String, @Query("cq") cq: String, @Query("district") district: String? = null): Map<String, Any?>
+    suspend fun boardCaseNumberSuggest(@Query("q") q: String, @Query("type") type: String, @Query("court") court: String, @Query("cq") cq: String, @Query("district") district: String? = null, @Query("high") high: Int? = null): Map<String, Any?>
 
     @GET("board/case_types")
     suspend fun boardCaseTypes(@Query("q") q: String): Map<String, Any?>
@@ -1235,6 +1235,24 @@ interface ApiService {
     /** REQ-118: cancel a trial, admin or website plan (a Play plan: 409 cancel_in_play). */
     @POST("board/plan/cancel")
     suspend fun boardPlanCancel(): Map<String, Any?>
+
+    /** REQ-144: turn the court checks on again with credits, after a plan has ended. 402 insufficient_credits. */
+    @POST("board/plan/checks")
+    suspend fun boardPlanChecks(): Map<String, Any?>
+
+    /** REQ-144: whether the High Court is offered, its case types and what adding costs now. An older server answers 404. */
+    @GET("board/high_court")
+    suspend fun boardHighCourt(): Map<String, Any?>
+
+    /** REQ-144: the court is asked while the call is open (up to a minute; the server's limit is under 90 seconds). */
+    @FormUrlEncoded
+    @Headers("X-Read-Timeout: 95")
+    @POST("board/high_court/find")
+    suspend fun boardHighCourtFind(@Field("case_type") caseType: String, @Field("number") number: String, @Field("year") year: String): Map<String, Any?>
+
+    @FormUrlEncoded
+    @POST("board/high_court/confirm")
+    suspend fun boardHighCourtConfirm(@Field("lookup_id") lookupId: String): Map<String, Any?>
 
     /** REQ-118: a Google Play plan purchase for the server to verify and acknowledge. 409 plan_other_source, 422 play_invalid, 403 not_counsel. */
     @FormUrlEncoded

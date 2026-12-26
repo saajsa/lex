@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.legumlex.client.feature.consultations.apiError
+import com.legumlex.client.ui.components.WizardPlaceholder
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -139,6 +142,28 @@ internal fun caseLabel(type: String, number: String, year: String) = "${type.ifB
 internal fun typeName(s: Suggest?, code: String): String =
     ((s?.typesMine.orEmpty()) + (s?.typesOther.orEmpty())).firstOrNull { it.code == code }?.label?.takeIf { it.isNotBlank() } ?: code
 
+/** The type chip: what was typed and the type's longer name; once when the server has no longer one ("CC", not "CC · CC"). */
+internal fun typeChip(typed: String, code: String, name: String): String = when {
+    code.isBlank() -> typed
+    cnrOf(typed) == cnrOf(name) -> name
+    else -> "$typed · $name"
+}
+
+/** A type's longer name, or null when it only repeats the code. */
+internal fun longName(t: SuggestType): String? = t.label.takeIf { it.isNotBlank() && cnrOf(it) != cnrOf(t.code) }
+
+/** The steps with long lists that can start a paid search: price and refusal stay over the buttons. */
+internal fun pinnedFoot(at: Int): Boolean = at == TYPE || at == COURT
+
+internal fun nextLabelFor(at: Int, cnr: Boolean, phhc: Boolean, findNext: Boolean): String = when {
+    at == NUMBER && phhc -> "Find The Case"
+    at == NUMBER && cnr -> "Add By CNR"
+    findNext -> "Find The Case"
+    at == COURT -> "Search eCourts"
+    at == CONFIRM -> "Add To My Diary"
+    else -> "Next"
+}
+
 internal fun hiddenNote(hidden: Int, type: String) = "$hidden Courts Hidden: They Do Not Hear $type"
 
 /** The headings over the two court groups: "Your Magistrate Courts", "Other Magistrate Courts In Moga". */
@@ -159,8 +184,8 @@ internal fun searchTicks(courtLabel: String, type: String, number: String, year:
     "Connecting To eCourts", if (district.isNotBlank()) "Searching Every Court In $district" else "Searching ${courtLabel.substringBefore(',')}", "Matching $type $number Of $year", "Ranking Against Your Clients",
 )
 
-internal fun matchesHeader(n: Int, cached: Boolean, searchTenths: Int? = null) = "$n ${if (n == 1) "Match" else "Matches"} · " +
-    if (cached) "No Charge Today" else searchTenths?.let { "${tenthsLabel(it)} Credit Used" } ?: "Credits Used"
+internal fun matchesHeader(n: Int, cached: Boolean, searchTenths: Int? = null, included: String? = null) = "$n ${if (n == 1) "Match" else "Matches"} · " +
+    if (cached) "No Charge Today" else included ?: searchTenths?.let { "${tenthsLabel(it)} Credit Used" } ?: "Credits Used"
 
 /** The Court step's footer: the price only when the server sent it (board/home first_steps.search_tenths). */
 internal fun searchFooter(searchTenths: Int?) = (searchTenths?.let { "Search: ${tenthsLabel(it)} Credit · " } ?: "Search: ") + "Repeat Within A Day Free"
@@ -181,16 +206,78 @@ internal fun fieldStep(field: String?, typeNeeded: Boolean): Int = when (field) 
     else -> COURT
 }
 
+/** The High Court's bars: Number, Type, Check (asking and checking), Add. */
+internal fun hcBar(at: Int): Int = when (at) { TYPE -> 1; SEARCH, CONFIRM -> 2; DONE -> 3; else -> 0 }
+
+/** A refused find goes back to the step whose button asked: the number's, or Type when the number named none. */
+internal fun hcRefusedStep(field: String?, typeNeeded: Boolean): Int = if (field != "number" && field != "year" && typeNeeded) TYPE else NUMBER
+
+internal val HC_STEPS = listOf("Number", "Type", "Check", "Add")
+internal const val HC_CNR_LINE = "Please give the case number for a High Court case."
+internal fun highCourtCnr(q: String) = cnrOf(q).startsWith("PHHC")
+
+/** The four ticks of the High Court find. */
+internal fun hcSearchTicks(type: String, number: String, year: String) =
+    listOf("Connecting To The High Court", "Looking For $type $number Of $year", "Reading The Case", "Checking Your Diary")
+
+/**
+ * GET case_number/suggest with high=1 answers in High Court types. A server that does not know high=1 answers in District ones: any code
+ * outside [offered] (GET board/high_court) says so, and the types then come from that list, the often used first.
+ * shortcut: a District answer whose every code is also a High Court one would pass; drop this once every server knows high=1.
+ */
+internal fun hcSuggest(s: Suggest, offered: List<HcType>): Suggest {
+    val codes = offered.map { it.code }.toSet()
+    val p = s.parsed
+    if ((s.typesMine + s.typesOther).all { it.code in codes } && (p.typeCode.isBlank() || p.typeCode in codes)) return s
+    fun row(t: HcType) = SuggestType(t.code, courtCase(t.name), 0)
+    return s.copy(
+        parsed = p.copy(typeCode = p.typeCode.takeIf { it in codes }.orEmpty()),
+        typesMine = offered.filter { it.often }.map(::row), typesOther = offered.filterNot { it.often }.map(::row),
+        levelLabel = "",
+    )
+}
+
+/** "Another Type": the first twelve, or those whose code or name holds the letters typed. */
+internal fun otherTypes(all: List<SuggestType>, q: String): List<SuggestType> {
+    val k = q.trim()
+    return all.filter { k.isEmpty() || it.code.contains(k, true) || it.label.contains(k, true) }.take(12)
+}
+
 // ---- the wizard ---------------------------------------------------------------------------------
 
-@OptIn(ExperimentalLayoutApi::class)
+/** REQ-144: with the High Court offered the counsel first says which court; else (and on an older server) exactly as before. */
 @Composable
 fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)? = null, searchTenths: Int? = null) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
+    var offer by remember { mutableStateOf<HcOffer?>(null) }
+    var path by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) "district" else "") }
+    var picked by rememberSaveable { mutableStateOf("") }
+    // Any failure to ask (an older server answers 404) leaves the District Courts way, which says its own connection errors.
+    LaunchedEffect(Unit) { offer = repo.highCourt().getOrNull() ?: HcOffer(false, emptyList(), null) }
+    val o = offer
+    when {
+        o == null -> WizardDialog(onDismiss = onClose) { WizardFrame("Add By Case Number", listOf(""), 0, ready = false, saving = false, saveLabel = "", error = null,
+            onClose = onClose, onStep = {}, onSave = {}, showActions = false) { com.legumlex.client.ui.components.WizardPlaceholder() } }
+        !o.on -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths)
+        path == "district" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" })
+        path == "high" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" }, hc = o)
+        else -> WizardDialog(onDismiss = onClose) { CourtChoiceFrame(o.courts.first().label, picked, { picked = it }, onClose) { path = picked } }
+    }
+}
+
+/**
+ * The District Courts way, and with [hc] the High Court's: the same steps without District, Court and Matches (one court, one case), its
+ * search being the find. [courtBack]: the High Court is offered, so the court was chosen on a step before this one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)?, searchTenths: Int?, courtBack: (() -> Unit)? = null, hc: HcOffer? = null) {
+    val context = LocalContext.current
+    val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
     val reduced = rememberReducedMotion()
-    var at by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) CONFIRM else DISTRICT) }
+    var at by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) CONFIRM else if (hc != null) NUMBER else DISTRICT) }
     var q by rememberSaveable { mutableStateOf("") }
     var pickedType by rememberSaveable { mutableStateOf("") }
     var court by rememberSaveable { mutableStateOf("") }
@@ -224,6 +311,11 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var tryNo by remember { mutableStateOf(0) }
     var lastCnr by rememberSaveable { mutableStateOf("") }
+    var hcFound by remember { mutableStateOf<HcLookup?>(null) }
+    var hcSays by remember { mutableStateOf("") }
+    var otherQ by rememberSaveable { mutableStateOf("") }
+    val high = if (hc != null) 1 else null
+    fun read(s: Suggest) = if (hc != null) hcSuggest(s, hc.courts.first().types) else s
 
     val parsed = sug?.parsed ?: SuggestParsed("", "", "", "", false)
     val type = typeInForce(parsed, pickedType)
@@ -232,29 +324,39 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     val typeNeeded = typeStepNeeded(parsed)
     // What came from the server is not kept across a recreated screen: the later steps are shown only with what they need.
     val shown = when {
-        at == CONFIRM && lookup != null && added == null -> CONFIRM
+        // A CNR being fetched, its failure or what it found stays on Check, with no district or type needed.
+        at == CONFIRM && added == null && (lookup != null || looking || courtFailed != null) -> CONFIRM
+        hc != null -> when {
+            at == DISTRICT || at == TYPE && !typeNeeded -> NUMBER
+            at == SEARCH && hcFound == null && !saving && courtFailed == null -> NUMBER
+            at == CONFIRM && hcFound == null -> NUMBER
+            at == DONE && added == null -> NUMBER
+            else -> at
+        }
         at > DISTRICT && dist.isBlank() -> DISTRICT
         at == TYPE && !typeNeeded -> COURT
         at >= COURT && type.isBlank() -> NUMBER
         at == SEARCH && found == null && !saving && courtFailed == null -> COURT
         at == MATCHES && found == null -> COURT
-        at == CONFIRM && lookup == null && !looking && courtFailed == null -> if (found == null) COURT else MATCHES
+        at == CONFIRM -> if (found == null) COURT else MATCHES
         at == DONE && added == null -> NUMBER
         else -> at
     }
-    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd) } }
+    var showAdd by remember { mutableStateOf<Price?>(null) }
+    var showSearch by remember { mutableStateOf<Price?>(null) }
+    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd); showAdd = it.showAdd; showSearch = it.showSearch } }
     // The number is read live, about 300 ms after the last key; nothing is shown from a stale answer.
     LaunchedEffect(q) {
         if (q.isBlank()) { sug = null; return@LaunchedEffect }
         delay(300)
-        repo.suggest(q.trim()).onSuccess { sug = it }
+        repo.suggest(q.trim(), high = high).onSuccess { sug = read(it) }
     }
     // The Type step: the counsel's own types first, behind a short shimmer.
     LaunchedEffect(shown == TYPE) {
         if (shown != TYPE) return@LaunchedEffect
         typesBusy = true
         val t0 = System.currentTimeMillis()
-        repo.suggest(q.trim()).onSuccess { sug = it }
+        repo.suggest(q.trim(), high = high).onSuccess { sug = read(it) }
         delay((700 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
         typesBusy = false
     }
@@ -304,8 +406,8 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         tick = 0
         for (ms in longArrayOf(750, 800, 850)) { delay(ms); tick++ }
     }
-    LaunchedEffect(found, tick, at) {
-        if (at == SEARCH && found != null && tick >= 3) { tick = 4; delay(300); at = MATCHES }
+    LaunchedEffect(found, hcFound, tick, at) {
+        if (at == SEARCH && (found != null || hcFound != null) && tick >= 3) { tick = 4; delay(300); at = if (hc != null) CONFIRM else MATCHES }
     }
 
     val closeIt: () -> Unit = { added?.let { onAdded(it.first, it.second) } ?: onClose() }
@@ -323,7 +425,24 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         scope.launch { repo.credits().onSuccess { BoardHub.applyBalance(it.balance) } }
     }
 
+    fun find() {
+        saving = true; error = null; code = null; hcFound = null; lookup = null; courtFailed = null; tryNo++; at = SEARCH
+        job = scope.launch {
+            repo.highCourtFind(type, parsed.number, parsed.year)
+                .onSuccess { hcFound = it; it.balance?.let(BoardHub::applyBalance) }
+                .onFailure {
+                    // The server's own sentence when it sent one; a connection or an answer that never came has its own screen.
+                    if (it is kotlinx.coroutines.CancellationException || it.apiError().message == null && courtFailure(it)) return@onFailure
+                    fail(it)
+                    at = hcRefusedStep(it.boardField(), typeNeeded)
+                    repo.credits().onSuccess { c -> BoardHub.applyBalance(c.balance) }
+                    PaywallBus.offer(it) { find() }
+                }
+            saving = false
+        }
+    }
     fun search() {
+        if (hc != null) return find()
         saving = true; error = null; code = null; found = null; courtFailed = null; tryNo++; at = SEARCH
         job = scope.launch {
             repo.caseSearch(court, type, parsed.number, parsed.year, district = if (court == ANY_COURT) dist else null)
@@ -338,7 +457,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         }
     }
     fun lookupCnr(cnr: String) {
-        looking = true; saving = true; error = null; code = null; lookup = null; courtFailed = null; tryNo++; lastCnr = cnr; at = CONFIRM
+        looking = true; saving = true; error = null; code = null; lookup = null; hcFound = null; courtFailed = null; tryNo++; lastCnr = cnr; at = CONFIRM
         job = scope.launch {
             repo.cnrLookup(cnr)
                 .onSuccess { lookup = it; PaidStash.save(context, it); BoardHub.applyBalance(it.balance) }
@@ -346,8 +465,20 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
             looking = false; saving = false
         }
     }
+    fun confirmFound(f: HcLookup) {
+        saving = true; error = null; code = null
+        scope.launch {
+            repo.highCourtConfirm(f.lookupId)
+                .onSuccess { (case, message) ->
+                    hcSays = message; added = case to (f.balance ?: 0); at = DONE
+                    repo.credits().onSuccess { c -> added = case to c.balance; BoardHub.applyBalance(c.balance) }
+                }
+                .onFailure { fail(it); if (code == "lookup_expired") { hcFound = null; at = NUMBER } }
+            saving = false
+        }
+    }
     fun confirm() {
-        val l = lookup ?: return
+        val l = lookup ?: run { hcFound?.let { confirmFound(it) }; return }
         saving = true; error = null; code = null
         scope.launch {
             repo.cnrConfirm(l.lookupId)
@@ -362,8 +493,8 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     fun back() {
         error = null; code = null; courtFailed = null
         when (shown) {
-            DISTRICT -> onClose()
-            NUMBER -> at = DISTRICT
+            DISTRICT -> courtBack?.invoke() ?: onClose()
+            NUMBER -> if (hc != null) courtBack?.invoke() else at = DISTRICT
             TYPE -> at = NUMBER
             COURT -> at = if (typeNeeded) TYPE else NUMBER
             MATCHES -> at = COURT
@@ -375,22 +506,34 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
         error = null; code = null
         when (shown) {
             DISTRICT -> at = NUMBER
-            NUMBER -> if (parsed.cnr) lookupCnr(cnrOf(q)) else at = if (typeNeeded) TYPE else COURT
-            TYPE -> at = COURT
+            NUMBER -> if (parsed.cnr) lookupCnr(cnrOf(q)) else if (typeNeeded) at = TYPE else if (hc != null) find() else at = COURT
+            TYPE -> if (hc != null) find() else at = COURT
             COURT -> search()
             CONFIRM -> confirm()
         }
     }
 
     val labelFor = if (shown >= COURT && type.isNotBlank()) type else "Type"
+    // REQ-144: a High Court CNR has no District Courts record; the case number is asked for instead.
+    val phhc = hc != null && parsed.cnr && highCourtCnr(q)
+    val findNext = hc != null && (shown == TYPE || shown == NUMBER && !parsed.cnr && !typeNeeded)
+    val price = hc?.price?.text?.takeIf { it.isNotBlank() }
     WizardDialog(onDismiss = { if (!saving) closeIt() }) {
         WizardFrame(
-            title = "Add By Case Number", steps = CASE_NUMBER_STEPS.mapIndexed { i, n -> if (i == 2) labelFor else n }, step = caseNumberBar(shown),
-            ready = when (shown) { DISTRICT -> dist.isNotBlank(); NUMBER -> numberReady(parsed); TYPE -> pickedType.isNotBlank(); COURT -> court.isNotBlank() && courtPhase == 2; CONFIRM -> lookup != null; else -> false },
-            saving = saving && shown != SEARCH, savingLabel = if (shown == CONFIRM) (if (looking) "Fetching…" else "Adding…") else "Searching eCourts…",
-            saveLabel = "Add To My Diary", nextLabel = when { shown == NUMBER && parsed.cnr -> "Add By CNR"; shown == COURT -> "Search eCourts"; else -> "Next" },
+            title = "Add By Case Number",
+            steps = if (hc != null) HC_STEPS.mapIndexed { i, n -> if (i == 1) labelFor else n } else CASE_NUMBER_STEPS.mapIndexed { i, n -> if (i == 2) labelFor else n },
+            step = if (hc != null) hcBar(shown) else caseNumberBar(shown),
+            ready = when (shown) { DISTRICT -> dist.isNotBlank(); NUMBER -> numberReady(parsed) && !phhc; TYPE -> pickedType.isNotBlank(); COURT -> court.isNotBlank() && courtPhase == 2; CONFIRM -> lookup != null || hcFound != null; else -> false },
+            saving = saving && shown != SEARCH, savingLabel = if (shown == CONFIRM) (if (looking) "Fetching…" else "Adding…") else if (hc != null) "Asking The High Court…" else "Searching eCourts…",
+            saveLabel = "Add To My Diary", nextLabel = nextLabelFor(shown, parsed.cnr, phhc, findNext),
             showActions = shown != SEARCH && shown != MATCHES && shown != DONE && courtFailed == null, error = error,
-            onClose = closeIt, onStep = { back() }, onNext = { next() }, onSave = { confirm() },
+            pinFoot = pinnedFoot(shown),
+            footNote = when {
+                shown == TYPE && hc != null -> price
+                shown == COURT -> showSearch?.text?.takeIf { it.isNotBlank() } ?: searchFooter(searchTenths)
+                else -> null
+            },
+            onClose = closeIt, onBackFirst = courtBack?.let { { back() } }, onStep = { back() }, onNext = { next() }, onSave = { confirm() },
         ) {
             AnimatedContent(
                 targetState = shown, modifier = Modifier.fillMaxWidth(), label = "caseNumberStep",
@@ -430,18 +573,19 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                         }
                         NUMBER -> {
                             WizardHeading("The Case Number", "")
-                            WizardTextField("Case Number", q, { q = it }, placeholder = "CC 52/2025")
+                            WizardTextField("Case Number", q, { q = it }, placeholder = if (hc != null) "CR 1234/2026" else "CC 52/2025")
                             FlowRow(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (!parsed.cnr && q.isNotBlank()) {
-                                    if (parsed.type.isNotBlank()) Chip("Type", parsed.type + if (parsed.typeCode.isNotBlank()) " · ${typeName(sug, parsed.typeCode)}" else "", true)
+                                    if (parsed.type.isNotBlank()) Chip("Type", typeChip(parsed.type, parsed.typeCode, typeName(sug, parsed.typeCode)), true)
                                     if (parsed.number.isNotBlank()) Chip("Number", parsed.number, true)
                                     if (parsed.year.isNotBlank()) Chip("Year", parsed.year, true)
                                     if (parsed.type.isBlank()) Chip("Type", "Next: From Your Cases", false)
-                                    if (parsed.typeCode.isNotBlank() && !sug?.levelLabel.isNullOrBlank()) Chip("Court", sug?.levelLabel.orEmpty(), false)
+                                    if (hc == null && parsed.typeCode.isNotBlank() && !sug?.levelLabel.isNullOrBlank()) Chip("Court", sug?.levelLabel.orEmpty(), false)
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            if (parsed.cnr) Pop {
+                            if (phhc) Text(HC_CNR_LINE, color = PrimaryText, fontSize = 14.sp)
+                            else if (parsed.cnr) Pop {
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AccentInk).clickable { next() }.padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -462,6 +606,8 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                     ) { Text(v.toString(), color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                                 }
                             }
+                            // The price stands before the press that asks the court.
+                            if (findNext && parsed.number.isNotBlank()) price?.let { Text(it, color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)) }
                         }
                         TYPE -> {
                             WizardHeading("The Case Type", caseLabel("", parsed.number, parsed.year).removePrefix("?/"))
@@ -473,29 +619,28 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                     Shimmer(Modifier.width(110.dp).height(40.dp), 20.dp); Shimmer(Modifier.width(130.dp).height(40.dp), 20.dp); Shimmer(Modifier.width(90.dp).height(40.dp), 20.dp)
                                 }
                             } else {
-                                if (sg.typesMine.isNotEmpty()) {
-                                    Text("Your Types", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-                                    sg.typesMine.take(5).forEachIndexed { i, t ->
-                                        Cascade(i * 80) { PickCard(pickedType == t.code, { pickedType = t.code }) {
-                                            Text(t.code, Modifier.width(58.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                            Column(Modifier.weight(1f)) {
-                                                Text(t.label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                                Text("${t.count} Of Your Cases", fontSize = 13.sp, modifier = Modifier.graphicsLayer { alpha = .75f })
-                                            }
-                                        } }
-                                    }
+                                val (yours, mostUsed) = sg.typesMine.partition { it.count > 0 }
+                                if (yours.isNotEmpty()) {
+                                    TypeGroup(if (hc != null) "Yours" else "Your Types")
+                                    yours.take(5).forEachIndexed { i, t -> Cascade(i * 80) { TypeCard(t, pickedType == t.code) { pickedType = t.code } } }
+                                }
+                                if (mostUsed.isNotEmpty()) {
+                                    TypeGroup("Most Used")
+                                    mostUsed.take(8).forEachIndexed { i, t -> Cascade(i * 80) { TypeCard(t, pickedType == t.code) { pickedType = t.code } } }
                                 }
                                 if (sg.typesOther.isNotEmpty()) {
-                                    Cascade(260) { Text("Other Types", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) }
+                                    // With the High Court offered the server has the longer lists, so the rest are found by letters, as on the web.
+                                    if (courtBack != null) Box(Modifier.padding(top = 8.dp)) { WizardTextField("Another Type", otherQ, { otherQ = it }, placeholder = "Type a few letters, for example Appeal") }
+                                    else Cascade(260) { TypeGroup("Other Types", Modifier.padding(top = 8.dp)) }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        sg.typesOther.take(12).forEachIndexed { i, t ->
+                                        otherTypes(sg.typesOther, otherQ).forEachIndexed { i, t ->
                                             Cascade(320 + i * 60) {
                                                 val on = pickedType == t.code
                                                 Box(
-                                                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) AccentInk else Surface1)
-                                                        .border(1.dp, if (on) AccentInk else BorderStrong, RoundedCornerShape(20.dp)).clickable { pickedType = t.code }.padding(horizontal = 14.dp),
+                                                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) AccentInk else Surface1)
+                                                        .border(1.dp, if (on) AccentInk else BorderStrong, RoundedCornerShape(20.dp)).clickable { pickedType = t.code }.padding(horizontal = 14.dp, vertical = 8.dp),
                                                     contentAlignment = Alignment.Center,
-                                                ) { Text(if (t.label.isBlank() || t.label == t.code) t.code else "${t.code} · ${t.label}", color = if (on) InverseText else PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                                                ) { Text(longName(t)?.let { "${t.code} · $it" } ?: t.code, color = if (on) InverseText else PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                                             }
                                         }
                                     }
@@ -548,16 +693,17 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                 Cascade(380) { WizardTextField("Search Another Court", cq, { cq = it }, placeholder = "Court or code") }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(searchFooter(searchTenths), color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
-                        SEARCH -> courtFailed?.let { f -> CourtFailPanel(f, onRetry = { search() }, onBack = { courtFailed = null; at = COURT }) } ?: Column {
-                            SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
-                            if (found == null) CourtWaitNote(tryNo) { stopWaiting() }
+                        SEARCH -> courtFailed?.let { f -> CourtFailPanel(f, onRetry = { search() }, onBack = { courtFailed = null; at = if (hc != null) hcRefusedStep(null, typeNeeded) else COURT }) } ?: Column {
+                            if (hc != null) {
+                                SearchingPanel(caseLabel(type, parsed.number, parsed.year), hc.courts.first().label, hcSearchTicks(type, parsed.number, parsed.year), tick, reduced, title = "Asking The High Court")
+                                Text("The court's website takes up to a minute.", color = SecondaryText, fontSize = 13.sp)
+                            } else SearchingPanel(caseLabel(type, parsed.number, parsed.year), courtLabel, searchTicks(courtLabel, type, parsed.number, parsed.year, if (court == ANY_COURT) dist.orEmpty() else ""), tick, reduced, court == ANY_COURT)
+                            if (found == null && hcFound == null) CourtWaitNote(tryNo) { stopWaiting() }
                         }
                         MATCHES -> {
                             val f = found
-                            WizardHeading("Pick The Case", if (f != null) matchesHeader(f.matches.size, f.cached, searchTenths) else "")
+                            WizardHeading("Pick The Case", if (f != null) matchesHeader(f.matches.size, f.cached, searchTenths, showSearch?.takeIf { it.included }?.label) else "")
                             if (f != null) {
                                 Text(caseSearchNote(f.matches.size, f.cached), color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
                                 f.matches.forEachIndexed { i, m ->
@@ -580,7 +726,7 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                     }
                                 }
                                 if (f.matches.isNotEmpty()) Text(
-                                    "Picking a case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
+                                    findLine("Picking", showAdd, cost).replace("Picking this case", "Picking a case"),
                                     color = SecondaryText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp),
                                 )
                                 LegumSecondaryButton(if (f.matches.isEmpty()) "Change The Search" else "None Of These", { error = null; code = null; at = NUMBER }, enabled = !saving)
@@ -590,7 +736,11 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                             WizardHeading("Add This Case", "")
                             val l = lookup
                             val cf = courtFailed
-                            if (l == null && cf != null) CourtFailPanel(cf, onRetry = { lookupCnr(lastCnr) }, onBack = { courtFailed = null; at = if (found != null) MATCHES else NUMBER })
+                            val f = hcFound
+                            if (l == null && f != null) Cascade(0) {
+                                CheckCase(f.title, f.cnr, f.caseType, f.facts.filter { it.second.isNotBlank() }, f.note, !saving) { hcFound = null; error = null; at = NUMBER }
+                            }
+                            else if (l == null && cf != null) CourtFailPanel(cf, onRetry = { lookupCnr(lastCnr) }, onBack = { courtFailed = null; at = if (found != null) MATCHES else NUMBER })
                             else if (l == null) {
                                 Busy("Fetching The Court Record")
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, BorderColor, RoundedCornerShape(12.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -601,18 +751,12 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
                                 }
                                 CourtWaitNote(tryNo) { stopWaiting() }
                             } else Cascade(0) {
-                                Column {
-                                    Text(l.case.title.ifBlank { l.case.cnr }, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("CNR ${l.case.cnr}" + if (l.case.caseType.isNotBlank()) " · ${l.case.caseType}" else "", color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-                                    WizardRows(cnrFacts(l.case, BoardDates.today()))
-                                    Spacer(Modifier.height(14.dp))
-                                    Text(cnrAddLine(l.charged), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                                    Spacer(Modifier.height(14.dp))
-                                    LegumSecondaryButton("Not This Case", { PaidStash.clear(context); lookup = null; error = null; at = if (found != null) MATCHES else NUMBER }, enabled = !saving)
+                                CheckCase(l.case.title.ifBlank { l.case.cnr }, l.case.cnr, l.case.caseType, cnrFacts(l.case, BoardDates.today()), cnrAddLine(l.charged), !saving) {
+                                    PaidStash.clear(context); lookup = null; error = null; at = if (found != null) MATCHES else NUMBER
                                 }
                             }
                         }
-                        else -> DonePanel(added?.first?.nextDate, reduced, if (onOpenCase != null && (added?.first?.id ?: 0) > 0) "Open Case" else "Done") {
+                        else -> DonePanel(added?.first?.nextDate, reduced, if (onOpenCase != null && (added?.first?.id ?: 0) > 0) "Open Case" else "Done", hcSays) {
                             val a = added
                             closeIt()
                             if (a != null && onOpenCase != null && a.first.id > 0) onOpenCase(a.first.id)
@@ -637,6 +781,33 @@ private fun Chip(k: String, v: String, dark: Boolean) = key(k + v) {
             Text(k, color = if (dark) InverseText else SecondaryText, fontSize = 11.sp)
             Text(v, color = if (dark) InverseText else PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun TypeGroup(text: String, modifier: Modifier = Modifier) =
+    Text(text, color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = modifier.padding(bottom = 8.dp))
+
+@Composable
+private fun TypeCard(t: SuggestType, on: Boolean, onClick: () -> Unit) = PickCard(on, onClick) {
+    Text(t.code, Modifier.widthIn(min = 58.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    Column(Modifier.weight(1f)) {
+        longName(t)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+        if (t.count > 0) Text("${t.count} Of Your Cases", fontSize = 13.sp, modifier = Modifier.graphicsLayer { alpha = .75f })
+    }
+}
+
+/** The case the court gave, before it is added: the same for a District Courts CNR and a High Court find. */
+@Composable
+private fun CheckCase(title: String, cnr: String, caseType: String, rows: List<Pair<String, String>>, note: String, enabled: Boolean, onNot: () -> Unit) {
+    Column {
+        Text(title, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("CNR $cnr" + if (caseType.isNotBlank()) " · $caseType" else "", color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        WizardRows(rows)
+        Spacer(Modifier.height(14.dp))
+        Text(note, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(14.dp))
+        LegumSecondaryButton("Not This Case", onNot, enabled = enabled)
     }
 }
 
@@ -706,11 +877,11 @@ private fun Pop(delayMs: Int = 0, content: @Composable () -> Unit) {
 
 /** The search: rings around the scales (the beam sways), the case, a moving bar, four ticks. */
 @Composable
-private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean, wide: Boolean = false) {
+private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean, wide: Boolean = false, title: String = "Searching eCourts") {
     val t = rememberInfiniteTransition(label = "search")
     val ink = AccentInk; val on = InverseText; val gold = DeskYellow
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Searching eCourts" }) {
-        WizardHeading("Searching eCourts", "")
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = title }) {
+        WizardHeading(title, "")
         Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
             repeat(3) { i ->
                 val p = if (reduced) 0.5f else t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, delayMillis = 0, easing = LinearEasing)), label = "ring$i").value
@@ -767,7 +938,7 @@ private fun SearchingPanel(caseText: String, courtName: String, ticks: List<Stri
 
 /** The case is added: a green disc that pops, the next hearing, and the way out. */
 @Composable
-private fun DonePanel(nextDate: String?, reduced: Boolean, label: String, onDone: () -> Unit) {
+private fun DonePanel(nextDate: String?, reduced: Boolean, label: String, says: String = "", onDone: () -> Unit) {
     val pop = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduced) pop.animateTo(1f, tween(400, easing = WizardEase)) }
     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -776,6 +947,7 @@ private fun DonePanel(nextDate: String?, reduced: Boolean, label: String, onDone
         }
         Text("Added To Your Diary", color = PrimaryText, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         BoardDates.parse(nextDate)?.let { Text("Next Hearing ${BoardDates.long(it)}", color = SecondaryText, fontSize = 15.sp) }
+        if (says.isNotBlank()) Text(says, color = SecondaryText, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         LegumSecondaryButton(label, onDone)
     }

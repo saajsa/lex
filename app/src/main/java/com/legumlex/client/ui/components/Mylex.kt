@@ -335,6 +335,7 @@ fun KeyValueRow(
     modifier: Modifier = Modifier,
     mono: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    strong: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -346,6 +347,7 @@ fun KeyValueRow(
             value,
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = if (mono) Mono else null,
+            fontWeight = if (strong) FontWeight.SemiBold else null,
             color = Lex.colors.foreground,
             modifier = Modifier.weight(0.58f),
         )

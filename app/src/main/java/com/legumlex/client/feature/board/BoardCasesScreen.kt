@@ -104,6 +104,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     var refusal by remember { mutableStateOf<String?>(null) }
     var refusalCode by remember { mutableStateOf<String?>(null) }
     var checkCost by remember { mutableStateOf<Int?>(null) }
+    var orderCost by remember { mutableStateOf<Int?>(null) }
     var answering by remember { mutableStateOf<Pair<NeedsEye, DateAnswer>?>(null) }
     var filing by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf<String?>(null) }
@@ -120,10 +121,11 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     val fetchOrder = orderFetcher(getter, onOpened = { _, oid, title -> onOpenOrder(oid, title) }, onChanged = { load() })
     LaunchedEffect(caseId) {
         load()
-        repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck) }
+        repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck); orderCost = shownCost(it.costOrder) }
     }
     val live = savedAt == null
-    val readLabel = if (busy) "Reading The Court Record…" else "Update From Court Now" + (cost?.let { " (${creditsTitle(it)})" } ?: "")
+    val price = c?.let(::readPrice)
+    val readLabel = if (busy) "Reading The Court Record…" else "Update From Court Now" + ((price?.label ?: cost?.let(::creditsTitle))?.let { " ($it)" } ?: "")
     val onRead: (() -> Unit)? = if (live && !busy) ({ refusal = null; confirmRead = true }) else null
     val clearance = com.legumlex.client.ui.navigation.LocalCounselClearance.current
     val shownRefusal = refusal ?: getter.refusal
@@ -149,7 +151,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     busy = true; refusal = null; refusalCode = null; watchShown = !watching
                     scope.launch {
                         // The action's reply has no Date History: the case page is read again so the history stays.
-                        repo.caseEdit(x.id, mapOf("morning_check" to if (x.morningCheck) "0" else "1")).onSuccess { c = it.copy(history = x.history, record = x.record); load() }
+                        repo.caseEdit(x.id, mapOf("morning_check" to if (x.morningCheck) "0" else "1")).onSuccess { c = it.keepingRead(x); load() }
                             .onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() }
                         watchShown = null
                         busy = false
@@ -174,12 +176,13 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                 // Owner, 20 Dec 2026: Needs Your Eye as its own block, the two dates side by side; its button gives the same answer as Alerts.
                 val eyeDate = BoardDates.parse(x.ecourtsDate)
                 if (x.needsEye && eyeDate != null && live) {
-                    EyeBlock(eyeDate, BoardDates.parse(x.nextDate)) {
+                    EyeBlock(eyeDate, BoardDates.parse(x.nextDate), if (x.highCourt != null) "High Court" else "eCourts") {
                         answering = NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate) to DateAnswer.EcourtsRight
                     }
                 }
                 // The quick actions (owner, 20 Dec 2026): Update, Share, File, Details as symbols; Update only where a read can run.
-                val canRead = x.hasCnr && !awaitingApproval()
+                val hc = x.highCourt
+                val canRead = x.hasCnr && !awaitingApproval() && hc == null   // the High Court is asked in the evening
                 CaseQuickActions(listOfNotNull(
                     if (canRead) Triple(QUICK_UPDATE, readLabel, { onRead?.invoke(); Unit }) else null,
                     Triple(QUICK_SHARE, "Share Summary", {
@@ -194,11 +197,18 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     Triple(QUICK_REMOVE, "Remove From Your Diary", { if (live && !busy) confirmRemove = true; Unit }),
                 ))
                 // The hearings carry the next date: its eCourts mark and red rules sit on the top row.
+                if (hc != null) HighCourtSection(x, hc, x.record.orders, enabled = live && !getter.fetching, fetchingId = getter.fetchingId,
+                    onOpen = { o -> onOpenOrder(o.openId, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) },
+                    onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } }, onCase = onNextCase, awaiting = awaitingApproval(), orderCost = orderCost)
+                else {
+                if (x.unconfirmed != null) UnconfirmedCard(x.unconfirmed)
+                x.checkFailedText?.let { NoteLine("$it You haven't been charged.") }
                 CaseRecordSection(x.record, x.hasCnr, readLabel, onRead, enabled = live && !getter.fetching,
                     nextDate = x.nextDate,
                     mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today), disposed = x.disposed,
-                    onOpen = { o -> onOpenOrder(o.id, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
+                    onOpen = { o -> onOpenOrder(o.openId, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -221,7 +231,10 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
         ) {
             Column(Modifier.fillMaxWidth().androidScroll().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Details", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-                LexCard {
+                // A High Court case's details are the server's list on the page itself; only the counsel's own stay here.
+                if (x.highCourt != null) {
+                    if (x.note.isNotBlank()) LexCard { KeyValueRow("Note", x.note) }
+                } else LexCard {
                     KeyValueRow("CNR", cnrLine(x), mono = x.hasCnr)
                     if (x.caseNo.isNotBlank()) KeyValueRow("Case Number", x.caseNo)
                     if (x.caseType.isNotBlank()) KeyValueRow("Case Type", x.caseType)
@@ -230,6 +243,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     if (x.courtShown.isNotBlank()) KeyValueRow("Court", x.courtShown)
                     if (x.judgeShown.isNotBlank()) KeyValueRow("Judge", x.judgeShown)
                     if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
+                    x.unconfirmed?.let { KeyValueRow("Next Date", unconfirmedLine(it)) }
                     BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", BoardDates.long(d)) }
                     BoardDates.parse(x.lastDate)?.let { KeyValueRow("Last Date", BoardDates.long(it)) }
                     x.checkText?.let { KeyValueRow("Court Check", it) }
@@ -243,12 +257,12 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     LegumPrimaryButton("Add The CNR (Free)", { details = false; addingCnr = true }, enabled = !busy && live)
                     LegumSecondaryButton("Set Next Date", { details = false; settingDate = true }, enabled = !busy && live)
                 }
-                DateHistoryCard(x.history, today)
+                if (x.highCourt?.held != true) DateHistoryCard(x.history, today)
             }
         }
     }
     sharing?.let { text -> ShareSummaryDialog(text) { sharing = null } }
-    c?.let { x -> if (filing) FileCaseWizard(x, onClose = { filing = false }, onSaved = { filing = false; c = it.copy(history = x.history, record = x.record) }) }
+    c?.let { x -> if (filing) FileCaseWizard(x, onClose = { filing = false }, onSaved = { filing = false; c = it.keepingRead(x) }) }
 
     answering?.let { (n, a) ->
         DateAnswerDialog(n, a, today, onClose = { answering = null }, onDone = { answering = null; load() })
@@ -261,25 +275,18 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
             busy = true; refusal = null; refusalCode = null
             scope.launch {
                 repo.caseRead(x.id).onSuccess { (nc, bal) ->
-                    c = nc.copy(history = x.history, record = x.record); load()
+                    c = nc.keepingRead(x); load()
                     BoardHub.applyBalance(bal)
                     Toast.makeText(context, "Updated. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
-                }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode(); PaywallBus.offer(it) { readNow() } }
+                }.onFailure {
+                    refusal = it.boardMessage(); refusalCode = it.boardCode(); PaywallBus.offer(it) { readNow() }
+                    // REQ-144: nothing was refreshed, but the case and the balance may have changed.
+                    if (refusalCode == "not_refreshed") { load(); repo.credits().onSuccess { k -> BoardHub.applyBalance(k.balance) } }
+                }
                 busy = false
             }
         }
-        if (confirmRead) AlertDialog(
-            onDismissRequest = { confirmRead = false },
-            title = { Text("Update From Court Now?") },
-            text = { Text("The platform reads this case's record from the court and updates its next date and stage." + (cost?.let { " This costs ${creditsLabel(it)}." } ?: "")) },
-            confirmButton = {
-                TextButton({
-                    confirmRead = false; readNow()
-                }) { Text("Update", color = Lex.colors.foreground) }
-            },
-            dismissButton = { TextButton({ confirmRead = false }) { Text("Cancel", color = Lex.colors.foreground) } },
-            containerColor = Lex.colors.card,
-        )
+        if (confirmRead) ReadConfirm(price, cost, onUpdate = { confirmRead = false; readNow() }, onCancel = { confirmRead = false })
         if (confirmRemove) AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text("Remove From Your Diary?") },
@@ -297,6 +304,25 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
             containerColor = Lex.colors.card,
         )
     }
+}
+
+@Composable
+internal fun ReadConfirm(price: Price?, cost: Int?, onUpdate: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Update From Court Now?") },
+        text = { Text("The platform reads this case's record from the court and updates its next date and stage." + readCostLine(price, cost)) },
+        confirmButton = { TextButton(onUpdate) { Text("Update", color = Lex.colors.foreground) } },
+        dismissButton = { TextButton(onCancel) { Text("Cancel", color = Lex.colors.foreground) } },
+        containerColor = Lex.colors.card,
+    )
+}
+
+/** The confirm's last sentence: the server's price when it sends one ("Included.", "No Charge."), else the credits. */
+internal fun readCostLine(price: Price?, cost: Int?): String = when {
+    price == null -> cost?.let { " This costs ${creditsLabel(it)}." }.orEmpty()
+    price.included -> " ${price.label}."
+    else -> " This costs ${price.label.lowercase()}."
 }
 
 /** Watch Case (owner, 23 Nov 2026: "I was in favour of the toggle"): a real switch, green when on, its line muted; no cost shown. */
@@ -336,7 +362,7 @@ internal fun OverflowMenu(items: List<Pair<String, () -> Unit>>, tint: androidx.
 
 /** "Next: 28 Nov"; a date gone by is not next: "Listed 8 Nov · no new date yet" (owner, 24 Nov 2026); or "No Next Date". */
 internal fun nextLine(c: BoardCase, today: java.time.LocalDate): String {
-    val d = BoardDates.parse(c.nextDate) ?: return "No Next Date"
+    val d = BoardDates.parse(c.nextDate) ?: return dateWords(c) ?: "No Next Date"
     return if (d.isBefore(today)) listedLine(d, today) else "Next: " + BoardDates.short(d, today)
 }
 
@@ -543,7 +569,10 @@ internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Un
             Spacer(Modifier.width(TL_TEXT_GAP.dp))
             // Right: the next date, mirrored ("12" over "DEC"), its mark under it; red when moved or passed; none: a dash, muted.
             Column(Modifier.width(TL_DATE_COL.dp).align(Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (next == null) Text("—", style = MaterialTheme.typography.headlineSmall, color = Lex.colors.mutedForeground)
+                val words = dateWords(c)
+                if (next == null && words != null) Text(words, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), fontWeight = FontWeight.SemiBold,
+                    color = Lex.colors.secondaryForeground, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else if (next == null) Text("—", style = MaterialTheme.typography.headlineSmall, color = Lex.colors.mutedForeground)
                 else {
                     Text(next.dayOfMonth.toString().padStart(2, '0'), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = nextInk)
                     Text(next.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.bodySmall,
@@ -625,7 +654,7 @@ internal fun openNextLine(c: BoardCase, today: java.time.LocalDate): Pair<String
 
 /** The open card's line for a case with no next date: the registry's silence, once the court's record was read; else plain. */
 internal fun noNextDate(c: BoardCase): String =
-    if (c.hasCnr && c.readAt != null && !c.disposed) "Next date isn't updated yet." else "No next date yet"
+    c.unconfirmed?.let(::unconfirmedLine) ?: c.dateText ?: if (c.hasCnr && c.readAt != null && !c.disposed) "Next date isn't updated yet." else "No next date yet"
 
 /** The badge above the title: "Last heard 12 Nov" (the year added when it is not this year's); none without a last date. */
 internal fun lastHeardBadge(lastDate: String?, today: java.time.LocalDate): String? =

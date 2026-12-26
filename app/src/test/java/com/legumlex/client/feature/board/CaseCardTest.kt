@@ -20,9 +20,10 @@ class CaseCardTest {
 
     @Test fun partiesShrinkThenStop() {
         assertEquals(28 to 2, PARTY_STEPS.first()); assertEquals(16 to 3, PARTY_STEPS.last())
-        assertEquals(1, nextPartyStep(0, overflowed = true))
-        assertEquals(0, nextPartyStep(0, overflowed = false))
-        assertEquals(PARTY_STEPS.lastIndex, nextPartyStep(PARTY_STEPS.lastIndex, overflowed = true))
+        // Whole at the first step that fits; else each side cut by itself, and the second party is never lost.
+        assertEquals(FittedParties(2, "Ram", "State"), fitParties("Ram", "State") { step, _, _ -> step >= 2 })
+        val long = fitParties("A".repeat(90), "State of Punjab") { step, a, b -> step == PARTY_STEPS.lastIndex && a.length + b!!.length <= 40 }
+        assertEquals("State of Punjab", long.second); assertEquals("A".repeat(24) + "…", long.first)
     }
 
     @Test fun aHearingCarriesItsBusiness() {

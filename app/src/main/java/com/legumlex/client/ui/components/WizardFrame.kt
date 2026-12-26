@@ -112,6 +112,9 @@ fun WizardFrame(
     showActions: Boolean = true,
     /** Overrides Next on any step (a step that must call the server before moving on). */
     onNext: (() -> Unit)? = null,
+    /** For a long list: the refusal, and [footNote] above it, stay directly over the buttons instead of under the list. */
+    pinFoot: Boolean = false,
+    footNote: String? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val last = step == steps.lastIndex
@@ -138,6 +141,13 @@ fun WizardFrame(
     // While a call is running (a paid read, an import) nothing closes or steps back: the call finishes first.
     val back: () -> Unit = { if (!saving) { if (step == 0) (onBackFirst ?: onClose)() else onStep(step - 1) } }
     BackHandler(onBack = back)
+    val refusal: @Composable () -> Unit = {
+        error?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = StatusDanger.solid, fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp,
+                modifier = Modifier.padding(top = if (pinFoot) 8.dp else 16.dp).bringIntoViewRequester(errorView).focusRequester(errorFocus).focusable()
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Assertive })
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(BodyBg).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,12 +179,11 @@ fun WizardFrame(
                 .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 4.dp.toPx() },
         ) {
             body()
-            error?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(16.dp))
-                Text(it, color = StatusDanger.solid, fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp,
-                    modifier = Modifier.bringIntoViewRequester(errorView).focusRequester(errorFocus).focusable()
-                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Assertive })
-            }
+            if (!pinFoot) refusal()
+        }
+        if (pinFoot) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            footNote?.let { Text(it, color = SecondaryText, fontFamily = Inter, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+            refusal()
         }
         if (showActions) Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 8.dp),
@@ -185,7 +194,7 @@ fun WizardFrame(
                     .padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (step == 0) "Cancel" else "Back", color = PrimaryText, fontFamily = Inter,
+                Text(if (step == 0 && onBackFirst == null) "Cancel" else "Back", color = PrimaryText, fontFamily = Inter,
                     fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
             Row(

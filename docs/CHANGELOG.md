@@ -9,6 +9,13 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Added
+- Add By Case Number asks District Courts or High Court when the High Court is offered, on a screen of two cards; a High Court case then goes through the same wizard as a district case: the number as typed, the type only when needed, the case checked and added (REQ-144).
+- High Court case page: the court's details, listings, orders, registry dates, connected cases and advocates; Court Check state and price in one line (REQ-144).
+- Plan: Turn On Checks after a plan has ended (REQ-144).
+- "Not confirmed yet" on a case whose date the court has not confirmed, with Update From Court at No Charge (REQ-144).
+- "Included" or the credits on paid actions, when the server says (REQ-144).
+
 ### Changed
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
 - A case with a CNR but no hearings or no next date says that it isn't updated yet (REQ-137).
@@ -23,6 +30,7 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - Counsel Home: editing Chambers and Where You Practise on the profile card. They are changed on the website's profile page (REQ-140).
 
 ### Fixed
+- Case page: long party names are set smaller on up to three lines, and the second party is always shown (REQ-144).
 - Calendar and Cause List: a second quick swipe of the week no longer stops the swipe (REQ-137).
 - Finding a case: "Nothing Charged" shows only when the request never left the phone. When the connection breaks on the way, a new message,
   Your Connection Dropped, asks to try again soon and says that nobody is charged twice (REQ-137; needs the server's fix against double

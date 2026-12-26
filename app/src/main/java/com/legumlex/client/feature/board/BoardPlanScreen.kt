@@ -148,6 +148,17 @@ fun BoardPlanScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit = {}, onAdd
         }
     }
 
+    // REQ-144: the web's Turn On Checks, after a plan has ended; refused when the credits don't cover one.
+    fun turnOnChecks() {
+        busy = true; error = null
+        scope.launch {
+            repo.planChecks()
+                .onSuccess { p -> if (p != null) BoardHub.setPlan(p) }
+                .onFailure { e -> error = e.boardMessage(); PaywallBus.offer(e) { turnOnChecks() } }
+            busy = false
+        }
+    }
+
     // Restore Purchase: owned Play purchases the server has not acknowledged go to it (as on sign-in).
     fun restore() {
         val pp = plan?.play ?: return
@@ -179,7 +190,7 @@ fun BoardPlanScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit = {}, onAdd
         val main = plan.catalog.firstOrNull { it.code == "plan50" } ?: plan.catalog.firstOrNull()
         val mainPrice = main?.let { playPrice(it.code) ?: planRupees(it.price) }
         val live = plan.isLive()
-        if (plan.status != "none") item { YourPlan(plan, plan.catalog.firstOrNull { it.code == plan.trialCode() }?.let { playPrice(it.code) ?: planRupees(it.price) }, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel) }
+        if (plan.status != "none" || plan.checksStopped) item { YourPlan(plan, plan.catalog.firstOrNull { it.code == plan.trialCode() }?.let { playPrice(it.code) ?: planRupees(it.price) }, playPrice(plan.code.orEmpty()), cancelling = busy, onCancel = ::cancel, onChecks = ::turnOnChecks) }
         // The selector starts on the counsel's own plan, else the main one.
         val sel = plan.catalog.firstOrNull { it.code == picked } ?: plan.catalog.firstOrNull { live && it.code == plan.code } ?: main ?: return@LazyColumn
         val trial = !live && plan.trialFor(sel.code)
@@ -301,7 +312,7 @@ private fun PlanOption(c: PlanOffer, price: String, selected: Boolean, badge: St
 private var chosenBasePlan: String? = null
 
 @Composable
-private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancelling: Boolean, onCancel: () -> Unit) {
+internal fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancelling: Boolean, onCancel: () -> Unit, onChecks: () -> Unit = {}) {
     var asking by remember { mutableStateOf(false) }
     val trial = p.status == "trial"
     if (asking) AlertDialog(
@@ -350,8 +361,21 @@ private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancell
                 }
                 if (cancelInApp(p)) LegumSecondaryButton(if (trial && p.source == "trial") "Cancel Trial" else "Cancel Plan", { asking = true }, Modifier.padding(top = 6.dp), enabled = !cancelling)
             } else {
-                Text(if (p.status == "none") "You Are On Credits" else "Your ${p.name ?: "Plan"} Ended ${planDay(p.periodEnd)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-                Line("Each Court Check Uses Credits")
+                Text(if (p.status == "none") "You Are On Credits" else "Your ${p.name ?: "Plan"} " + (if (p.status == "on_hold") "Is On Hold" else "Ended ${planDay(p.periodEnd)}"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+                Line(if (p.checksStopped) CHECKS_STOPPED else "Each Court Check Uses Credits")
+                if (p.checksStopped && p.subscribeRefusal == null) {
+                    var turning by remember { mutableStateOf(false) }
+                    if (turning) AlertDialog(
+                        onDismissRequest = { turning = false },
+                        title = { Text("Turn On Checks?") },
+                        text = { Text(checksAsk(p)) },
+                        confirmButton = { TextButton({ turning = false; onChecks() }) { Text("Turn On Checks", color = Lex.colors.foreground) } },
+                        dismissButton = { TextButton({ turning = false }) { Text("Cancel", color = Lex.colors.foreground) } },
+                        containerColor = Lex.colors.card,
+                    )
+                    LegumPrimaryButton("Turn On Checks", { turning = true }, Modifier.padding(top = 6.dp), enabled = !cancelling)
+                    Line(checksPrice(p))
+                }
                 if (p.trialOn()) {
                     Line("${p.trialDays} Days Free, Ends ${planDay(BoardDates.today().plusDays(p.trialDays.toLong()))}")
                     if (mainPrice != null) Line("Then $mainPrice A Month Including GST To Continue")
@@ -364,6 +388,14 @@ private fun YourPlan(p: PlanView, mainPrice: String?, ownPrice: String?, cancell
 
 @Composable
 private fun Line(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
+
+internal const val CHECKS_STOPPED = "Court Checks Have Stopped. Your Cases And Orders Stay Open"
+
+/** "2 Credits A Hearing", and the web's confirm sentence. */
+internal fun checksPrice(p: PlanView): String = "${creditsTitle(p.checksCost)} A ${p.checksPer.replaceFirstChar { it.uppercase() }}"
+
+internal fun checksAsk(p: PlanView): String = "Turn on court checks for your cases? Each " + (if (p.checksPer == "hearing") "hearing with news" else "check") +
+    " costs ${creditsLabel(p.checksCost)}. Nothing is charged now."
 
 private fun casesLabel(n: Int) = "$n ${if (n == 1) "Case" else "Cases"}"
 

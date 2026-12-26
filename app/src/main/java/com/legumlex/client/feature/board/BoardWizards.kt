@@ -210,9 +210,13 @@ internal fun cnrFacts(c: CnrPreview, today: LocalDate): List<Pair<String, String
     "Stage" to c.stage,
 ).filter { it.second.isNotBlank() }
 
+/** The price sentence before a case is looked up: the server's own, else the app's with the credits. */
+internal fun findLine(doing: String, show: Price?, cost: Int?): String = show?.text?.takeIf { it.isNotBlank() }
+    ?: "$doing this case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free."
+
 /** The sentence under the found case, in the web's words. */
 internal fun cnrAddLine(charged: Int) =
-    "Finding this case used ${creditsLabel(charged)}; this is the court's record of it. Adding it to your diary is free."
+    (if (charged > 0) "Finding this case used ${creditsLabel(charged)}; this is" else "This is") + " the court's record of it. Adding it to your diary is free."
 
 @Composable
 fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
@@ -223,6 +227,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
     var cnr by rememberSaveable { mutableStateOf("") }
     var cost by remember { mutableStateOf<Int?>(null) }
     var checkCost by remember { mutableStateOf<Int?>(null) }
+    var show by remember { mutableStateOf<Price?>(null) }
     // REQ-112 A1: a paid lookup is kept (2 h) across rotation, a closed wizard and a dead process.
     var lookup by remember { mutableStateOf(PaidStash.lookup(context)) }
     var saving by remember { mutableStateOf(false) }
@@ -234,7 +239,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
     var courtFailed by remember { mutableStateOf<CourtFail?>(null) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var tryNo by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck) } }
+    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costAdd); checkCost = shownCost(it.costCheck); show = it.showAdd } }
     // The review step needs the lookup; without it (the screen came back after the process died) the CNR step is shown.
     val found = lookup
     val at = if (step == 1 && found == null) 0 else step
@@ -262,7 +267,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
         WizardFrame(
             title = "Add By CNR", steps = listOf("Find", "Add"), step = at, ready = at == 1 || cnr.length == 16,
             saving = saving, savingLabel = if (at == 0) "Reading The Court Record…" else "Adding…", showActions = courtFailed == null,
-            saveLabel = "Add To My Diary", nextLabel = "Find This Case" + (cost?.let { " (${creditsTitle(it)})" } ?: ""),
+            saveLabel = "Add To My Diary", nextLabel = "Find This Case" + ((show?.label ?: cost?.let(::creditsTitle))?.let { " ($it)" } ?: ""),
             error = error, onClose = onClose, onStep = { error = null; code = null; step = it },
             onNext = if (at == 0) ({ find() }) else null,
             onSave = {
@@ -289,7 +294,7 @@ fun CnrWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit) {
                 WizardTextField("CNR", cnr, { cnr = it.uppercase().filter { ch -> !ch.isWhitespace() }.take(16) }, placeholder = "PBLD010012342026", trailing = { CnrScanButton { cnr = it } })
                 note?.let { Text(it, color = PrimaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp)) }
                 Text(
-                    "Finding this case uses ${cost?.let { creditsLabel(it) } ?: "credits"}; you get the court's record of it. Adding it to your diary is free.",
+                    findLine("Finding", show, cost),
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
                 if (saving) CourtWaitNote(tryNo) { stopWaiting() }
@@ -538,14 +543,14 @@ fun ImportFlow(onClose: () -> Unit, onChanged: () -> Unit) {
 }
 
 /** What Not This Case did, said plainly (no call is made; the lookup's credits are kept by the server). */
-internal fun notThisCaseNote(charged: Int) = "Nothing was added. The ${creditsLabel(charged)} used to find it ${if (charged == 1) "is" else "are"} not returned."
+internal fun notThisCaseNote(charged: Int) = if (charged == 0) "Nothing was added." else "Nothing was added. The ${creditsLabel(charged)} used to find it ${if (charged == 1) "is" else "are"} not returned."
 
 // ---- Fetch Again From Court (REQ-051 D4, a kept order) -------------------------------
 
 /** Step 1's words, the web's (board/views/case.php #bcOrderAgain); [cost] from credits.costs.order, "credits" when not known yet. */
-internal fun refetchLine(cost: Int?): String =
+internal fun refetchLine(cost: Int?, included: String? = null): String =
     "We ask the court for this order's copy again and replace the copy you have. Use it when the court may have changed or corrected the order. " +
-        "This uses ${cost?.let { creditsLabel(it) } ?: "credits"}, taken only if the new copy arrives; if it does not, you keep the copy you have."
+        if (included != null) "$included. If the new copy does not arrive, you keep the copy you have." else "This uses ${cost?.let { creditsLabel(it) } ?: "credits"}, taken only if the new copy arrives; if it does not, you keep the copy you have."
 
 /** The toast after a new copy arrived: "New copy kept. 5 credits used. Balance: 40 credits." */
 internal fun refetchDoneLine(r: OrderFetch): String =
@@ -587,7 +592,8 @@ fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onDone: (
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = shownCost(it.costOrder) } }
+    val included = order.price?.takeIf { it.included }?.label
+    LaunchedEffect(Unit) { repo.credits().onSuccess { cost = if (included != null) null else shownCost(order.price?.credits ?: it.costOrder) } }
     // REQ-101: a 402 opens the paywall sheet; once credits are bought the fetch runs again.
     fun fetch() {
         saving = true; error = null; code = null
@@ -611,10 +617,10 @@ fun RefetchWizard(caseId: Int, order: BoardOrder, onClose: () -> Unit, onDone: (
             RefetchPicture()
             if (step == 0) {
                 WizardHeading(orderLabel(order), "")
-                Text(refetchLine(cost), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text(refetchLine(cost, included), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             } else {
                 WizardHeading("Fetch Again?", "")
-                WizardRows(listOfNotNull("Order" to orderLabel(order), cost?.let { "Cost" to creditsTitle(it) }))
+                WizardRows(listOfNotNull("Order" to orderLabel(order), (included ?: cost?.let(::creditsTitle))?.let { "Cost" to it }))
                 Spacer(Modifier.height(12.dp))
                 Text(refetchQuestion(cost), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }

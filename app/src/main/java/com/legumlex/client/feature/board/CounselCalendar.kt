@@ -306,7 +306,8 @@ internal fun timelineNumberLine(c: BoardCase): String = when {
     else -> ""
 }
 
-internal fun partiesText(c: BoardCase, muted: Color): AnnotatedString = partiesText(c.petitioner, c.respondent, c.title, c.cnr, muted)
+internal fun partiesText(c: BoardCase, muted: Color): AnnotatedString =
+    if (c.namesHidden) AnnotatedString(NAMES_NOT_SHOWN) else partiesText(c.petitioner, c.respondent, c.title, c.cnr, muted)
 
 /**
  * One case on the day's timeline. The rail and the node are drawn together here so they always meet: the line runs from the
@@ -330,6 +331,7 @@ internal fun TimelineCase(c: BoardCase, onOpen: () -> Unit, onEye: () -> Unit, f
             Text(partiesText(c, Color(0xFF8A877F)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White)
             c.judgeShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, fontStyle = FontStyle.Italic, color = SheetSoft) }
             c.courtShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = SheetMuted) }
+            c.unconfirmed?.let { Text(NOT_CONFIRMED, fontSize = 12.5.sp, color = SheetSoft) }
             if (eye) Text(
                 "Needs Your Eye", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(EyeRed).clickable(onClick = onEye).padding(horizontal = 8.dp, vertical = 4.dp),

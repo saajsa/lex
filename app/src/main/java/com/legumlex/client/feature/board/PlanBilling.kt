@@ -46,6 +46,8 @@ data class PlanView(
     val stateMissing: Boolean = false,
     /** trial_open: the trial is unused and no plan is live; null from an older server (trial_available stands in). */
     val trialOpen: Boolean? = null,
+    /** REQ-144: the plan has ended and the checks wait for the counsel's word; what one costs with credits, per "hearing" or "check". */
+    val checksStopped: Boolean = false, val checksCost: Int = 0, val checksPer: String = "check",
 )
 
 /** Whether a paid Subscribe must wait for the counsel's State. */
@@ -148,6 +150,7 @@ internal fun parsePlan(v: Any?): PlanView? {
         renews = m["renews"] != false,
         trialPlan = m["trial_plan"].strOrNull(),
         stateMissing = m["state_missing"] == true,
+        checksStopped = m["checks_stopped"] == true, checksCost = m["checks_cost"].int(), checksPer = m["checks_per"].strOrNull() ?: "check",
         trialOpen = m["trial_open"] as? Boolean,
         trialNeeds = (m["trial_needs"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
     )
