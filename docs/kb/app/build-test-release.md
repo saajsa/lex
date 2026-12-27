@@ -13,7 +13,7 @@ Label shorthand: `[CODE path:line]` means `[CODE lex@6c069eb path:line]`.
 | Kotlin | 2.0.21 (kotlin-android + kotlin-compose plugins) | [CODE gradle/libs.versions.toml:3] |
 | Compose BOM | 2024.12.01 | [CODE gradle/libs.versions.toml:4] |
 | compileSdk / minSdk / targetSdk | 36 / 28 / 36 | [CODE app/build.gradle.kts:48,52,53] |
-| versionCode / versionName | 8 / "0.4.1" | [CODE app/build.gradle.kts:54-55] [GIT 08ef6ab 2026-10-23] |
+| versionCode / versionName | 20 / "0.9.5" (2026-12-27) | [CODE app/build.gradle.kts:71-72]; per version: `docs/release-notes/` |
 | JVM target | 17 | [CODE app/build.gradle.kts:125-129] |
 | namespace / applicationId | com.legumlex.client | [CODE app/build.gradle.kts:47,51] |
 | Gradle properties | parallel, caching, configuration cache; nonTransitiveRClass | [CODE gradle.properties] |
@@ -140,4 +140,4 @@ History: the repo arrived without a Gradle wrapper; one was generated and copied
 > "Client App (Lex) now to be maintained with release notes and changelog starting from the last version onwards. All changes and updates to lex will now have to be recorded in changelog and a release note to be updated before every release when the version is bumped for release."
 - Every change adds its line under **Unreleased** in `docs/CHANGELOG.md`, in the same commit.
 - A version bump turns Unreleased into that version and adds `docs/release-notes/<version>.md` in the same commit; the owner reads it before the upload.
-- Commit the source of a release before it is built: 0.9.4 (19) went live from uncommitted work, and its bundle still says 0.9.3. The version in the app and the release name on Google Play must be the same. Next: 0.9.5 (20) or higher.
+- Commit the source of a release before it is built: 0.9.4 (19) went live from uncommitted work, and its bundle still says 0.9.3. The version in the app and the release name on Google Play must be the same. 0.9.5 (20) is prepared (2026-12-27, internal test, owner builds and signs); the next one is 21 or higher.

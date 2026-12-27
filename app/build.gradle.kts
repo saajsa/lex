@@ -68,8 +68,8 @@ android {
         applicationId = "com.legumlex.client"
         minSdk = 28
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.9.3"
+        versionCode = 20
+        versionName = "0.9.5"
 
         vectorDrawables { useSupportLibrary = true }
 

@@ -9,22 +9,16 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+## 0.9.5 (20): 2026-12-27
+
 ### Added
-- Add By Case Number asks District Courts or High Court when the High Court is offered, on a screen of two cards; a High Court case then goes through the same wizard as a district case: the number as typed, the type only when needed, the case checked and added (REQ-144).
-- High Court case page: the court's details, listings, orders, registry dates, connected cases and advocates; Court Check state and price in one line (REQ-144).
-- Plan: Turn On Checks after a plan has ended (REQ-144).
-- "Not confirmed yet" on a case whose date the court has not confirmed, with Update From Court at No Charge (REQ-144).
-- "Included" or the credits on paid actions, when the server says (REQ-144).
-- Plan: a plan no longer on sale stays listed first, at its own price, for the counsel who holds it (REQ-145).
-- Plan: a Google account that already holds another counsel's plan is told so before any payment (REQ-145).
-- Plan: a short reason where a change isn't offered, and Manage In Google Play first when a payment has failed (REQ-145).
-- Plan: while a plan runs no second one is sold; to change, cancel first (REQ-145).
-- Plan: continue a cancelled plan that still runs, without paying again for days already paid, when the server offers it (REQ-145).
-- Plan: a failed payment is said as such, in place of a renewal date (REQ-145).
+- High Court cases: Add By Case Number asks District Courts or High Court on two cards, the same wizard follows, and the case page shows the court's details, listings, orders, connected cases and advocates, with the Court Check state and price. Shown only when the server offers the High Court, which is switched off (REQ-144).
+- "Included" or the credits on paid actions, "Not confirmed yet" with Update From Court at No Charge, and Turn On Checks after a plan has ended, each only when the server says so (REQ-144).
+- Plan: while a plan runs no second one is sold (to change, cancel first), a failed payment is said as such with Manage In Google Play, and a Google account that holds another counsel's plan is told so before any payment (REQ-145).
+- Plan: continue a cancelled plan that still runs, without paying again for days already paid, only when the server offers it (REQ-145).
 
 ### Changed
-- Plan: the plans on sale, their prices and "Included" lines come from the server; a free trial shows only when Google Play has it (REQ-145).
-- Plan: names, order and the trial's plan follow the server; a plan whose Google Play price differs is not offered (REQ-145).
+- Plan: once the server sends the new plans (switched off now), the plans, prices, "Included" lines, names, order and trial come from it; a trial shows only when Google Play has it, a plan whose Google Play price differs is not offered, and a plan off sale stays listed for the counsel who holds it (REQ-145).
 - Add By Case Number: the court step shows the case type once (REQ-145).
 - Counsel Workspace shows the short cause title, "X & Ors. vs. Y & Anr."; the case page's details keep every name (REQ-126, 225df8d).
 - A case with a CNR but no hearings or no next date says that it isn't updated yet (REQ-137).
