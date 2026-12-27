@@ -9,6 +9,12 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Changed
+- Add By Case Number (High Court): the price line before the find says the credits are used even if you don't add the case (REQ-144).
+
+### Fixed
+- Add By Case Number asks District Courts or High Court every time: a lost connection or a server failure shows Try Again instead of opening District Courts (REQ-144).
+
 ## 0.9.5 (20): 2026-12-27
 
 ### Added

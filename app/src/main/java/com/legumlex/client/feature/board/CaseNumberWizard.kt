@@ -247,6 +247,14 @@ internal fun otherTypes(all: List<SuggestType>, q: String): List<SuggestType> {
     return all.filter { k.isEmpty() || it.code.contains(k, true) || it.label.contains(k, true) }.take(12)
 }
 
+/** GET board/high_court. Only an old server (404) means not offered; null: no answer, so it is asked again. A paid lookup waiting resumes anyway. */
+internal fun hcAnswer(r: Result<HcOffer>, paidWaiting: Boolean): HcOffer? =
+    r.getOrNull() ?: HcOffer(false, emptyList(), null).takeIf { paidWaiting || (r.exceptionOrNull() as? retrofit2.HttpException)?.code() == 404 }
+
+/** The price of the High Court find, said before the press: it is charged whether or not the case is added. Included: as the server says it. */
+internal fun hcPriceLine(p: Price): String =
+    if (p.included || p.credits <= 0 || p.text.isBlank() || "even if you don" in p.text) p.text else p.text.trimEnd('.') + ", even if you don't add it."
+
 // ---- the wizard ---------------------------------------------------------------------------------
 
 /** REQ-144: with the High Court offered the counsel first says which court; else (and on an older server) exactly as before. */
@@ -257,12 +265,21 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
     var offer by remember { mutableStateOf<HcOffer?>(null) }
     var path by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) "district" else "") }
     var picked by rememberSaveable { mutableStateOf("") }
-    // Any failure to ask (an older server answers 404) leaves the District Courts way, which says its own connection errors.
-    LaunchedEffect(Unit) { offer = repo.highCourt().getOrNull() ?: HcOffer(false, emptyList(), null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var tries by remember { mutableStateOf(0) }
+    // Which court is asked every time: a question that fails shows why, with Try Again.
+    LaunchedEffect(tries) {
+        val r = repo.highCourt()
+        offer = hcAnswer(r, PaidStash.lookup(context) != null)
+        if (offer == null) failed = r.exceptionOrNull()?.boardMessage()
+    }
     val o = offer
     when {
-        o == null -> WizardDialog(onDismiss = onClose) { WizardFrame("Add By Case Number", listOf(""), 0, ready = false, saving = false, saveLabel = "", error = null,
-            onClose = onClose, onStep = {}, onSave = {}, showActions = false) { com.legumlex.client.ui.components.WizardPlaceholder() } }
+        o == null -> WizardDialog(onDismiss = onClose) { WizardFrame("Add By Case Number", listOf(""), 0, ready = false, saving = false, saveLabel = "", error = failed,
+            onClose = onClose, onStep = {}, onSave = {}, showActions = false) {
+            if (failed == null) com.legumlex.client.ui.components.WizardPlaceholder()
+            else LegumSecondaryButton("Try Again", { failed = null; tries++ })
+        } }
         !o.on -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths)
         path == "district" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" })
         path == "high" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" }, hc = o)
@@ -521,7 +538,7 @@ private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Uni
     // REQ-144: a High Court CNR has no District Courts record; the case number is asked for instead.
     val phhc = hc != null && parsed.cnr && highCourtCnr(q)
     val findNext = hc != null && (shown == TYPE || shown == NUMBER && !parsed.cnr && !typeNeeded)
-    val price = hc?.price?.text?.takeIf { it.isNotBlank() }
+    val price = hc?.price?.let(::hcPriceLine)?.takeIf { it.isNotBlank() }
     WizardDialog(onDismiss = { if (!saving) closeIt() }) {
         WizardFrame(
             title = "Add By Case Number",
