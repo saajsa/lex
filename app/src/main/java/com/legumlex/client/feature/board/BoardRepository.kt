@@ -89,8 +89,8 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
     /** The counsel's Home. */
     suspend fun home(): Result<CounselHome> = runCatching { parseHome(data(api.boardHome())) }
 
-    /** The number listed on each of [n] days from [from]: date (yyyy-MM-dd) to count. */
-    suspend fun days(from: java.time.LocalDate, n: Int = 7): Result<Map<String, Int>> = runCatching { parseDays(data(api.boardDays(BoardDates.api(from), n))) }
+    /** The number listed, and not confirmed, on each of [n] days from [from]: date (yyyy-MM-dd) to count. */
+    suspend fun days(from: java.time.LocalDate, n: Int = 7): Result<Pair<Map<String, Int>, Map<String, Int>>> = runCatching { data(api.boardDays(BoardDates.api(from), n)).let { parseDays(it) to parseDays(it, "not_confirmed") } }
 
     // ---- weak signal --------------------------------------------------------
 

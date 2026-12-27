@@ -224,6 +224,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     var selectedIso by rememberSaveable { mutableStateOf(BoardHub.chosen.value ?: BoardDates.api(today)) }
     val selected = BoardDates.parse(selectedIso) ?: today
     var counts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var marked by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var dayItems by remember { mutableStateOf<List<BoardCase>?>(null) }
     var dayError by remember { mutableStateOf<String?>(null) }
     var daySavedAt by remember { mutableStateOf<Long?>(null) }
@@ -245,7 +246,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     var found by remember { mutableStateOf<List<BoardCase>?>(null) }
     var foundError by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(selectedIso) { BoardHub.choose(selectedIso) }
-    androidx.compose.runtime.LaunchedEffect(weekStart(selected), tick, t) { if (!t.empty) repo.days(weekStart(selected), 7).onSuccess { counts = it } }
+    androidx.compose.runtime.LaunchedEffect(weekStart(selected), tick, t) { if (!t.empty) repo.days(weekStart(selected), 7).onSuccess { counts = it.first; marked = it.second } }
     var loadedFor by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(selectedIso, tick, t) {
         if (t.empty) return@LaunchedEffect
@@ -272,7 +273,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
             // Owner, 24 Nov 2026: no tracked-cases and days-of-checks line above the calendar (days left stay on Credits and in the banners).
             MonthsRow(selected, onPick = { picking = true }, onJump = { selectedIso = BoardDates.api(it) })
             WeekRow(
-                selected, today, counts,
+                selected, today, counts, marked = marked,
                 onPick = { selectedIso = BoardDates.api(it) },
                 onSwipe = { selectedIso = BoardDates.api(shiftWeek(selected, it)) },
             )
@@ -294,7 +295,8 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(sheetHeading(selected, today), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Color.White)
                     Text(
-                        daySubline(counts[selectedIso] ?: dayItems?.size ?: 0, selected == today, BoardDates.checkedLabel(t.checkedAt, today)),
+                        daySubline(counts[selectedIso] ?: dayItems?.count { it.dateMark == null } ?: 0, selected == today, BoardDates.checkedLabel(t.checkedAt, today),
+                            marked[selectedIso] ?: dayItems?.count { it.dateMark != null } ?: 0),
                         fontSize = 12.sp, color = Color(0xFFA3A19A),
                     )
                 }

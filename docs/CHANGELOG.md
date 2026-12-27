@@ -9,6 +9,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Added
+- A date the court has withdrawn stays on its day, marked as the server words it, and is counted apart from listed cases (REQ-149).
+
 ### Changed
 - Add By Case Number (High Court): the price line before the find says the credits are used even if you don't add the case (REQ-144).
 

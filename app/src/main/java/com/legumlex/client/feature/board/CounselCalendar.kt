@@ -96,16 +96,22 @@ private fun plural(n: Int, one: String, many: String) = if (n == 1) one else man
 
 internal fun listedText(n: Int): String = "${creditsText(n)} ${plural(n, "case", "cases")} listed"
 
+/** REQ-149: cases on a withdrawn date are counted apart from the listed ones. */
+internal fun notConfirmedText(n: Int): String = "${creditsText(n)} not confirmed by the court"
+
 /** "3 cases · eCourts checked 7:05 AM": the checked time only on today. */
-internal fun daySubline(count: Int, isToday: Boolean, checked: String?): String =
-    "${creditsText(count)} ${plural(count, "case", "cases")}" + if (isToday && checked != null) " · eCourts checked $checked" else ""
+internal fun daySubline(count: Int, isToday: Boolean, checked: String?, notConfirmed: Int = 0): String = listOfNotNull(
+    "${creditsText(count)} ${plural(count, "case", "cases")}".takeIf { count > 0 || notConfirmed == 0 },
+    notConfirmed.takeIf { it > 0 }?.let(::notConfirmedText),
+    "eCourts checked $checked".takeIf { isToday && checked != null },
+).joinToString(" · ")
 
 /** The slim line under the day's cases. */
 internal fun eyeText(n: Int): String = if (n == 1) "1 date needs your eye" else "${creditsText(n)} dates need your eye"
 
-/** board/days: the number listed on each date, zeros included. */
-internal fun parseDays(d: Map<String, Any?>): Map<String, Int> =
-    d["days"].list().associate { it["date"].str() to it["listed"].int() }
+/** board/days: the number listed (or [key] "not_confirmed") on each date, zeros included. */
+internal fun parseDays(d: Map<String, Any?>, key: String = "listed"): Map<String, Int> =
+    d["days"].list().associate { it["date"].str() to it[key].int() }
 
 /** The two parties of a case: the petitioner and respondent when the server names both, else the title split at "v." / "vs" / "v/s". */
 internal fun parties(c: BoardCase): Pair<String, String>? = partiesOf(c.petitioner, c.respondent, c.title)
@@ -186,7 +192,7 @@ internal fun MonthsRow(date: LocalDate, onPick: () -> Unit, onJump: ((LocalDate)
  * or springs back; a tap picks a date. Letters, dates, the chosen day as a black pill, a dot under each day that has cases.
  */
 @Composable
-internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, Int>, onPick: (LocalDate) -> Unit, onSwipe: (Int) -> Unit) {
+internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, Int>, onPick: (LocalDate) -> Unit, onSwipe: (Int) -> Unit, marked: Map<String, Int> = emptyMap()) {
     val still = rememberReducedMotion()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val shift = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -230,7 +236,7 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
             // Three weeks side by side: the one before, the chosen one, the one after; the row slides between them.
             listOf(-1, 0, 1).forEach { k ->
                 val wk = shiftWeek(currentSelected, k)
-                WeekDays(wk, selected = if (k == 0) selected else null, today = today, counts = counts, onPick = onPick,
+                WeekDays(wk, selected = if (k == 0) selected else null, today = today, counts = counts, marked = marked, onPick = onPick,
                     modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = k * widthPx + shift.value })
             }
         }
@@ -238,7 +244,7 @@ internal fun WeekRow(selected: LocalDate, today: LocalDate, counts: Map<String, 
 }
 
 @Composable
-private fun WeekDays(any: LocalDate, selected: LocalDate?, today: LocalDate, counts: Map<String, Int>, onPick: (LocalDate) -> Unit, modifier: Modifier) {
+private fun WeekDays(any: LocalDate, selected: LocalDate?, today: LocalDate, counts: Map<String, Int>, marked: Map<String, Int>, onPick: (LocalDate) -> Unit, modifier: Modifier) {
     Row(modifier.height(58.dp), verticalAlignment = Alignment.Top) {
         weekDays(any).forEach { d ->
             val on = d == selected
@@ -258,7 +264,10 @@ private fun WeekDays(any: LocalDate, selected: LocalDate?, today: LocalDate, cou
                         d.dayOfMonth.toString(), fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp),
                         color = if (d == today) Lex.colors.foreground else if (listed) Lex.colors.foreground else Lex.colors.mutedForeground,
                     )
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(if (listed) Color(0xFF1D1D1B) else Color.Transparent))
+                    // REQ-149: a ring where the day holds only cases the court has not confirmed.
+                    val ring = !listed && (marked[BoardDates.api(d)] ?: 0) > 0
+                    Box(Modifier.size(if (ring) 7.dp else 5.dp).clip(CircleShape).background(if (listed) Color(0xFF1D1D1B) else Color.Transparent)
+                        .then(if (ring) Modifier.border(1.dp, Color(0xFF1D1D1B), CircleShape) else Modifier))
                 }
             }
         }
@@ -331,7 +340,7 @@ internal fun TimelineCase(c: BoardCase, onOpen: () -> Unit, onEye: () -> Unit, f
             Text(partiesText(c, Color(0xFF8A877F)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White)
             c.judgeShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, fontStyle = FontStyle.Italic, color = SheetSoft) }
             c.courtShown.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = SheetMuted) }
-            c.unconfirmed?.let { Text(NOT_CONFIRMED, fontSize = 12.5.sp, color = SheetSoft) }
+            (c.dateMark ?: c.unconfirmed?.let { NOT_CONFIRMED })?.let { Text(it, fontSize = 12.5.sp, color = SheetSoft) }
             if (eye) Text(
                 "Needs Your Eye", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(EyeRed).clickable(onClick = onEye).padding(horizontal = 8.dp, vertical = 4.dp),

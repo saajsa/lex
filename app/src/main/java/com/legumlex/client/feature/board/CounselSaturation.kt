@@ -89,7 +89,7 @@ internal fun SaturationCard(w: HomeWeek, today: String, modifier: Modifier = Mod
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cause-List Saturation", fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.75f))
         Text("$pct%", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
-        Text(busy?.let { "Busiest: ${full(it.date)}, ${dayPercent(it.listed, w.capacity)}%" } ?: "Nothing Listed This Week", fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+        Text(busy?.let { "Busiest: ${full(it.date)}, ${dayPercent(it.listed, w.capacity)}%" } ?: w.days.sumOf { it.notConfirmed }.let { n -> if (n > 0) notConfirmedText(n) else "Nothing Listed This Week" }, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
         if (fracs.isNotEmpty()) Canvas(Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp).clearAndSetSemantics { }) {
             val n = fracs.size; val top = 8.dp.toPx(); val h = size.height - top
             for (g in 0..3) { val y = top + h * g / 3f; drawLine(onInk.copy(alpha = 0.1f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
@@ -112,7 +112,7 @@ internal fun SaturationCard(w: HomeWeek, today: String, modifier: Modifier = Mod
                 val p = dayPercent(d.listed, w.capacity)
                 val cur = d.date == today
                 Text(d.day.take(1), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal, color = if (cur) CounselGold else muted, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "${full(d.date)}: $p%, ${d.listed} listed" })
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "${full(d.date)}: $p%, ${d.listed} listed" + if (d.notConfirmed > 0) ", ${notConfirmedText(d.notConfirmed)}" else "" })
             }
         }
     }

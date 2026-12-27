@@ -202,6 +202,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } }, onCase = onNextCase, awaiting = awaitingApproval(), orderCost = orderCost)
                 else {
                 if (x.unconfirmed != null) UnconfirmedCard(x.unconfirmed)
+                markedDateLine(x)?.let { LexCard { KeyValueRow("Next Date", it, strong = true) } }
                 x.checkFailedText?.let { NoteLine("$it You haven't been charged.") }
                 CaseRecordSection(x.record, x.hasCnr, readLabel, onRead, enabled = live && !getter.fetching,
                     nextDate = x.nextDate,
@@ -244,7 +245,7 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     if (x.judgeShown.isNotBlank()) KeyValueRow("Judge", x.judgeShown)
                     if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
                     x.unconfirmed?.let { KeyValueRow("Next Date", unconfirmedLine(it)) }
-                    BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", BoardDates.long(d)) }
+                    BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", markedDateLine(x) ?: BoardDates.long(d)) }
                     BoardDates.parse(x.lastDate)?.let { KeyValueRow("Last Date", BoardDates.long(it)) }
                     x.checkText?.let { KeyValueRow("Court Check", it) }
                     x.check?.let { KeyValueRow("Last Check", it.label + (BoardDates.parse(it.forDate)?.let { d -> " for ${BoardDates.short(d, today)}" } ?: "")) }
@@ -363,10 +364,13 @@ internal fun OverflowMenu(items: List<Pair<String, () -> Unit>>, tint: androidx.
 /** "Next: 28 Nov"; a date gone by is not next: "Listed 8 Nov · no new date yet" (owner, 24 Nov 2026); or "No Next Date". */
 internal fun nextLine(c: BoardCase, today: java.time.LocalDate): String {
     val d = BoardDates.parse(c.nextDate) ?: return dateWords(c) ?: "No Next Date"
-    return if (d.isBefore(today)) listedLine(d, today) else "Next: " + BoardDates.short(d, today)
+    return (if (d.isBefore(today)) listedLine(d, today) else "Next: " + BoardDates.short(d, today)) + (c.dateMark?.let { " · $it" } ?: "")
 }
 
 const val NO_NEW_DATE = "no new date yet"
+
+/** REQ-149: "Tue, 12 Jan 2027 · Not confirmed by the court"; null without a mark. */
+internal fun markedDateLine(c: BoardCase): String? = c.dateMark?.let { k -> BoardDates.parse(c.nextDate)?.let { "${BoardDates.long(it)} · $k" } ?: k }
 
 /**
  * The one wording for a next date that has passed with no new one recorded, wherever the counsel workspace shows a next date
@@ -578,6 +582,8 @@ internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Un
                     Text(next.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold, color = if (red) nextInk else Lex.colors.secondaryForeground)
                     if (next.year != today.year) Text("${next.year}", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
+                    c.dateMark?.let { Text(it, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), fontWeight = FontWeight.SemiBold,
+                        color = Lex.colors.secondaryForeground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     dateMark(c, today)?.let { Spacer(Modifier.height(4.dp)); SymbolIcon(it, 14.dp) }
                 }
             }

@@ -108,13 +108,14 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
     val context = LocalContext.current
     var day by remember { mutableStateOf(date) }
     var counts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var marked by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var format by remember { mutableStateOf<BoardFormat?>(null) }
     val repo = remember { BoardRepository(context) }
     var state by remember { mutableStateOf<SheetState>(SheetState.Loading) }
     var tick by remember { mutableStateOf(0) }
 
     val chosen = BoardDates.parse(day) ?: BoardDates.today()
-    LaunchedEffect(weekStart(chosen)) { repo.days(weekStart(chosen), 7).onSuccess { counts = it } }
+    LaunchedEffect(weekStart(chosen)) { repo.days(weekStart(chosen), 7).onSuccess { counts = it.first; marked = it.second } }
     LaunchedEffect(day) { repo.day(day).onSuccess { format = it.format } }
 
     LaunchedEffect(day, tick) {
@@ -156,7 +157,7 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
       Column(Modifier.fillMaxSize().padding(inner)) {
         // REQ-108: the Calendar's week row (tap a date, swipe for another week) in place of the arrows and the date picker.
         Box(Modifier.fillMaxWidth().background(Lex.colors.background).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            WeekRow(chosen, BoardDates.today(), counts, onPick = { day = BoardDates.api(it) }, onSwipe = { day = BoardDates.api(shiftWeek(chosen, it)) })
+            WeekRow(chosen, BoardDates.today(), counts, marked = marked, onPick = { day = BoardDates.api(it) }, onSwipe = { day = BoardDates.api(shiftWeek(chosen, it)) })
         }
         FormatLine(format)
         val inner = PaddingValues(0.dp)

@@ -88,6 +88,8 @@ data class BoardCase(
     val dateText: String? = null,
     val namesHidden: Boolean = false,
     val unconfirmed: Unconfirmed? = null,
+    /** REQ-149: the server's words for a date the court has withdrawn; the date stays, and is shown with them. */
+    val dateMark: String? = null,
     val checkFailedText: String? = null,
     /** "Last Checked 26 Dec 2026, 10:23 PM", and whose record that was. */
     val lastChecked: String? = null,
@@ -277,7 +279,8 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         court = m["court"].str(),
         courtKey = m["court_key"].str(),
         room = m["room"].str(),
-        stage = m["stage"].str(),
+        // Day and range answers begin `stage` with the mark; it is shown once, by the date.
+        stage = m["date_mark"].strOrNull().let { k -> if (k == null) m["stage"].str() else m["stage"].str().removePrefix(k).removePrefix(" · ") },
         nextDate = m["next_date"].strOrNull(),
         lastDate = m["last_date"].strOrNull(),
         note = m["note"].str(),
@@ -307,6 +310,7 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         dateText = m["date_text"].strOrNull(),
         namesHidden = m["names_hidden"] == true || m["high_court"].map()["names_hidden"] == true,
         unconfirmed = m["date_unconfirmed"].map().takeIf { it.isNotEmpty() }?.let { Unconfirmed(it["date"].strOrNull(), it["text"].str()) },
+        dateMark = m["date_mark"].strOrNull()?.takeIf { it.isNotBlank() },
         checkFailedText = m["check_failed_text"].strOrNull(),
         lastChecked = m["last_checked"].map()["text"].strOrNull(),
         checkedSource = m["last_checked"].map()["source_label"].strOrNull(),
@@ -519,6 +523,7 @@ data class HomeTiles(
     val ongoing: Int, val criminal: Int, val civil: Int, val ni: Int, val unknown: Int,
     val hearings: Int, val busiestDate: String?, val busiestCount: Int,
     val datesCaught: Int, val disposedThisYear: Int, val oldestRunningYear: Int?,
+    val notConfirmed: Int = 0,
 )
 
 /** One slice of the practice mix: the specialty's label, its share of the counsel's cases in percent, and its side (civil, criminal, both; anything else is read as unknown). */
@@ -531,7 +536,7 @@ data class HomeLean(val side: String, val title: String, val civil: Int, val cri
 data class HomeSpecialty(val lean: HomeLean?, val mix: List<MixShare>, /** The trade line ("Civil Litigator (Suits)"), only once the server names it (from 10 classified cases). */ val trade: String = "")
 
 /** One day of this week from `analytics.week.days`: the ISO [date], the server's short [day] name and the cases [listed] on it. */
-data class WeekDay(val date: String, val day: String, val listed: Int)
+data class WeekDay(val date: String, val day: String, val listed: Int, val notConfirmed: Int = 0)
 
 /** The week by day and the per-day [capacity] (`analytics.saturation.capacity`); null when the server sends either no days or no capacity. */
 data class HomeWeek(val days: List<WeekDay>, val capacity: Int)
@@ -569,6 +574,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
             ongoing = dy["ongoing"].int(), criminal = dy["criminal"].int(), civil = dy["civil"].int(), ni = dy["ni"].int(), unknown = dy["unknown"].int(),
             hearings = tm["hearings"].int(), busiestDate = bz["date"].strOrNull(), busiestCount = bz["count"].int(),
             datesCaught = t["dates_caught"].map()["count"].int(), disposedThisYear = ds["this_year"].int(), oldestRunningYear = ds["oldest_running_year"].intOrNull(),
+            notConfirmed = tm["not_confirmed"].int(),
         ),
         specialty = HomeSpecialty(
             lean = if (ln["title"].str().isNotBlank() && ln["civil"] is Number && ln["criminal"] is Number) HomeLean(ln["side"].str(), ln["title"].str(), ln["civil"].int(), ln["criminal"].int(), ln["sentence"].str(), ln["score"].intOrNull()) else null,
@@ -578,7 +584,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
         firstSteps = parseFirstSteps(d["first_steps"]),
         account = parseAccountNotice(d["account"].map()), accountSent = d.containsKey("account"),
         week = d["analytics"].map().let { a ->
-            val days = a["week"].map()["days"].list().map { WeekDay(it["date"].str(), it["day"].str(), it["listed"].int()) }
+            val days = a["week"].map()["days"].list().map { WeekDay(it["date"].str(), it["day"].str(), it["listed"].int(), it["not_confirmed"].int()) }
             val cap = a["saturation"].map()["capacity"].int()
             if (days.size == 7 && cap > 0) HomeWeek(days, cap) else null
         },

@@ -25,7 +25,10 @@ internal fun diaryLine(t: HomeTiles): String =
     "Civil ${t.civil} · Criminal ${t.criminal}" + (if (t.ni > 0) " · NI Act ${t.ni}" else "") + (if (t.unknown > 0) " · ${t.unknown} not known" else "")
 
 /** "Busiest: Sun 8 Nov, 3", or "Nothing listed yet". */
-internal fun busiestLine(t: HomeTiles): String {
+internal fun busiestLine(t: HomeTiles): String =
+    listOfNotNull(busiestDayLine(t).takeIf { t.busiestDate != null || t.notConfirmed == 0 }, t.notConfirmed.takeIf { it > 0 }?.let(::notConfirmedText)).joinToString(" · ")
+
+private fun busiestDayLine(t: HomeTiles): String {
     val d = runCatching { LocalDate.parse(t.busiestDate) }.getOrNull() ?: return "Nothing listed yet"
     return "Busiest: " + d.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) + ", " + t.busiestCount
 }

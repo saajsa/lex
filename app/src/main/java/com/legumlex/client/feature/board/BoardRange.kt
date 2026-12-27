@@ -61,8 +61,10 @@ internal fun rangeLine(from: LocalDate, to: LocalDate): String =
 
 /** The line over the days, as the web words it. */
 internal fun rangeSummary(r: BoardRange): String {
-    val n = r.days.sumOf { it.items.size }
-    return if (n == 0) "Nothing is listed in these days." else "${creditsText(n)} ${if (n == 1) "listing" else "listings"} in these days. The PDF leaves out the days with none."
+    val n = r.days.sumOf { d -> d.items.count { it.dateMark == null } }
+    val m = r.days.sumOf { d -> d.items.count { it.dateMark != null } }
+    if (n == 0) return if (m == 0) "Nothing is listed in these days." else "${notConfirmedText(m)} in these days."
+    return "${creditsText(n)} ${if (n == 1) "listing" else "listings"} in these days. The PDF leaves out the days with none." + if (m > 0) " ${notConfirmedText(m)}." else ""
 }
 
 /** A day's heading: "Today, Monday, 23 November 2026". */
