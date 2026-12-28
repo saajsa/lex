@@ -9,10 +9,13 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+## 0.9.6 (21): 2026-12-28
+
 ### Added
 - A date the court has withdrawn stays on its day, marked as the server words it, and is counted apart from listed cases (REQ-149).
 
 - Report A Problem and My Reports, in More and in Your Profile, and Report This on failed screens; shown once the server takes reports (REQ-151).
+
 ### Changed
 - Add By Case Number (High Court): the price line before the find says the credits are used even if you don't add the case (REQ-144).
 
