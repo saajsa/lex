@@ -13,10 +13,8 @@
         <item name="android:windowLightNavigationBar">true</item>
     </style>
 
-    <!-- Native (Android 12+) launch splash: client polarity — ink LJ on the
-         snow background, then hands off to Theme.LegumLex once the activity
-         is ready. Polarity matches the home-screen icon (snow tile) so the
-         tap-to-open feels visually continuous. -->
+    <!-- Native (Android 12+) launch splash: plain black, no icon (REQ-156), then
+         hands off to Theme.LegumLex, where the splash animates the mark. -->
     <style name="Theme.LegumLex.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/icon_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>

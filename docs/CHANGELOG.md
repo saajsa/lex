@@ -11,6 +11,8 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## 0.9.6 (21): 2026-12-28
 
+- Splash: an advocate's bands fold into the monogram, replacing the still mark; a tap skips it (REQ-156).
+
 ### Fixed
 - Google sign-in: the built-in fallback client ID is now the current web client; the old one was deleted.
 

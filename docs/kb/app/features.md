@@ -8,7 +8,7 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 
 ## 1. auth
 
-- Screens: `SplashScreen` (holds 900 ms) [CODE K/feature/auth/SplashScreen.kt:27], `LoginScreen` + `LoginViewModel` with three views: Choose / Email / Mobile.
+- Screens: `SplashScreen` (REQ-156: bands fold into the monogram, 2.4 s, tap skips, once per process; 900 ms still when animations are off) [CODE K/ui/brand/BandsMonogram.kt], `LoginScreen` + `LoginViewModel` with three views: Choose / Email / Mobile.
 - Endpoints: login, loginWithGoogle, googleConfig, otpRequest, otpStatus, otpSms, otpVerify.
 - Behaviour:
   - `googleConfig()["sign_up"]` decides whether newcomers see "Onboard Now" [CODE K/feature/auth/LoginScreen.kt:95-98] [GIT 1830025, 297f7cf 2026-10-24].
