@@ -9,12 +9,10 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
-### Added
-- A bug button on signed-in screens opens Report A Problem, fades when idle and is in the tour; sending a report is animated (REQ-152).
-
 ## 0.9.6 (21): 2026-12-28
 
 ### Added
+- A bug button on signed-in screens opens Report A Problem, fades when idle and is in the tour; sending a report is animated (REQ-152).
 - A date the court has withdrawn stays on its day, marked as the server words it, and is counted apart from listed cases (REQ-149).
 
 - Report A Problem and My Reports, in More and in Your Profile, and Report This on failed screens; shown once the server takes reports (REQ-151).
