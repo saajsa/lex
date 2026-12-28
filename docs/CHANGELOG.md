@@ -11,6 +11,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## 0.9.6 (21): 2026-12-28
 
+### Fixed
+- Google sign-in: the built-in fallback client ID is now the current web client; the old one was deleted.
+
 ### Added
 - A bug button on signed-in screens opens Report A Problem, fades when idle and is in the tour; sending a report is animated (REQ-152).
 - A date the court has withdrawn stays on its day, marked as the server words it, and is counted apart from listed cases (REQ-149).

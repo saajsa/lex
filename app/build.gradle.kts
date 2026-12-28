@@ -96,7 +96,7 @@ android {
         // for debug and release; if you set up a separate dev OAuth client, override
         // in the debug block only.
         val googleWebClientId =
-            "1065355012726-7c7j2ukjr5aoev1f4tlde7dekvg0jud7.apps.googleusercontent.com"
+            "1065355012726-h0ntfhfl4tn120kt9v23num8gvqqm55q.apps.googleusercontent.com"
 
         debug {
             // API_BASE_URL is read from local.properties (see top of this file).
