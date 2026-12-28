@@ -47,6 +47,8 @@
     <string name="tour_take_short">Start</string>
     <string name="tour_take_note">A short walk through the main places in this app.</string>
 
+    <string name="tour_bug_t">Report A Problem</string>
+    <string name="tour_bug_b">Something wrong or confusing? Tap the bug to tell our support team.</string>
     <string name="tour_portal_home_t">Your Home</string>
     <string name="tour_portal_home_b">Your matters are reached from here, along with what needs your attention.</string>
     <string name="tour_portal_consult_t">Consultations</string>

@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.feature.demo.liftsFeedbackFab
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -190,7 +191,7 @@ fun UpgradeScreen() {
         }
 
         // The switch sits bottom right, just above the bar zone: clear of the gold button and of "Coming soon".
-        LightSwitch(lit = lit, still = still, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = clearance + 6.dp)) { lit = false }
+        LightSwitch(lit = lit, still = still, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = clearance + 6.dp).liftsFeedbackFab()) { lit = false }
     }
 }
 

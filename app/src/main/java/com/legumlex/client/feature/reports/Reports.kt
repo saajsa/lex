@@ -118,14 +118,11 @@ fun ReportsHost(account: Any?) {
     LaunchedEffect(account) { Reports.refresh(context) }
     val open = Reports.open ?: return
     if (open == Reports.LIST) MyReports { Reports.open = null }
-    else ReportWizard(open.ifEmpty { ErrorReports.screen }, onClose = { Reports.open = null }) { sent ->
-        android.widget.Toast.makeText(context, sent, android.widget.Toast.LENGTH_LONG).show()
-        Reports.open = null
-    }
+    else ReportWizard(open.ifEmpty { ErrorReports.screen }, onClose = { Reports.open = null })
 }
 
 @Composable
-private fun ReportWizard(screen: String, onClose: () -> Unit, onSent: (String) -> Unit) {
+private fun ReportWizard(screen: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(0) }
@@ -134,10 +131,13 @@ private fun ReportWizard(screen: String, onClose: () -> Unit, onSent: (String) -
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var ticket by rememberSaveable { mutableStateOf<String?>(null) }
+    var message by rememberSaveable { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) { shot = uri.toString(); error = null } }
 
     WizardDialog(onDismiss = { if (!sending) onClose() }) {
-        WizardFrame(
+        if (sending || ticket != null) ReportFlight(ticket, message, onMyReports = { Reports.open = Reports.LIST }, onDone = onClose)
+        else WizardFrame(
             title = "Report A Problem", steps = listOf("What Happened", "Screenshot"), step = step,
             ready = step == 1 || reportReady(kind, text), saving = sending, saveLabel = "Send", savingLabel = "Sending…",
             error = error, onClose = { if (!sending) onClose() }, onStep = { error = null; step = it },
@@ -152,7 +152,10 @@ private fun ReportWizard(screen: String, onClose: () -> Unit, onSent: (String) -
                         parts += MultipartBody.Part.createFormData("screenshot", "screenshot.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
                     }
                     runCatching { ApiClient.get(context).sendReport(parts) }
-                        .onSuccess { r -> onSent((r["message"] as? String)?.takeIf { it.isNotBlank() } ?: "Thank you. We have your report.") }
+                        .onSuccess { r ->
+                            message = (r["message"] as? String).orEmpty()
+                            ticket = ((r["ticket"] as? Number)?.toInt() ?: r["ticket"])?.toString().orEmpty()
+                        }
                         .onFailure { e -> error = refusalText(e) }
                     sending = false
                 }

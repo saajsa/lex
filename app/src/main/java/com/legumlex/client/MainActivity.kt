@@ -1,5 +1,6 @@
 package com.legumlex.client
 
+import com.legumlex.client.feature.demo.liftsFeedbackFab
 import com.legumlex.client.ui.theme.grain
 import android.content.Intent
 import android.os.Bundle
@@ -480,11 +481,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
             // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.
             if (!paused && !edge) com.legumlex.client.tour.hintKeyFor(currentRoute, counsel)?.let { h ->
                 com.legumlex.client.tour.HintCard(h, tourAccount, tourOpen || tourIsDue, tourPrefs,
-                    Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = (if (behind) clearance else innerPadding.calculateBottomPadding() + lift) + 8.dp))
+                    Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = (if (behind) clearance else innerPadding.calculateBottomPadding() + lift) + 8.dp).liftsFeedbackFab())
             }
             // REQ-055: the demo's floating Feedback button, above the tab bar (or the counsel bar's zone) and the screen's own bar.
             if (!paused && !edge) com.legumlex.client.feature.demo.FeedbackFab(
-                currentRoute, barRoom = if (behind) clearance else innerPadding.calculateBottomPadding() + lift,
+                currentRoute, barRoom = if (behind) clearance else innerPadding.calculateBottomPadding() + lift, tourOpen = tourOpen,
             )
             com.legumlex.client.feature.reports.ReportsHost(account = profile)
             // Paused: covers the whole app (header and bar too) until the person signs out.

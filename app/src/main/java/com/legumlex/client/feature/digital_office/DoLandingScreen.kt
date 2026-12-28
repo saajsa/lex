@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.digital_office
 
+import com.legumlex.client.feature.demo.liftsFeedbackFab
 import android.app.Application
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -119,7 +120,7 @@ fun DoLandingScreen(
         bottomBar = {
             val ready = state as? DoLandingUiState.Ready
             if (ready != null) {
-                WalkInActionBar(
+                androidx.compose.foundation.layout.Box(Modifier.liftsFeedbackFab()) { WalkInActionBar(
                     chamber  = ready.chamber,
                     advocate = ready.advocate,
                     onWalkIn = { onWalkIn(ready.advocate?.staffId) },
@@ -132,7 +133,7 @@ fun DoLandingScreen(
                             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(portalOfficeUrl())))
                         }
                     },
-                )
+                ) }
             }
         },
     ) { inner ->

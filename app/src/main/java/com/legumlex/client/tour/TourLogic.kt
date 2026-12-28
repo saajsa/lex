@@ -27,6 +27,7 @@ object TourKeys {
     const val Consult = "consult"
     const val Print = "print"
     const val Bell = "bell"
+    const val Bug = "bug"
 }
 
 fun tourSteps(mode: TourMode): List<TourStep> = when (mode) {
@@ -37,6 +38,8 @@ fun tourSteps(mode: TourMode): List<TourStep> = when (mode) {
         TourStep(TourKeys.Consult, R.string.tour_portal_desk_t, R.string.tour_portal_desk_b),
         TourStep(TourKeys.tab(Route.More), R.string.tour_portal_more_t, R.string.tour_portal_more_b),
         TourStep(TourKeys.Bell, R.string.tour_portal_bell_t, R.string.tour_portal_bell_b),
+        // REQ-152: left out when the server has not yet said reports are on.
+        TourStep(TourKeys.Bug, R.string.tour_bug_t, R.string.tour_bug_b),
     )
     TourMode.Counsel -> listOf(
         TourStep(TourKeys.tab(Route.Home), R.string.tour_counsel_home_t, R.string.tour_counsel_home_b),
@@ -44,6 +47,8 @@ fun tourSteps(mode: TourMode): List<TourStep> = when (mode) {
         TourStep(TourKeys.Print, R.string.tour_counsel_print_t, R.string.tour_counsel_print_b),
         TourStep(TourKeys.tab(Route.BoardCredits), R.string.tour_counsel_credits_t, R.string.tour_counsel_credits_b),
         TourStep(TourKeys.Bell, R.string.tour_counsel_bell_t, R.string.tour_counsel_bell_b),
+        // REQ-152: left out when the server has not yet said reports are on.
+        TourStep(TourKeys.Bug, R.string.tour_bug_t, R.string.tour_bug_b),
     )
     TourMode.Lead -> listOf(
         TourStep(TourKeys.tab(Route.LeadHome), R.string.tour_lead_home_t, R.string.tour_lead_home_b),

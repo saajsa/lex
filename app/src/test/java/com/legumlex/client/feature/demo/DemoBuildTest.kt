@@ -117,6 +117,15 @@ class PlayListingTest {
 
 /** REQ-055 (owner: "Add a floating button instead."): where the floating Feedback button shows and how high it sits. */
 class FeedbackFabTest {
+    @Test fun the_bug_button_fades_when_idle_and_hides_where_it_should() {
+        assertEquals(1f, bugAlpha(0L), 0f)
+        assertEquals(BUG_IDLE_ALPHA, bugAlpha(BUG_IDLE_MS), 0f)
+        assertTrue(bugShown(available = true, route = "home", keyboard = false))
+        assertFalse(bugShown(available = false, route = "home", keyboard = false))
+        assertFalse(bugShown(available = true, route = "home", keyboard = true))
+        assertFalse(bugShown(available = true, route = "login", keyboard = false))
+    }
+
     @Test fun demoOnlyOnTabBarScreensAndNeverWithTheKeyboard() {
         assertTrue(feedbackFabShown(demo = true, route = "home", keyboard = false))
         assertFalse(feedbackFabShown(demo = false, route = "home", keyboard = false))

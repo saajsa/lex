@@ -9,6 +9,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Added
+- A bug button on signed-in screens opens Report A Problem, fades when idle and is in the tour; sending a report is animated (REQ-152).
+
 ## 0.9.6 (21): 2026-12-28
 
 ### Added

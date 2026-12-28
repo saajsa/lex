@@ -54,10 +54,10 @@ class TourLogicTest {
         assertEquals(TourMode.Portal, tourModeOf(lead = false, counsel = false))
     }
 
-    @Test fun every_mode_has_four_to_six_steps_with_distinct_keys() {
+    @Test fun every_mode_has_four_to_seven_steps_with_distinct_keys() {
         for (m in TourMode.entries) {
             val s = tourSteps(m)
-            assertTrue("$m has ${s.size}", s.size in 4..6)
+            assertTrue("$m has ${s.size}", s.size in 4..7)
             assertEquals(s.size, s.map { it.key }.toSet().size)
         }
         assertEquals(Route.Home.path, tourHomePath(TourMode.Portal))
