@@ -93,7 +93,7 @@ fun NoticeDetailScreen(
             }
             is NoticeDetailUiState.Error -> com.legumlex.client.ui.components.LexEmpty(
                 "The Notice Could Not Be Opened", s.message,
-                modifier = Modifier.fillMaxSize().padding(24.dp),
+                modifier = Modifier.fillMaxSize().padding(24.dp), failed = s.message != NO_ACCESS,
                 action = if (s.message == NO_ACCESS) null else ({ androidx.compose.material3.TextButton(onClick = { vm.load() }) { Text("Try Again", color = LlColor.Ink) } }),
             )
             is NoticeDetailUiState.Ready -> Body(s.notice, approving, approveError, vm::approve, onMessageAdvocate, onOpen, onOpenDocument, onOpenCase)

@@ -486,6 +486,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             if (!paused && !edge) com.legumlex.client.feature.demo.FeedbackFab(
                 currentRoute, barRoom = if (behind) clearance else innerPadding.calculateBottomPadding() + lift,
             )
+            com.legumlex.client.feature.reports.ReportsHost(account = profile)
             // Paused: covers the whole app (header and bar too) until the person signs out.
             if (paused) Box(Modifier.fillMaxSize()) {
                 com.legumlex.client.feature.workspace.WorkspacePausedScreen(onSignOut = { confirmSignOut = true })

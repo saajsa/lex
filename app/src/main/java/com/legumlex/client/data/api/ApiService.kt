@@ -663,6 +663,15 @@ interface ApiService {
 
     // --- REQ-055: the demo's feedback and error reports ---
 
+    /** Report A Problem (REQ-151): kind, text, app, version, screen, device, android, request_path, request_code, screenshot → {status, ticket, message}. */
+    @Multipart
+    @POST("reports")
+    suspend fun sendReport(@Part parts: List<MultipartBody.Part>): Map<String, Any?>
+
+    /** My Reports: {status, data:[{ticket, kind, text, date, status}]}; 404 on a server without REQ-151. */
+    @GET("reports")
+    suspend fun myReports(): Map<String, Any?>
+
     /** Send Feedback: message (1–4000), optional screenshot (jpeg/png ≤5 MB), screen, app_version, version_code, os, device → {status, message}. */
     @Multipart
     @POST("app/feedback")

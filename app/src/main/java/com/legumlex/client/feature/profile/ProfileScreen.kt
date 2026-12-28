@@ -88,6 +88,7 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
         ) {
             LexEmpty("Your Profile Could Not Be Loaded", s.message.ifBlank { "Please try again." })
             TextButton(onClick = vm::load) { Text("Try Again", color = Lex.colors.foreground) }
+            com.legumlex.client.feature.reports.ReportThis()
         }
         is ProfileState.Ready -> {
             ProfileBody(s.profile, verify, note, vm, onSwitchWorkspace, onAddCounsel, onCounselRemoved)
@@ -107,6 +108,8 @@ private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: Profi
         com.legumlex.client.push.NotificationsOffRow()
         com.legumlex.client.push.PushNotSetUpNote()
         com.legumlex.client.tour.TakeATourRow()
+        // REQ-151: the counsel workspace has no More tab; these rows are its way in.
+        com.legumlex.client.feature.reports.ReportRows()
 
         // The long description sits behind an (i) on the heading row (owner's rule: a long description becomes an information icon).
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {

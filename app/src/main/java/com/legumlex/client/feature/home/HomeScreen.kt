@@ -1433,6 +1433,7 @@ internal fun HomeError(message: String, denied: Boolean, onRetry: () -> Unit) {
         Text(message, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Inter), color = SecondaryText, textAlign = TextAlign.Center)
         Spacer(Modifier.height(22.dp))
         LegumSecondaryButton(text = "Try Again", leadingIcon = Icons.Outlined.Refresh, onClick = onRetry, modifier = Modifier.widthIn(max = 280.dp))
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 

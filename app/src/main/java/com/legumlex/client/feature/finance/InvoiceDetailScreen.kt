@@ -923,5 +923,6 @@ private fun ErrorView(message: String, onRetry: () -> Unit) {
                 Text("Try Again", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = LlColor.Paper)
             }
         }
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }

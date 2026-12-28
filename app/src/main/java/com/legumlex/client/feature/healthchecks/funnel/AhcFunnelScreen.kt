@@ -78,7 +78,7 @@ fun AhcFunnelScreen(
             com.legumlex.client.ui.components.LexEmpty(
                 "The Agreement Check Could Not Start",
                 state.error ?: "Please check your connection and try again.",
-                modifier = Modifier.fillMaxSize().background(Surface1),
+                modifier = Modifier.fillMaxSize().background(Surface1), failed = true,
                 // No app header over the funnel: Close is the way out from here.
                 action = {
                     androidx.compose.foundation.layout.Row {

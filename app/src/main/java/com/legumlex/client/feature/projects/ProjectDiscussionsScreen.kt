@@ -205,7 +205,7 @@ fun ProjectDiscussionsScreen(
                             !threadLoading && thread == null && failedThread == discussionId ->
                                 com.legumlex.client.ui.components.LexEmpty(
                                     "The Discussion Could Not Be Opened",
-                                    "Please check your connection and try again.",
+                                    "Please check your connection and try again.", failed = true,
                                     action = { androidx.compose.material3.TextButton(onClick = { vm._failed.value = null; vm.openThread(discussionId) }) {
                                         androidx.compose.material3.Text("Try Again", color = LlColor.Ink) } },
                                 )

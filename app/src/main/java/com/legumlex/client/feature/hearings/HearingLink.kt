@@ -86,6 +86,7 @@ private fun LinkError(message: String, onBack: () -> Unit, onRetry: () -> Unit) 
         com.legumlex.client.ui.components.LegumPrimaryButton(text = "Back", onClick = onBack, modifier = Modifier.widthIn(max = 280.dp))
         Spacer(Modifier.height(spacing.s2))
         LegumSecondaryButton(text = "Try Again", leadingIcon = Icons.Outlined.Refresh, onClick = onRetry, modifier = Modifier.widthIn(max = 280.dp))
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 

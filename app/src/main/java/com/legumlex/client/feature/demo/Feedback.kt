@@ -81,7 +81,7 @@ internal fun shotSize(w: Int, h: Int): Pair<Int, Int> {
 }
 
 /** The picked image as a JPEG at most [SHOT_LONGEST_PX] on its longest side; null when it cannot be read or is still over 5 MB. */
-private suspend fun shotJpeg(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+internal suspend fun shotJpeg(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
     runCatching {
         val src = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return@runCatching null
         val (w, h) = shotSize(src.width, src.height)
@@ -91,13 +91,13 @@ private suspend fun shotJpeg(context: Context, uri: Uri): ByteArray? = withConte
 }
 
 /** The server's words for a refusal, else a plain line. */
-private fun refusalText(e: Throwable): String =
+internal fun refusalText(e: Throwable): String =
     (e as? HttpException)?.response()?.errorBody()?.string()?.let { runCatching { JSONObject(it).optString("message") }.getOrNull() }?.takeIf { it.isNotBlank() }
         ?: "Your feedback could not be sent. Check your connection and try again."
 
 /** A large icon on a round muted badge, leading each step (visual-first rule). */
 @Composable
-private fun StepPicture(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+internal fun StepPicture(icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(88.dp).clip(CircleShape).background(Lex.colors.muted), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Lex.colors.foreground, modifier = Modifier.size(44.dp))

@@ -154,5 +154,6 @@ internal fun CourtFailPanel(f: CourtFail, onRetry: () -> Unit, onBack: () -> Uni
         LegumPrimaryButton("Try Again", onRetry, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         LegumSecondaryButton("Back", onBack, Modifier.fillMaxWidth())
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }

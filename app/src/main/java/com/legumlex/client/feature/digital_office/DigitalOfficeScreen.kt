@@ -226,6 +226,7 @@ fun DigitalOfficeScreen(
         ) {
             LexEmpty("The Digital Office Could Not Be Reached", "Please check your connection and try again.")
             TextButton(onClick = vm::refresh) { Text("Try Again", color = Lex.colors.foreground) }
+            com.legumlex.client.feature.reports.ReportThis()
         }
         s == null -> Box(Modifier.fillMaxSize().background(Lex.colors.background), Alignment.Center) {
             CircularProgressIndicator(color = Lex.colors.foreground, strokeWidth = 2.dp)

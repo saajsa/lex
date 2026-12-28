@@ -150,6 +150,7 @@ fun ConversationThreadScreen(
                     Text(s.message, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onClick = { vm.load() }) { Text("Try Again") }
+                    com.legumlex.client.feature.reports.ReportThis()
                 }
                 return@Scaffold
             }

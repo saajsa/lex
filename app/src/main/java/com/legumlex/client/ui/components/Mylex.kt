@@ -1,5 +1,7 @@
 package com.legumlex.client.ui.components
 
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -364,6 +366,8 @@ fun LexEmpty(
     icon: ImageVector? = null,
     /** A way out of the empty or failed state: "Try Again", "Start One". */
     action: (@Composable () -> Unit)? = null,
+    /** A failure, not merely nothing there: it also offers Report This (REQ-151). */
+    failed: Boolean = icon == Icons.Outlined.ErrorOutline || icon == Icons.Outlined.CloudOff,
 ) {
     Column(modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         icon?.let {
@@ -377,5 +381,6 @@ fun LexEmpty(
         Text(body, style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         action?.let { Spacer(Modifier.height(8.dp)); it() }
+        if (failed) com.legumlex.client.feature.reports.ReportThis()
     }
 }

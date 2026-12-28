@@ -386,5 +386,6 @@ private fun Failed(message: String, onRetry: () -> Unit) {
         if (message == REGISTRY_NO_ACCESS) { LexEmpty("Register Unavailable", message); return@Column }
         LexEmpty("The Register Could Not Be Loaded", message.ifBlank { "Please try again." })
         TextButton(onClick = onRetry) { Text("Try Again", color = Lex.colors.foreground) }
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }

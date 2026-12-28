@@ -1080,6 +1080,7 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text("Try Again", color = InverseText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 

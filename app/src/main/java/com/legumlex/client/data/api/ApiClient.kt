@@ -53,6 +53,12 @@ object ApiClient {
                 }
                 res
             }
+            // REQ-151: the last failed request (path and code only) goes with a problem report.
+            .addInterceptor { chain ->
+                val res = chain.proceed(chain.request())
+                if (!res.isSuccessful) com.legumlex.client.feature.reports.Reports.failed(chain.request().url.encodedPath, res.code)
+                res
+            }
             .addInterceptor(AuthInterceptor(TokenStore(appContext)))
             .addInterceptor(logging)
             .connectTimeout(20, TimeUnit.SECONDS)

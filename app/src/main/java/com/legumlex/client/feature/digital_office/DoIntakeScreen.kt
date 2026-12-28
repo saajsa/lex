@@ -801,5 +801,6 @@ private fun ErrorBlock(inner: PaddingValues, message: String, onRetry: () -> Uni
             onClick     = onRetry,
             modifier    = Modifier.widthIn(max = 280.dp),
         )
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }

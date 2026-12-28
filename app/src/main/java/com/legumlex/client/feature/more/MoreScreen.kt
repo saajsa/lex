@@ -134,6 +134,8 @@ fun MoreScreen(
             Item(Icons.Outlined.Notifications, "Notifications", "Announcements from the firm, and anything waiting on you", onOpenNotifications),
         ))
 
+        com.legumlex.client.feature.reports.ReportRows()
+
         Spacer(Modifier.height(4.dp))
         OutlinedButton(
             onClick = { confirmSignOut = true },

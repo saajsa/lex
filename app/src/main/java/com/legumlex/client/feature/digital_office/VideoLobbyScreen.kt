@@ -650,6 +650,7 @@ private fun FailedBody(message: String, onRetry: () -> Unit, onBack: () -> Unit)
         SolidButton("Try Again", Icons.Outlined.Refresh, busy = false, onClick = onRetry)
         Spacer(Modifier.height(11.dp))
         GhostButton("Back", Icons.AutoMirrored.Outlined.ArrowBack, onClick = onBack)
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 

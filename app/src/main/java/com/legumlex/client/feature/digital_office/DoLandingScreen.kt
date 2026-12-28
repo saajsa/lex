@@ -173,6 +173,7 @@ private fun ErrorShell(inner: PaddingValues, msg: String, onRetry: () -> Unit) {
         OutlinedButton(onClick = onRetry, colors = ButtonDefaults.outlinedButtonColors(contentColor = LexClaret)) {
             Text("Try Again")
         }
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 

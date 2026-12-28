@@ -441,6 +441,7 @@ private fun ScaffoldedError(message: String, onBack: () -> Unit, onRetry: () -> 
                 onClick     = onRetry,
                 modifier    = Modifier.widthIn(max = 280.dp),
             )
+            com.legumlex.client.feature.reports.ReportThis()
         }
     }
 }

@@ -531,6 +531,7 @@ private fun ProjectsError(message: String, onRetry: () -> Unit) {
             Icon(Icons.Outlined.Refresh, null, tint = LlColor.Paper, modifier = Modifier.size(18.dp))
             Text("Try Again", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, letterSpacing = 0.01.em, color = LlColor.Paper)
         }
+        com.legumlex.client.feature.reports.ReportThis()
     }
 }
 
