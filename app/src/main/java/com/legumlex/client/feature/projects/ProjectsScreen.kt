@@ -9,8 +9,6 @@ import com.legumlex.client.ui.theme.Lex
 import com.legumlex.client.ui.components.Eyebrow
 import com.legumlex.client.ui.components.SegmentedToggle
 import com.legumlex.client.ui.components.LexCard
-import com.legumlex.client.ui.components.RevealAction
-import com.legumlex.client.ui.components.SwipeRevealRow
 import com.legumlex.client.ui.components.StatusBadge
 import com.legumlex.client.ui.components.StatusChip
 import com.legumlex.client.ui.components.StatCard
@@ -137,7 +135,7 @@ private fun ProjectSummary.tasksDone(): Int = (tasksTotal - tasksOpen).coerceAtL
 /**
  * Projects, as Mylex's projects screen lays it out: the eyebrow and title,
  * four figures, an All | Active | Finished toggle, and a card per project —
- * a status stripe, the name, progress, and the dates.
+ * the folder card (REQ-155).
  */
 @Composable
 private fun ProjectsReady(
@@ -199,188 +197,23 @@ private fun ProjectsReady(
     }
 }
 
-/**
- * A project's card, as the reference: compact — the name in its chip, the
- * progress bar, whose move it is, the status and the team — and, tapped, open
- * in place: the count pill, the stages as a tree, the status rows and the team
- * by name. Swiped left, it shows Open, which opens the project.
- */
+/** A project's card (REQ-155): tapping it opens the project. */
 @Composable
 private fun ProjectCard(p: ProjectSummary, today: LocalDate, onClick: () -> Unit) {
-    var open by rememberSaveable(p.id) { mutableStateOf(false) }
-    val done = p.isFinished()
     // A deadline behind us is said to have passed — not while an authority has the work.
     val withAuthority = p.stages?.chip?.let { it.startsWith("With The ") && it != "With The Firm" } == true
-    val passed = !done && !withAuthority && p.deadline?.isBefore(today) == true
-    SwipeRevealRow(listOf(RevealAction("Open", Icons.AutoMirrored.Outlined.OpenInNew, Lex.colors.primary, Lex.colors.primaryForeground, onClick)), actionsAtTop = open) {
-        LexCard(onClick = { open = !open }) {
-            Column(Modifier.fillMaxWidth().animateContentSize(tween(260)).padding(14.dp)) {
-                if (!open) CardCompact(p, passed) else CardOpen(p, passed)
-            }
-        }
-    }
+    val passed = !p.isFinished() && !withAuthority && p.deadline?.isBefore(today) == true
+    // Else whose move it is, or the due date; the tab already says the status (REQ-072).
+    val note = if (passed) "Passed ${sdate(p.deadline!!)}"
+        else flagText(p).takeUnless { it.equals(p.status.label, ignoreCase = true) }
+    FolderCard(p, note, passed, onClick) { AvatarStack(p.team) }
 }
 
-@Composable
-private fun CardCompact(p: ProjectSummary, passed: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).background(Lex.colors.muted).padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TypeTile(22.dp)
-            Spacer(Modifier.width(8.dp))
-            // The whole name, over as many lines as it takes.
-            Text(p.name, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
-        }
-        Spacer(Modifier.width(12.dp))
-        ProgressBar(p.progress, Modifier.width(64.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (p.status == ProjectStatus.Cancelled) "—" else "${p.progress}%", style = MaterialTheme.typography.labelMedium, color = Lex.colors.secondaryForeground)
-    }
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // The flag takes what the status and the avatars leave it.
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            val (flag, alarm) = flagText(p, passed)
-            Icon(Icons.Outlined.Flag, null, tint = if (alarm) Lex.colors.danger.solid else Lex.colors.mutedForeground, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(flag, style = MaterialTheme.typography.bodySmall, color = if (alarm) Lex.colors.danger.solid else Lex.colors.secondaryForeground,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            // A held, stopped or closed typed project's stage chip already is its status ("On Hold"): said once (REQ-072).
-            if (!flag.equals(p.status.label, ignoreCase = true)) {
-                Spacer(Modifier.width(12.dp))
-                Icon(Icons.Outlined.HourglassEmpty, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(p.status.label, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground, maxLines = 1, softWrap = false)
-            }
-        }
-        if (p.team.isNotEmpty()) { Spacer(Modifier.width(10.dp)); AvatarStack(p.team) }
-    }
-}
-
-@Composable
-private fun CardOpen(p: ProjectSummary, passed: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TypeTile(36.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            p.stages?.let { Eyebrow(it.typeName) }
-            Text(p.name, style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-        }
-    }
-    Spacer(Modifier.height(12.dp))
+/** Whose move it is for a typed project, else the due date. */
+private fun flagText(p: ProjectSummary): String {
     val st = p.stages
-    // The count pill: stages for a typed project, tasks otherwise.
-    val ordinary = st?.stages?.filter { !it.outcome }.orEmpty()
-    val (doneN, totalN, unit) = if (st != null) Triple(ordinary.count { it.state != "pending" && it.state != "current" }, ordinary.size, "")
-        else Triple((p.tasksTotal - p.tasksOpen).coerceAtLeast(0), p.tasksTotal, " tasks")
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).border(1.dp, Lex.colors.border, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.CheckCircle, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("$doneN of $totalN$unit", style = MaterialTheme.typography.labelMedium, color = Lex.colors.foreground)
-        Spacer(Modifier.width(10.dp))
-        ProgressBar(p.progress, Modifier.width(90.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("${p.progress}%", style = MaterialTheme.typography.labelMedium, color = Lex.colors.secondaryForeground)
-    }
-    if (st != null) {
-        val shown = st.stages.filter { !it.outcome || it.state == "reached" }
-        Column(Modifier.padding(start = 12.dp)) {
-            shown.forEachIndexed { i, x -> TreeLine(x, last = i == shown.lastIndex) }
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    val (flag, alarm) = flagText(p, passed)
-    InfoRow(Icons.Outlined.Flag, if (st != null) "Where It Is" else "Deadline") {
-        StatusChip(flag, if (alarm) Lex.colors.danger else if (st?.chip == "Closed") Lex.colors.success else Lex.colors.neutral)
-    }
-    Spacer(Modifier.height(8.dp))
-    InfoRow(Icons.Outlined.HourglassEmpty, "Status") { StatusChip(p.status.label, p.status.palette) }
-    if (st != null && p.deadline != null) {
-        Spacer(Modifier.height(8.dp))
-        InfoRow(Icons.Outlined.Event, "Deadline") {
-            StatusChip(if (passed) "Passed ${pdate(p.deadline)}" else pdate(p.deadline), if (passed) Lex.colors.danger else Lex.colors.neutral)
-        }
-    }
-    if (p.team.isNotEmpty()) {
-        Spacer(Modifier.height(14.dp))
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            p.team.forEach { m ->
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).border(1.dp, Lex.colors.border, RoundedCornerShape(50)).padding(start = 3.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(m, 24.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(m.name.substringBefore(' ').ifBlank { m.name }, style = MaterialTheme.typography.bodySmall, color = Lex.colors.foreground)
-                }
-            }
-        }
-    }
-}
-
-/** What the flag says: whose move it is for a typed project, else the deadline. True when it is red. */
-private fun flagText(p: ProjectSummary, passed: Boolean): Pair<String, Boolean> {
-    val st = p.stages
-    if (st != null) return (st.outcomeName?.let { "Concluded: $it" } ?: st.chip) to false
-    val d = p.deadline ?: return "No Deadline Set" to false
-    return (if (passed) "Passed ${sdate(d)}" else "Due ${sdate(d)}") to passed
-}
-
-@Composable
-private fun TypeTile(size: androidx.compose.ui.unit.Dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(Lex.colors.card).border(1.dp, Lex.colors.border, RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Outlined.WorkOutline, null, tint = Lex.colors.foreground, modifier = Modifier.size(size * 0.55f)) }
-}
-
-@Composable
-private fun ProgressBar(pct: Int, modifier: Modifier) {
-    Box(modifier.height(6.dp).clip(RoundedCornerShape(4.dp)).background(Lex.colors.secondary)) {
-        Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Lex.colors.success.solid))
-    }
-}
-
-/** One branch of the stage tree: the rail, the elbow, the state mark and the name. */
-@Composable
-private fun TreeLine(x: ClientStage, last: Boolean) {
-    val rail = Lex.colors.border
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(16.dp).fillMaxHeight()) {
-            Box(Modifier.width(1.dp).fillMaxHeight(if (last) 0.5f else 1f).background(rail))
-            Box(Modifier.align(Alignment.CenterStart).width(12.dp).height(1.dp).background(rail))
-        }
-        val (icon, tint) = when (x.state) {
-            "reached" -> Icons.Filled.CheckCircle to Lex.colors.foreground
-            "current" -> Icons.Outlined.RadioButtonChecked to Lex.colors.foreground
-            "skipped", "not_applicable" -> Icons.Outlined.RemoveCircleOutline to Lex.colors.mutedForeground
-            else -> Icons.Outlined.RadioButtonUnchecked to Lex.colors.mutedForeground
-        }
-        Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(9.dp))
-        Text(
-            x.name, style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (x.state == "current") FontWeight.SemiBold else FontWeight.Normal,
-            color = if (x.state == "reached" || x.state == "current") Lex.colors.foreground else Lex.colors.mutedForeground,
-            modifier = Modifier.padding(vertical = 7.dp),
-        )
-    }
-}
-
-@Composable
-private fun InfoRow(icon: ImageVector, label: String, value: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Lex.colors.mutedForeground, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground, modifier = Modifier.width(92.dp))
-        value()
-    }
+    if (st != null) return st.outcomeName?.let { "Concluded: $it" } ?: st.chip
+    return p.deadline?.let { "Due ${sdate(it)}" } ?: "No Deadline Set"
 }
 
 @Composable
@@ -388,7 +221,7 @@ private fun AvatarStack(team: List<TeamMember>) {
     Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
         team.take(3).forEach { Avatar(it, 26.dp, ring = true) }
         if (team.size > 3) Box(
-            Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(Lex.colors.muted).border(2.dp, Lex.colors.card, RoundedCornerShape(50)),
+            Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(Lex.colors.muted).border(2.dp, Lex.colors.background, RoundedCornerShape(50)),
             contentAlignment = Alignment.Center,
         ) { Text("+${team.size - 3}", style = MaterialTheme.typography.labelSmall, color = Lex.colors.secondaryForeground) }
     }
@@ -399,7 +232,7 @@ private fun AvatarStack(team: List<TeamMember>) {
 private fun Avatar(m: TeamMember, size: androidx.compose.ui.unit.Dp, ring: Boolean = false) {
     Box(
         Modifier.size(size).clip(RoundedCornerShape(50)).background(Lex.colors.secondary)
-            .then(if (ring) Modifier.border(2.dp, Lex.colors.card, RoundedCornerShape(50)) else Modifier),
+            .then(if (ring) Modifier.border(2.dp, Lex.colors.background, RoundedCornerShape(50)) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(m.initials, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.secondaryForeground, maxLines = 1, softWrap = false)

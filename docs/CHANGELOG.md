@@ -21,6 +21,7 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - Report A Problem and My Reports, in More and in Your Profile, and Report This on failed screens; shown once the server takes reports (REQ-151).
 
 ### Changed
+- Projects: a folder card with the status in its tab, the team and progress beside it; tapping it opens the project, in place of expanding and swiping (REQ-155).
 - Add By Case Number (High Court): the price line before the find says the credits are used even if you don't add the case (REQ-144).
 
 ### Fixed
