@@ -29,13 +29,13 @@ fun SplashScreen(onTimeout: () -> Unit) {
     var skip by remember { mutableStateOf(false) }
     val play = remember { !played.also { played = true } }
     // A still mark (animations off, or played already) holds as the splash did before.
-    val progress = rememberBands(play = play, skip = skip, stillHold = 900, onDone = onTimeout)
+    val progress = rememberBands(play = play, skip = skip, stillHold = 1350, duration = 3120, hold = 480, onDone = onTimeout)
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { skip = true } },
         contentAlignment = Alignment.Center,
     ) {
-        // The mockup's size: its 60-unit view over about two thirds of a phone's width.
-        Box(Modifier.size(240.dp).bandsMonogram(Color.White, { w, _ -> w / 60f }, progress))
+        // The finished LL is the size of the still mark it replaced (82dp LegumMark): the 60-unit view in 111.8dp.
+        Box(Modifier.size(111.8.dp).bandsMonogram(Color.White, { w, _ -> w / 60f }, progress))
     }
 }

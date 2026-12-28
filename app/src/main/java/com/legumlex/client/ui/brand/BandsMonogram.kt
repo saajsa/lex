@@ -220,10 +220,10 @@ fun Modifier.bandsMonogram(color: Color, unit: (width: Float, height: Float) -> 
 
 /**
  * Plays the fold once and returns its progress. [play] false, or animations off, gives the finished mark at once.
- * [skip] jumps to the end. [onDone] runs when it is over; a mark that never moved waits [stillHold] ms first.
+ * [skip] jumps to the end. [onDone] runs when it is over; a mark that played waits [hold] ms first, one that never moved [stillHold] ms.
  */
 @Composable
-fun rememberBands(play: Boolean = true, skip: Boolean = false, stillHold: Long = 0, onDone: () -> Unit = {}): () -> Float {
+fun rememberBands(play: Boolean = true, skip: Boolean = false, stillHold: Long = 0, duration: Int = 2400, hold: Long = 0, onDone: () -> Unit = {}): () -> Float {
     val context = LocalContext.current
     var started by rememberSaveable { mutableStateOf(false) }
     val progress = remember {
@@ -235,8 +235,8 @@ fun rememberBands(play: Boolean = true, skip: Boolean = false, stillHold: Long =
         started = true
         if (skip) progress.snapTo(1f)
         else {
-            if (progress.value < 1f) progress.animateTo(1f, tween(2400, easing = LinearEasing))
-            if (!moves) kotlinx.coroutines.delay(stillHold)
+            if (progress.value < 1f) progress.animateTo(1f, tween(duration, easing = LinearEasing))
+            kotlinx.coroutines.delay(if (moves) hold else stillHold)
         }
         onDone()
     }
