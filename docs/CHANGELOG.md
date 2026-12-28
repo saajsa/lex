@@ -9,6 +9,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Fixed
+- Splash: the app icon no longer flashes on the system launch screen before the animation on some phones (REQ-156).
+
 ## 0.9.6 (21): 2026-12-28
 
 - Splash: an advocate's bands fold into the monogram, replacing the still mark; a tap skips it (REQ-156).
