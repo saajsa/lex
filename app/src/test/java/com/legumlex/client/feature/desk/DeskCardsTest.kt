@@ -155,7 +155,7 @@ class DeskInputFaultsTest {
     @Test fun theCardsScrollWithTheConversationAndOnlyTheBoxSitsInTheDock() {
         val screen = src("DeskScreen.kt")
         assertTrue(screen.contains("if (cards != null) item(key = \"cards\") { CardsList(cards, onPick) }"))
-        assertTrue(screen.contains("Conversation(ui, vm::change, vm::acctChip, Modifier.weight(1f), onPick = vm::pickCard)"))
+        assertTrue(screen.contains("Conversation(ui, vm::change, Modifier.weight(1f), onPick = vm::pickCard)"))
         val dock = screen.substringAfter("private fun CardsDock(").substringBefore("/** After the consultation is chosen")
         assertTrue(dock.contains("Compose(") && dock.contains("Quiet(") && !dock.contains("block.cards"))      // the dock is the box and Not Now: short
         assertTrue(screen.contains("is Dock.Cards -> CardsDock(ui.error, vm::cardText, vm::cardsNotNow)"))

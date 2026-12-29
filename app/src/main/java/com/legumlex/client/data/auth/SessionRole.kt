@@ -35,8 +35,6 @@ object SessionRole {
     /** A new registration can be started (sign-up open, or one under way); lead/me. */
     val canRegister = MutableStateFlow(true)
 
-    /** The desk opens accounts by conversation (lexon_desk_onboarding); lead/me. */
-    val accountDesk = MutableStateFlow(false)
 
     fun set(role: String?, status: String? = null) {
         _lead.value = role == "lead"

@@ -112,6 +112,6 @@ class DeskLayoutTest {
         // The dock stays a sibling below the conversation (never drawn over it) for every kind of dock.
         val thread = s.substringAfter("internal fun DeskThread(").substringBefore("internal object DeskHandover")
         assertTrue(thread.indexOf("Conversation(ui, vm::change") < thread.indexOf("when (val d = ui.dock)"))
-        assertTrue(thread.contains("Conversation(ui, vm::change, vm::acctChip, Modifier.weight(1f), onPick = vm::pickCard)"))
+        assertTrue(thread.contains("Conversation(ui, vm::change, Modifier.weight(1f), onPick = vm::pickCard)"))
     }
 }

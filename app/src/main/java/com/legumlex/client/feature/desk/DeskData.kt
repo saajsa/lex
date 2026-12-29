@@ -64,17 +64,15 @@ data class DeskTerms(
     val accountDesk: Boolean = false,
     val wish: List<String> = emptyList(),
     val offer: String = "",
-    val accountFoot: String = "",
     /** Counsel registration in the desk (REQ-014): the switch, the phrase lists, and the server's fixed turns. */
     val counselDesk: Boolean = false,
     val clientSignUp: Boolean = true,
     val wishCounsel: List<String> = emptyList(),
     val wishClient: List<String> = emptyList(),
-    val counselOffer: AcctTurn? = null,
-    val clarify: List<AcctTurn> = emptyList(),
-    val forms: AcctTurn? = null,
-    val counselForm: AcctTurn? = null,
-    val counselFoot: String = "",
+    val counselOffer: DeskFixed? = null,
+    val clarify: List<DeskFixed> = emptyList(),
+    val forms: DeskFixed? = null,
+    val counselForm: DeskFixed? = null,
     /** Which details the server already has on file (desk context.known_details); all false from an older server (today's behaviour). */
     val known: KnownDetails = KnownDetails(),
     /** REQ-018: whether the enquiry needs a verified mobile number, and whether one is on record (a masked number only). Absent = not required. */
@@ -197,21 +195,6 @@ internal fun parseGuestReply(d: Map<String, Any?>): GuestReply? {
     )
 }
 
-/** The opened Counsel workspace: the client token the desk's counsel submit returns (role client), as lead/counsel/submit does. */
-data class CounselSession(val token: String, val clientId: Int, val contactId: Int)
-
-/** The submit's answer: the turn to draw, and the client session when the counsel workspace opened (counsel_open). */
-data class AcctSubmit(val turn: AcctTurn?, val opened: CounselSession?)
-
-@Suppress("UNCHECKED_CAST")
-internal fun parseSubmit(d: Map<String, Any?>): AcctSubmit {
-    val turn = (d["turn"] as? Map<String, Any?>)?.let(::parseTurn)
-    val token = d["token"] as? String
-    val client = (d["client_id"] as? Number)?.toInt() ?: d["client_id"]?.toString()?.toIntOrNull()
-    val contact = (d["contact_id"] as? Number)?.toInt() ?: d["contact_id"]?.toString()?.toIntOrNull()
-    val opened = if (d["status"] == "counsel_open" && d["role"] == "client" && !token.isNullOrBlank() && client != null && contact != null) CounselSession(token, client, contact) else null
-    return AcctSubmit(turn, opened)
-}
 
 /** The reading in a desk/check answer (data); null when it is not a success. Plain Kotlin, so the answers can be tested off-device. */
 internal fun parseReading(d: Map<String, Any?>): DeskReading? {
@@ -256,7 +239,7 @@ class DeskRepository(private val context: Context) {
     private val lead get() = com.legumlex.client.data.auth.SessionRole.isLead
 
     /** A stable id for this desk conversation, made once per desk session and sent on every check (so the server tells one conversation's requests apart). */
-    /** The conversation's language for the account flow's calls (hi|pa|hx; "" for English): the server translates its chips and buttons. */
+    /** The conversation's language (hi|pa|hx; "" for English). */
     @Volatile var lang: String = ""
 
     val conversation: String = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -343,58 +326,6 @@ class DeskRepository(private val context: Context) {
         }.getOrNull()
     }
 
-    // ---- Opening an account (lead/onboarding/turn, answer, document, submit) ----
-
-    /** The server's turn, or null (no connection). */
-    @Suppress("UNCHECKED_CAST")
-    suspend fun acctTurn(open: Boolean, counsel: Boolean = false): AcctTurn? = runCatching {
-        ((api.leadOnboardingTurn(if (open) 1 else 0, if (counsel) "counsel" else null, langField(lang))["data"] as? Map<String, Any?>)?.get("turn") as? Map<String, Any?>)?.let(::parseTurn)
-    }.getOrNull()
-
-    /** An answer: (accepted, the next turn), or null (no connection). */
-    @Suppress("UNCHECKED_CAST")
-    suspend fun acctAnswer(step: String, id: String, fields: Map<String, String> = emptyMap(), code: String = ""): Pair<Boolean, AcctTurn>? = runCatching {
-        val body = buildMap {
-            put("step", step); put("id", id)
-            if (code.isNotEmpty()) put("code", code)
-            langField(lang)?.let { put("lang", it) }
-            if (fields.isNotEmpty()) put("fields", org.json.JSONObject(fields).toString())
-        }
-        val d = api.leadOnboardingAnswer(body)["data"] as? Map<String, Any?> ?: return@runCatching null
-        val t = (d["turn"] as? Map<String, Any?>)?.let(::parseTurn) ?: return@runCatching null
-        (d["ok"] != false) to t
-    }.getOrNull()
-
-    /** A document for the conversation: read on the server (up to minutes); its next turn. */
-    @Suppress("UNCHECKED_CAST")
-    suspend fun acctUpload(type: String, uri: Uri): AcctTurn? = runCatching {
-        val (name, bytes, mime) = withContext(Dispatchers.IO) {
-            var n = "$type.pdf"
-            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) n = c.getString(0) ?: n }
-            Triple(n, resolver.openInputStream(uri)!!.use { it.readBytes() }, resolver.getType(uri) ?: "application/pdf")
-        }
-        val parts = listOf(
-            MultipartBody.Part.createFormData("document_type", type),
-            MultipartBody.Part.createFormData("desk", "1"),
-            *listOfNotNull(langField(lang)?.let { MultipartBody.Part.createFormData("lang", it) }).toTypedArray(),
-            MultipartBody.Part.createFormData("document", name, bytes.toRequestBody(mime.toMediaTypeOrNull())),
-        )
-        val d = try { api.leadOnboardingDocument(parts)["data"] as? Map<String, Any?> } catch (e: HttpException) {
-            // A refusal (422) still carries the conversation's turn.
-            runCatching { JSONObject(e.response()?.errorBody()?.string().orEmpty()).optJSONObject("data")?.let(::jsonMap) }.getOrNull()
-        }
-        (d?.get("turn") as? Map<String, Any?>)?.let(::parseTurn)
-    }.getOrNull()
-
-    /** The final tick: the sent turn, or the turn that fixes a refusal. */
-    @Suppress("UNCHECKED_CAST")
-    suspend fun acctSubmit(step: String): AcctSubmit? = runCatching {
-        val d = try { api.leadOnboardingSubmit(mapOf("form" to "chat", "step" to step, "terms" to "1") + (langField(lang)?.let { mapOf("lang" to it) } ?: emptyMap()))["data"] as? Map<String, Any?> } catch (e: HttpException) {
-            runCatching { JSONObject(e.response()?.errorBody()?.string().orEmpty()).optJSONObject("data")?.let(::jsonMap) }.getOrNull()
-        }
-        d?.let(::parseSubmit)
-    }.getOrNull()
-
     @Suppress("UNCHECKED_CAST")
     suspend fun terms(): DeskTerms? = runCatching {
         val d = (if (lead) api.leadDesk() else api.desk())["data"] as? Map<String, Any?> ?: return null
@@ -418,7 +349,6 @@ class DeskRepository(private val context: Context) {
             accountDesk   = d["account_desk"] == true,
             wish          = (d["wish"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
             offer         = (d["account_offer"] as? String).orEmpty(),
-            accountFoot   = (d["account_footer"] as? String).orEmpty(),
             counselDesk   = d["counsel_desk"] == true,
             clientSignUp  = d["client_signup"] != false,
             wishCounsel   = (d["wish_counsel"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
@@ -427,7 +357,6 @@ class DeskRepository(private val context: Context) {
             clarify       = (d["clarify"] as? List<*>)?.mapNotNull { fixedTurn(it as? Map<String, Any?>) } ?: emptyList(),
             forms         = fixedTurn(d["forms"] as? Map<String, Any?>),
             counselForm   = fixedTurn(d["counsel_form"] as? Map<String, Any?>),
-            counselFoot   = (d["counsel_footer"] as? String).orEmpty(),
             known         = parseKnownDetails(c),
             context       = c?.takeIf { it["known"] == true }?.let {
                 DeskContext(

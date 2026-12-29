@@ -58,6 +58,12 @@ internal object Duo {
         val bubble = "M16,8h9.5A3.5,3.5 0 0 1 29,11.5v4a3.5,3.5 0 0 1 -3.5,3.5H20l-3.8,3.2V19a3.5,3.5 0 0 1 -3.2,-3.5v-4A3.5,3.5 0 0 1 16,8z"
         fill(gold, bubble); line(b, 1.9f, bubble); fill(k, dot(17f, 13.5f, 1.25f) + dot(21f, 13.5f, 1.25f) + dot(25f, 13.5f, 1.25f))
     }
+    fun globe(a: Color, b: Color, gold: Color) = icon(32f) {
+        fill(a, dot(16f, 16f, 12.5f)); line(b, 1.7f, "M3.5,16h25M16,3.5c-7,7 -7,18 0,25M16,3.5c7,7 7,18 0,25"); fill(gold, dot(24.5f, 24.5f, 5f)); line(b, 1.7f, dot(24.5f, 24.5f, 5f))
+    }
+    fun tower(a: Color, gold: Color) = icon(32f) {
+        fill(a, rr(4f, 4f, 15f, 24.5f, 2.5f)); fill(a, rr(20.5f, 13f, 8f, 15.5f, 2f)); line(gold, 2.2f, "M9,10h1.5M13.5,10H15M9,15.5h1.5M13.5,15.5H15M9,21h1.5M13.5,21H15")
+    }
     fun idCard(a: Color, b: Color, gold: Color) = icon(32f) {
         fill(a, rr(3f, 6f, 26f, 20f, 4f)); line(b, 1.7f, dot(10.5f, 14f, 2.6f)); line(b, 1.7f, "M6.5,21.5c0.5,-2.3 2,-3.4 4,-3.4s3.5,1.1 4,3.4"); line(gold, 2f, "M19,13h6M19,18.5h4")
     }

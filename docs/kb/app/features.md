@@ -11,6 +11,7 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 - Screens: `SplashScreen` (REQ-156: bands fold into the monogram, 2.4 s, tap skips, once per process; 900 ms still when animations are off) [CODE K/ui/brand/BandsMonogram.kt], `LoginScreen` + `LoginViewModel` with three views: Choose / Email / Mobile.
 - Endpoints: login, loginWithGoogle, googleConfig, otpRequest, otpStatus, otpSms, otpVerify.
 - Behaviour:
+  - **Superseded 2026-12-29 (REQ-158):** the next two lines describe the old sign-in screen; see auth.md, "The entry window".
   - `googleConfig()["sign_up"]` decides whether newcomers see "Onboard Now" [CODE K/feature/auth/LoginScreen.kt:95-98] [GIT 1830025, 297f7cf 2026-10-24].
   - The Lex Intelligence orb opens the desk (guest mode); "Onboard Now" opens the desk with `account=1` [CODE K/ui/navigation/NavGraph.kt:115-127].
   - `openSite()` opens site pages in the browser [CODE K/feature/auth/LoginScreen.kt:801-809].
@@ -47,11 +48,12 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 
 ## 5. desk ("Consult", Lex Intelligence)
 
-- Files: `DeskScreen`, `DeskViewModel`, `DeskData` (`DeskRepository`), `AccountDesk`, `TrackSheet`.
+- Files: `DeskScreen`, `DeskViewModel`, `DeskData` (`DeskRepository`), `DeskWish`, `TrackSheet`.
 - Port of the website drawer `cases/views/public/site/partials/desk_panel.php` [CODE K/feature/desk/DeskScreen.kt:113-123]; replaced the old three-step new-consultation form [CODE K/ui/navigation/NavGraph.kt:291-294] [GIT a5067c1 2026-10-19].
 - Flow: question → `deskCheck` reading → clarify → documents → entity / country / phone docks → `deskEnquiry` (multipart) → `deskPay` (fee invoice, opened via `PayActivity.open`) or `deskDiscard` [CODE K/feature/desk/DeskScreen.kt:190].
 - Leads: each call switches to `leadDesk*` variants when `SessionRole.isLead` [CODE K/feature/desk/DeskData.kt:111-115].
 - Guest mode before sign-in: `guestDesk(turns, device)`, two short messages, keyed by a per-install UUID (SharedPreferences "desk"); Google sign-in renders inside the chat [CODE K/feature/desk/DeskData.kt:117-135]. Owner: > "If I am not signed in, I may be allowed to say 'hi' or 'hello'… limit it to two messages and 140 characters" [SESSION 3adfe568 2026-10-20T17:57].
+- **Superseded 2026-12-29 (REQ-158):** opening an account by conversation is removed; the desk's offers and chips open the entry window's sign ups.
 - Account opening by conversation (`AccountDesk`): leadOnboardingTurn / Answer / Document / Submit. Server switch `lexon_desk_onboarding` was off on dev and prod at 2026-10-24 [SESSION 3adfe568 C28] [MEMORY project_desk_onboarding.md]. **[Owner decision 2026-11-07, REQ-002]** `lexon_desk_onboarding` is **active on production and under testing**; do not treat it as unused. Dev value is 0.
 - Trap (REQ-066, 2026-12-04): `DeskViewModel`'s start `init { go { ... } }` runs inside the constructor (Main.immediate); a signed-in lead's account entry docks before its first suspension, so a property declared below that init was null and `DeskUi.copy` crashed (Onboard Now with `lexon_desk_onboarding` on). The init now sits last in the class; `DeskInitOrderTest` keeps it there. Status: built, not compiled or device-tested.
 - Notice tracker: `trackNotice(site + "cases/landing/ajax_track")`, unauthenticated [CODE K/feature/desk/DeskData.kt:325-326].
@@ -127,9 +129,11 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 
 Owner, 2026-10-20: "Anyone may sign in with Google; someone the firm has no open account for is a lead" [CODE K/data/auth/SessionRole.kt:5-12].
 
+- **Superseded 2026-12-29 (REQ-158):** `LeadOnboardingScreen` and `OnboardingRepository` are gone; a lead's account is opened in the entry window (`feature/signup`, auth.md). What follows about them is history.
 - Screens: `LeadHomeScreen`, `LeadEnquiriesScreen`, `LeadThreadScreen`, `LeadMoreScreen` (sign-out only), `LeadAhcScreen`, `LeadOnboardingScreen` (files `LeadScreens.kt`, `LeadData.kt`, `LeadAhc.kt`, `LeadOnboarding.kt`).
 - `LeadRepository` calls website funnel endpoints by **absolute URL** with the lead JWT: `lexon/api/funnel/my_sessions`, `thread/{hash}`, `thread/{hash}/reply` [CODE K/feature/lead/LeadData.kt:49-102].
 - `LeadAhc`: `lexon/api/funnel/details/ahc`, `start/ahc`, `consent/{hash}`, `intake/{hash}`, then pays at `cases/landing/lead_pay/{hash}` inside `PayActivity` (WebView, not Checkout) [CODE K/feature/lead/LeadAhc.kt:58-156].
+- **Superseded 2026-12-29 (REQ-158):** `LeadOnboardingScreen` and `OnboardingRepository` are gone; a lead's account is opened in the entry window (`feature/signup`, auth.md). What follows about them is history.
 - `OnboardingRepository`: 6-step WizardFrame Type, Files, Details, Address, Contact, Confirm [CODE K/feature/lead/LeadOnboarding.kt:189]; endpoints `lead/onboarding`, begin, document (X-Long-Call, 120 s), remove, review, submit, discard, reopen, phone/{step}.
 - Rejected registrations can be fixed and resubmitted; approval is detected on ON_RESUME / pull-to-refresh and at launch via `lead/me` [GIT 743ea87 2026-10-23] (auth.md).
 - Status: lead token check is stored-token equality on the server, so the 11-04 key change did not affect leads (backend_contract §4.5).

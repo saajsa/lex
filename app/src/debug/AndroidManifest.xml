@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Debug builds only (REQ-158): the counsel sign up's states that dev cannot be brought to, over a fake server. -->
-        <activity android:name="com.legumlex.client.debug.CounselStatesActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <!-- Debug builds only (REQ-158): both sign ups' states that dev cannot be brought to, over a fake server. -->
+        <activity android:name="com.legumlex.client.debug.SignUpStatesActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

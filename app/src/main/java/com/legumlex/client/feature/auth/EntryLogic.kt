@@ -39,7 +39,7 @@ fun signInWays(side: Side, demo: Boolean): List<Way> = when {
     else -> listOf(Way.Google, Way.Mobile)
 }
 
-/** Where the window is. The code boxes are Mobile with a code already sent. SignUp is the client's (step C adds its steps); Counsel is the counsel sign up, whose screens are its own (CounselScreen). */
+/** Where the window is. The code boxes are Mobile with a code already sent. SignUp and Counsel are the two sign ups, whose screens are their own (ClientScreen, CounselScreen). */
 enum class EntryStep { Landing, Ways, Mobile, Email, SignUp, Counsel }
 
 /** One step back; null on the landing page (Back then leaves the app). [codeSent]: the code goes back to the number first. */
@@ -75,4 +75,8 @@ object EntryHandOver {
     /** A lead's Register As Counsel: the window opens on the counsel sign up. */
     fun wantCounsel() { counsel = true }
     fun takeCounsel(): Boolean = counsel.also { counsel = false }
+    @Volatile private var client = false
+    /** A lead's Onboard Now (or Fix And Resubmit): the window opens on the client sign up. */
+    fun wantClient() { client = true }
+    fun takeClient(): Boolean = client.also { client = false }
 }

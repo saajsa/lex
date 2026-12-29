@@ -74,10 +74,10 @@ fun LegumNavGraph(navController: NavHostController) {
         com.legumlex.client.feature.auth.EntryHandOver.wantCounsel()
         nc.navigate(Route.Login.path)
     }
-    // REQ-085 client_first: the lead (still signed in) opens the client account first, with the lead app's own Open Account.
-    fun openLeadAccount(nc: NavHostController) {
-        nc.navigate(Route.LeadHome.path) { popUpTo(0) { inclusive = true } }
-        nc.navigate(Route.NewConsultation.build(account = true))
+    // A lead's Onboard Now or Fix And Resubmit: the entry window's client sign up, over their app.
+    fun openClientSignUp(nc: NavHostController) {
+        com.legumlex.client.feature.auth.EntryHandOver.wantClient()
+        nc.navigate(Route.Login.path)
     }
     // Where a waiting item opens (the action queue, now in Notifications).
     val navCtx = androidx.compose.ui.platform.LocalContext.current
@@ -152,19 +152,20 @@ fun LegumNavGraph(navController: NavHostController) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
             EntryScreen(
-                onSignedIn = { signUp ->
+                onSignedIn = {
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))
                         val home = when { lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(home) { popUpTo(0) { inclusive = true } }
-                        // Sign Up: a new lead goes on to the registration, over their home.
-                        if (lead && signUp) navController.navigate(Route.LeadOnboard.path)
                     }
                 },
                 onAsk = { navController.navigate(Route.NewConsultation.build()) },
                 onCounselDone = { d -> openClient(navController, thenAddCounsel = d == com.legumlex.client.feature.counsel.CounselDone.AddCounsel) },
-                onClientAccount = { openLeadAccount(navController) },
+                onClientDone = {
+                    if (com.legumlex.client.data.auth.SessionRole.isLead) navController.navigate(Route.LeadHome.path) { popUpTo(0) { inclusive = true } }
+                    else openClient(navController)
+                },
                 onLeave = { navController.popBackStack() },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
             )
@@ -200,17 +201,12 @@ fun LegumNavGraph(navController: NavHostController) {
                 onAsk            = { navController.navigate(Route.NewConsultation.build()) },
                 onAgreementCheck = { navController.navigate(Route.LeadAhc.path) },
                 onEnquiries      = { navController.navigateTab(Route.LeadEnquiries.path) },
-                // Option A (owner, 2026-10-23): the conversation, with the form beneath it.
-                onOpenAccount    = { navController.navigate(Route.NewConsultation.build(account = true)) },
-                onOpenForm       = { navController.navigate(Route.LeadOnboard.path) },
+                onOpenAccount    = { openClientSignUp(navController) },
                 // Approved: lead/me has already handed over the client's token
                 // and retired the lead's, so the client app opens at once.
                 onBecameClient   = { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } },
                 onRegisterCounsel = { openCounselSignUp(navController) },
             )
-        }
-        composable(Route.LeadOnboard.path) {
-            com.legumlex.client.feature.lead.LeadOnboardingScreen(onClose = { navController.navigateTab(Route.LeadHome.path) })
         }
         composable(Route.LeadEnquiries.path) {
             com.legumlex.client.feature.lead.LeadEnquiriesScreen(
@@ -376,9 +372,6 @@ fun LegumNavGraph(navController: NavHostController) {
                 navArgument(Route.NewConsultation.ARG) {
                     type = NavType.StringType; nullable = true; defaultValue = null
                 },
-                navArgument(Route.NewConsultation.ACCOUNT) {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
             ),
         ) { deskEntry ->
             // Consult: the Legum Lex desk, as a client signed in to the portal
@@ -416,14 +409,9 @@ fun LegumNavGraph(navController: NavHostController) {
                 // is the website's, under the lead's token).
                 onAgreement = { navController.navigate(if (lead()) Route.LeadAhc.path else Route.AhcFunnel.path) },
                 onAgreements = { navController.navigate(Route.Registry.path) },
-                // Opening an account (lexon Enrolment): the form, Home, and the client sign-in.
-                account = deskEntry.arguments?.getString(Route.NewConsultation.ACCOUNT) == "1",
-                onOpenForm = { navController.navigate(Route.LeadOnboard.path) },
-                // The counsel registration screen (the chip href app:lead_counsel), and the Counsel workspace once the desk has opened it.
+                // Opening an account is the entry window's (REQ-158): the desk only takes the person there.
+                onOpenForm = { openClientSignUp(navController) },
                 onOpenCounselForm = { openCounselSignUp(navController) },
-                onOpenedAsClient = { openClient(navController) },
-                onHome = { leave { navController.navigateTab(if (lead()) Route.LeadHome.path else Route.Home.path) } },
-                onSignIn = { leave { navController.navigateTab(if (lead()) Route.LeadHome.path else Route.Home.path) } },
             )
         }
         composable(Route.DigitalOffice.path) {

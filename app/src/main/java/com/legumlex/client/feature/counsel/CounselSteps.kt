@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -30,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.ahc.theme.Inter
 import com.legumlex.client.feature.auth.BigButton
+import com.legumlex.client.feature.auth.CodeLinks
+import com.legumlex.client.feature.auth.Tick
 import com.legumlex.client.feature.auth.DocCard
 import com.legumlex.client.feature.auth.DocState
 import com.legumlex.client.feature.auth.DoneScreen
@@ -127,7 +128,7 @@ internal fun CounselRoom(vm: CounselSignUp, onBack: () -> Unit, onSignIn: () -> 
     val keyboard = WindowInsets.isImeVisible
     // Landscape, or a small phone's keyboard: no room for the step line.
     val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP || (keyboard && heightAboveKeyboard() < KEYBOARD_ROOM_DP)
-    Column(Modifier.fillMaxSize().padding(horizontal = m.gutter).padding(top = if (keyboard && short) 8.dp else if (short) 76.dp else 87.dp, bottom = if (keyboard) 10.dp else 30.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = m.gutter).padding(top = if (keyboard && short) 8.dp else if (short) 76.dp else 87.dp, bottom = if (keyboard) 10.dp else if (short) 30.dp else 44.dp)) {
         // Landscape has no room for the step line: the step's title says where you are.
         if (!short) {
             EntryStepLine(COUNSEL_STEPS, vm.screen.step, onStep = { i -> counselNode(i)?.let(vm::go) })
@@ -245,19 +246,10 @@ private fun ColumnScope.MobileScreen(vm: CounselSignUp, onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.CodeScreen(vm: CounselSignUp, onBack: () -> Unit) {
     Step("Enter the code", if (vm.sentTo.isNotBlank()) "Six digits, sent to ${vm.sentTo}." else "Six digits.", "Confirm", true, vm.busy, onBack, vm::confirmCode, vm.error, vm.note,
-        links = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
-                if (vm.smsIn == 0) Link("Send by SMS instead", !vm.busy, onClick = vm::sms)
-                Link(
-                    if (vm.resendIn > 0) "Send a new code in %d:%02d".format(vm.resendIn / 60, vm.resendIn % 60) else "Send a new code",
-                    vm.resendIn == 0 && !vm.busy, onClick = vm::newCode,
-                )
-            }
-        }) {
+        links = { CodeLinks(vm.smsIn, vm.resendIn, vm.busy, vm::sms, vm::newCode) }) {
         CodeBoxes(vm.code, !vm.busy, vm.sentTo) { vm.code = it; vm.error = "" }
     }
 }
@@ -272,16 +264,7 @@ private fun ColumnScope.ConfirmScreen(vm: CounselSignUp, onBack: () -> Unit, onS
             "Practises in" to listOf(districtFor(vm.review, f["state"].orEmpty(), f["district"].orEmpty()), f["state"].orEmpty()).filter { it.isNotBlank() }.joinToString(", "),
             "Mobile" to shownPhone(vm.verified.orEmpty()),
         ))
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(vm.terms, role = Role.Checkbox) { vm.terms = it },
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val box = RoundedCornerShape(7.dp)
-            Box(Modifier.size(22.dp).clip(box).background(if (vm.terms) Entry.Gold else Color.Transparent).border(1.dp, if (vm.terms) Entry.Gold else Color(0xFF4A4841), box), Alignment.Center) {
-                if (vm.terms) Image(Lines.check(Entry.Ink), null, Modifier.size(15.dp))
-            }
-            Text("I confirm that the details and the documents are mine and are true.", Modifier.weight(1f), style = entryBody)
-        }
+        Tick("I confirm that the details and the documents are mine and are true.", vm.terms) { vm.terms = it }
         when (vm.way) {
             RefusalWay.SignIn -> Link("Sign In To Your Account", !vm.busy, onClick = onSignIn)
             RefusalWay.ClientFirst -> Link("Open Your Client Account", !vm.busy) { vm.keepSignIn(); onClientAccount() }

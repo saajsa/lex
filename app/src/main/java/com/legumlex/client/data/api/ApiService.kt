@@ -1008,9 +1008,6 @@ interface ApiService {
     @POST("lead/onboarding/submit")
     suspend fun leadOnboardingSubmit(@FieldMap fields: Map<String, String>): Map<String, Any?>
 
-    @POST("lead/onboarding/discard")
-    suspend fun leadOnboardingDiscard(): Map<String, Any?>
-
     /** A registration the firm sent back, opened again to be corrected. */
     @POST("lead/onboarding/reopen")
     suspend fun leadOnboardingReopen(): Map<String, Any?>
@@ -1020,14 +1017,6 @@ interface ApiService {
     @POST("lead/onboarding/phone/{step}")
     suspend fun leadOnboardingPhone(@Path("step") step: String, @FieldMap fields: Map<String, String>): Map<String, Any?>
 
-    // Opening an account in the desk's conversation (lexon Enrolment): the
-    // server's turn, an answer, and a document read for the conversation.
-    @GET("lead/onboarding/turn")
-    suspend fun leadOnboardingTurn(@Query("open") open: Int = 0, @Query("intent") intent: String? = null, @Query("lang") lang: String? = null): Map<String, Any?>
-
-    @FormUrlEncoded
-    @POST("lead/onboarding/answer")
-    suspend fun leadOnboardingAnswer(@FieldMap fields: Map<String, String>): Map<String, Any?>
 
     /** The Legum Lex site's public notice tracker (cases/landing/ajax_track), by its own URL. */
     @FormUrlEncoded

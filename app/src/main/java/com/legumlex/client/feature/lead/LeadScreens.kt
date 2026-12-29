@@ -57,8 +57,8 @@ fun LeadHomeScreen(
     onAsk: () -> Unit,
     onAgreementCheck: () -> Unit,
     onEnquiries: () -> Unit,
+    /** Onboard Now and Fix And Resubmit: the entry window's client sign up. */
     onOpenAccount: () -> Unit,
-    onOpenForm: () -> Unit,
     onBecameClient: () -> Unit,
     /** Advocate? Register As Counsel (REQ-010): its own door, apart from becoming a client. */
     onRegisterCounsel: () -> Unit = {},
@@ -67,10 +67,7 @@ fun LeadHomeScreen(
     val name by SessionRole.name.collectAsState()
     val status by SessionRole.status.collectAsState()
     val note by SessionRole.reviewNote.collectAsState()
-    // The desk opens accounts (Option A): its conversation, with the form beneath; otherwise the form.
-    val accountDesk by SessionRole.accountDesk.collectAsState()
     val canRegister by SessionRole.canRegister.collectAsState()
-    val openAccount = if (accountDesk) onOpenAccount else onOpenForm
     val first = name.trim().substringBefore(' ')
     val repo = remember(context) { LeadRepository(context) }
     val auth = remember(context) {
@@ -128,21 +125,16 @@ fun LeadHomeScreen(
                     Text("Your documents on file are kept; replace only what the firm asks for.",
                         style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                     com.legumlex.client.feature.healthchecks.funnel.FunnelPrimaryButton("Fix And Resubmit",
-                        modifier = Modifier.fillMaxWidth(), onClick = openAccount)
-                    if (accountDesk) TextButton(onClick = onOpenForm, modifier = Modifier.fillMaxWidth()) {
-                        Text("Or Use The Form", color = Lex.colors.foreground)
-                    }
+                        modifier = Modifier.fillMaxWidth(), onClick = onOpenAccount)
                 }
             }
         }
         // Becoming a client leads the page (owner, 2026-10-24): what it takes,
-        // then the one button; the form stays beneath when the desk does it.
+        // then the one button.
         if (status != "awaiting_approval" && status != "rejected" && canRegister) {
             LexCard(title = "Become A Client") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        if (accountDesk) "Lex Intelligence asks for your documents one at a time and checks them as you go."
-                        else "A short form, step by step, with your identity documents.",
+                    Text("A short form, step by step, with your identity documents.",
                         style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground,
                     )
                     OnboardNeed(Icons.Outlined.CreditCard, "Your PAN Card")
@@ -151,10 +143,7 @@ fun LeadHomeScreen(
                     Text("The firm approves every new account; this app then opens as your client app.",
                         style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                     com.legumlex.client.feature.healthchecks.funnel.FunnelPrimaryButton("Onboard Now",
-                        modifier = Modifier.fillMaxWidth(), onClick = openAccount)
-                    if (accountDesk) TextButton(onClick = onOpenForm, modifier = Modifier.fillMaxWidth()) {
-                        Text("Or Use The Form", color = Lex.colors.foreground)
-                    }
+                        modifier = Modifier.fillMaxWidth(), onClick = onOpenAccount)
                 }
             }
         }

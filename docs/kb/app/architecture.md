@@ -77,8 +77,8 @@ Two token systems coexist: `ui/theme` (`Lex.colors`) and `ahc/theme` (`LlColor`,
 | Tier | Header | Bottom bar | Routes |
 |---|---|---|---|
 | normal | yes | yes | tabs and most detail screens |
-| wizard | yes | no | healthchecks/funnel, vault, DO intake, lead AHC, lead onboarding |
-| framedWizard | no (WizardFrame draws its own head) | no | funnel, DO intake, lead AHC, lead onboarding |
+| wizard | yes | no | healthchecks/funnel, vault, DO intake, lead AHC |
+| framedWizard | no (WizardFrame draws its own head) | no | funnel, DO intake, lead AHC |
 | immersive | no | no | document viewers, video lobby, onboarding/ahc, DO landing, consultations/new (the desk) |
 | own header | Notifications draws its own header | | notifications |
 

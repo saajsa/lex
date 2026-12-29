@@ -41,6 +41,11 @@ import com.legumlex.client.feature.counsel.CounselIntroPage
 import com.legumlex.client.feature.counsel.CounselRoom
 import com.legumlex.client.feature.counsel.CounselScreen
 import com.legumlex.client.feature.counsel.CounselSignUp
+import com.legumlex.client.feature.signup.ClientDone
+import com.legumlex.client.feature.signup.ClientIntroPage
+import com.legumlex.client.feature.signup.ClientRoom
+import com.legumlex.client.feature.signup.ClientScreen
+import com.legumlex.client.feature.signup.ClientSignUp
 import com.legumlex.client.ui.brand.bandsMonogram
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -49,19 +54,16 @@ import kotlinx.coroutines.launch
 /** True while the splash's hand-over still fills the screen with the dark: the system bars' icons stay light (read by MainActivity). */
 val entryDarkBars = mutableStateOf(false)
 
-/**
- * REQ-158: the one entry window: the landing page, Sign In and the doors to Sign Up, in one place.
- * [onSignedIn] gets true when a client pressed Sign Up first, so a lead goes on to the registration.
- */
+/** REQ-158: the one entry window: the landing page, Sign In and both sign ups, in one place. */
 @Composable
 fun EntryScreen(
-    onSignedIn: (signUp: Boolean) -> Unit,
+    onSignedIn: () -> Unit,
     /** "Ask us a question": the guest desk. */
     onAsk: () -> Unit,
     /** The counsel sign up is over, signed in: home, or Add Counsel Workspace for an existing client. */
     onCounselDone: (com.legumlex.client.feature.counsel.CounselDone) -> Unit,
-    /** REQ-085 client_first: the lead opens the client account first. */
-    onClientAccount: () -> Unit,
+    /** The client sign up is over: the lead's app, or the client's once the account is open. */
+    onClientDone: () -> Unit,
     /** Back to the lead's own app (the window was opened from it). */
     onLeave: () -> Unit,
     /** Debug builds only: the desk's sample conversation. */
@@ -80,24 +82,28 @@ fun EntryScreen(
 
     val flag = remember { SharedSideFlag(context) }
     // A lead's Register As Counsel: straight to the counsel sign up, and Close returns to their app.
-    val fromLead = rememberSaveable { EntryHandOver.takeCounsel() }
-    var side by rememberSaveable { mutableStateOf(if (fromLead) Side.Counsel else openingSide(flag)) }
+    // The same for Onboard Now and Fix And Resubmit, to the client sign up.
+    val toCounsel = rememberSaveable { EntryHandOver.takeCounsel() }
+    val toClient = rememberSaveable { EntryHandOver.takeClient() }
+    val fromLead = toCounsel || toClient
+    var side by rememberSaveable { mutableStateOf(if (toCounsel) Side.Counsel else if (toClient) Side.Client else openingSide(flag)) }
     val counsel: CounselSignUp = viewModel()
+    val client: ClientSignUp = viewModel()
     var demo by rememberSaveable { mutableStateOf(BuildConfig.TARGET == "demo") }
     val ways = signInWays(side, demo)
     // A session the server ended, and another screen's Sign In link, open on Sign In.
-    var step by rememberSaveable { mutableStateOf(if (fromLead) EntryStep.Counsel else if (EntryHandOver.takeSignIn() || error != null) openSignIn(ways) else EntryStep.Landing) }
+    var step by rememberSaveable { mutableStateOf(if (toCounsel) EntryStep.Counsel else if (toClient) EntryStep.SignUp else if (EntryHandOver.takeSignIn() || error != null) openSignIn(ways) else EntryStep.Landing) }
     var closed by remember { mutableStateOf(false) }
-    var signUp by rememberSaveable { mutableStateOf(false) }
     var google by remember { mutableStateOf(false) }
     var at by rememberSaveable(side) { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         val config = runCatching { ApiClient.get(context).googleConfig() }.getOrNull()
         closed = config?.get("sign_up") == false
+        client.closed = closed
         if (demoSignIn(config, BuildConfig.TARGET)) { demo = true; step = entryStepFor(step, signInWays(side, true)) }
     }
-    LaunchedEffect(state) { if (state is LoginState.Success) onSignedIn(signUp) }
+    LaunchedEffect(state) { if (state is LoginState.Success) onSignedIn() }
 
     fun go(to: EntryStep) {
         if (busy) return
@@ -105,7 +111,6 @@ fun EntryScreen(
         vm.clearError()
         vm.changeNumber()
         vm.forgetTyped()
-        signUp = to == EntryStep.SignUp
         step = to
     }
 
@@ -120,6 +125,27 @@ fun EntryScreen(
     fun counselBackOne() { focus.clearFocus(); if (!counsel.back()) leaveCounsel() }
     LaunchedEffect(counsel.done) { counsel.done?.let(onCounselDone) }
 
+    /** The same for the client sign up. */
+    fun leaveClient(to: EntryStep = EntryStep.Landing) {
+        focus.clearFocus()
+        client.leave(fromLead)
+        if (client.done != null) return
+        if (fromLead) onLeave() else step = to
+    }
+    fun clientBackOne() { focus.clearFocus(); if (!client.back()) leaveClient() }
+    LaunchedEffect(client.done) {
+        when (client.done) {
+            ClientDone.Home -> onClientDone()
+            // A counsel registration begun elsewhere: the other side, at its own step.
+            ClientDone.Counsel -> { client.taken(); side = Side.Counsel; flag.set(side); counsel.reset(); step = EntryStep.Counsel; counsel.carryOn() }
+            null -> Unit
+        }
+    }
+    // A lead who came from their app goes straight to where the registration stands.
+    LaunchedEffect(Unit) { if (toClient && client.screen == ClientScreen.Intro) client.carryOn() }
+    fun openClient() { side = Side.Client; flag.set(side); client.reset(); step = EntryStep.SignUp; if (SessionRole.isLead) client.carryOn() }
+    fun signUpBack() = if (step == EntryStep.Counsel) counselBackOne() else clientBackOne()
+    val signingUp = step == EntryStep.Counsel || step == EntryStep.SignUp
     fun googleSignIn(onToken: (String) -> Unit = vm::onIdTokenReceived) {
         if (busy || google) return
         vm.clearError()
@@ -129,7 +155,7 @@ fun EntryScreen(
                 ?.takeIf { it.isNotBlank() } ?: BuildConfig.GOOGLE_WEB_CLIENT_ID
             requestGoogleIdToken(
                 context = context, activity = activity, serverClientId = id,
-                onToken = { if (step == EntryStep.Counsel) google = false; onToken(it) },
+                onToken = { if (step == EntryStep.Counsel || step == EntryStep.SignUp) google = false; onToken(it) },
                 onError = { google = false; vm.onCredentialError(it) },
                 onCancel = { google = false; vm.onCancelled() },
             )
@@ -138,7 +164,7 @@ fun EntryScreen(
     LaunchedEffect(state) { if (state is LoginState.Error) google = false }
 
     BackHandler(enabled = step != EntryStep.Landing) {
-        if (step == EntryStep.Counsel) counselBackOne()
+        if (signingUp) signUpBack()
         else if (step == EntryStep.Mobile && mobile.ref != null) vm.changeNumber()
         else entryBack(step, false, ways)?.let { go(it) }
     }
@@ -174,21 +200,22 @@ fun EntryScreen(
         EntryShell(
             side = side,
             onSide = { s ->
-                if (s != side && !busy && !counsel.busy) {
+                if (s != side && !busy && !counsel.busy && !client.busy) {
                     side = s; flag.set(s)
                     if (step == EntryStep.Counsel) { leaveCounsel(); return@EntryShell }
+                    if (step == EntryStep.SignUp) { leaveClient(); return@EntryShell }
                     val next = entryStepFor(step, signInWays(s, demo))
                     if (step != EntryStep.Landing) go(next)
                 }
             },
             header = {
                 if (signing) {
-                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (step == EntryStep.Counsel) leaveCounsel() else go(EntryStep.Landing) }
+                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
                 } else {
                     val small = EntryMetrics.of(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).small
                     EntryHeaderButton("Sign In", if (small) null else Lines.door(Entry.Paper), filled = false) { go(openSignIn(ways)) }
                     if (!demo) EntryHeaderButton("Sign Up", if (small) null else Lines.plus(Entry.Ink), filled = true) {
-                        if (side == Side.Counsel) { counsel.reset(); go(EntryStep.Counsel) } else go(EntryStep.SignUp)
+                        if (side == Side.Counsel) { counsel.reset(); go(EntryStep.Counsel) } else { client.reset(); go(EntryStep.SignUp); if (SessionRole.isLead) client.carryOn() }
                     }
                 }
             },
@@ -196,6 +223,7 @@ fun EntryScreen(
                 if (!signing) EntryProgress(side, at, onAt = { at = it }, still = still, running = handed)
                 else if (step == EntryStep.Counsel && !counsel.opened && !fromLead) StripLink("Registered? ", "Sign in") { leaveCounsel(openSignIn(ways)) }
                 else if (step == EntryStep.Counsel && counsel.screen == CounselScreen.Verify) StripLink("Not now? ", "Later", counsel::home)
+                else if (step == EntryStep.SignUp && !client.over && !fromLead) StripLink("Registered? ", "Sign in") { leaveClient(openSignIn(ways)) }
             },
             onMarkPlaced = { c ->
                 target = c.positionInRoot() + with(density) { Offset(MarkCentre.x.toPx(), MarkCentre.y.toPx()) }
@@ -216,10 +244,15 @@ fun EntryScreen(
                 counsel, metrics, still, closed, lead = SessionRole.isLead, waiting = google, extra = error,
                 onGoogle = { if (SessionRole.isLead) counsel.carryOn() else googleSignIn(counsel::onGoogle) },
                 onSignIn = { leaveCounsel(openSignIn(ways)) },
-                onClientAccount = onClientAccount,
+                onClientAccount = ::openClient,
             )
-            else if (step == EntryStep.Counsel) CounselRoom(counsel, onBack = ::counselBackOne, onSignIn = { leaveCounsel(openSignIn(ways)) }, onClientAccount = onClientAccount)
-            if (signing && step != EntryStep.Counsel) {
+            else if (step == EntryStep.Counsel) CounselRoom(counsel, onBack = ::counselBackOne, onSignIn = { leaveCounsel(openSignIn(ways)) }, onClientAccount = ::openClient)
+            if (step == EntryStep.SignUp && client.screen == ClientScreen.Intro) ClientIntroPage(
+                client, metrics, still, lead = SessionRole.isLead, waiting = google, extra = error,
+                onGoogle = { if (SessionRole.isLead) client.carryOn() else googleSignIn(client::onGoogle) },
+            )
+            else if (step == EntryStep.SignUp) ClientRoom(client, onBack = ::clientBackOne)
+            if (signing && !signingUp) {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 // The mockup centres down to 16dp from the room's foot; a short screen keeps clear of the "Ask us" line.
                 val foot = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 760) 16.dp else 80.dp
@@ -235,7 +268,7 @@ fun EntryScreen(
                     onLogos = { go(EntryStep.Ways) }, still = still,
                     modifier = Modifier.fillMaxSize().padding(top = if (keyboard) 64.dp else 70.dp, bottom = if (keyboard) 0.dp else foot),
                 )
-                if (!keyboard && !demo && step != EntryStep.SignUp) Row(
+                if (!keyboard && !demo) Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).heightIn(min = 48.dp).clickable(enabled = !busy, onClick = onAsk),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -243,7 +276,7 @@ fun EntryScreen(
                     Text("Ask us a question", color = Entry.Paper, fontFamily = Inter, fontSize = 13.sp, textDecoration = TextDecoration.Underline)
                 }
             }
-            if (step != EntryStep.Counsel) if (BuildConfig.DEBUG) DebugSignIns(vm, busy, onDeskSample, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp).graphicsLayer { alpha = rise.value })
+            if (!signingUp) if (BuildConfig.DEBUG) DebugSignIns(vm, busy, onDeskSample, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp).graphicsLayer { alpha = rise.value })
         }
 
         // The splash still on the screen: its dark ground fading off the paper, and its mark on the way to the corner.

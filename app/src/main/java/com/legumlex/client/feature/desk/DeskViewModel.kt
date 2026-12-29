@@ -72,10 +72,6 @@ sealed interface Para {
     data object Seal : Para
     /** "Message sent to an advocate" with its small animation, inside Lex's message; the caption and the time are the server's words (REQ-017 017.30). */
     data class Sent(val caption: String, val time: String? = null) : Para
-    /** Opening an account: the summary, with Change, Replace and Add while it is the question. */
-    data class Summary(val groups: List<AcctGroup>, val live: Boolean = true) : Para
-    /** "Your registration is with the firm." between what came before and what follows. */
-    data class Divider(val s: String) : Para
 }
 
 enum class Who { DESK, ME, NOTE }
@@ -124,14 +120,10 @@ sealed interface Dock {
     data object SignIn : Dock
     /** The quiet wait after a direct-talk enquiry is sent, and the hand-over to the advocate who has it (REQ-017 017.30). */
     data class Advocate(val state: AdvocateWait) : Dock
-    /** Opening an account: what answers the server's turn. */
-    data class Acct(val turn: AcctTurn) : Dock
     /** A hearing or deadline coming up, in the client's own words: the words and a date (REQ-017). */
     data object Deadline : Dock
     /** REQ-046: one screen of the optional key dates of a bounced cheque. */
     data class KeyDatesAt(val at: KdAt, val how: String = "") : Dock
-    /** A document going up and being read (up to a few minutes). */
-    data class AcctReading(val label: String, val since: Long) : Dock
 }
 
 data class DeskUi(
@@ -157,11 +149,6 @@ data class DeskUi(
     val prefill: String = "",
     val prefillTick: Int = 0,
     val locked: Boolean = false,
-    /** Opening an account (lexon Enrolment), and the firm's note pinned above the dock. */
-    val acct: Boolean = false,
-    val acctNote: String = "",
-    /** The conversation is a counsel registration (REQ-014): its own footer, its own closing. */
-    val counsel: Boolean = false,
     /** A guest's desk: whether the server's desk takes counsel (google_config counsel_desk, readable before sign-in): the intro's Register As Counsel chip. */
     val guestCounselDesk: Boolean = false,
     /** The language's fixed labels (buttons, placeholders, screen-reader texts) the screens draw with; English when no book is in force. */
@@ -172,16 +159,12 @@ sealed interface DeskEvent {
     data object OpenMatters : DeskEvent
     data class OpenConsultation(val id: Int) : DeskEvent
     data class OpenUrl(val url: String) : DeskEvent
-    /** Use The Form Instead: the registration wizard. */
+    /** Open An Account: the entry window's client sign up. */
     data object OpenForm : DeskEvent
     /** The counsel registration screen (the chip href app:lead_counsel). */
     data object OpenCounselForm : DeskEvent
-    /** The desk opened the Counsel workspace: the person is now the client's token; the app opens as for any sign-in. */
-    data object OpenedAsClient : DeskEvent
     /** Back To Home (LeadHome, or the client's Home). */
     data object Home : DeskEvent
-    /** Sign In / My Matters: the client sign-in. */
-    data object SignIn : DeskEvent
     /** The Agreement Health Check route's button: the app's own Agreement Check. */
     data object OpenAgreementCheck : DeskEvent
     /** The portal route's button (signed agreements): My Agreements. */
@@ -189,8 +172,6 @@ sealed interface DeskEvent {
 }
 
 class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
-    /** Opened to open an account (the route's account=1): the enquiry is not asked first. */
-    private val accountEntry = saved.get<String>("account") == "1"
     private val repo = DeskRepository(app)
     private val _ui = MutableStateFlow(DeskUi())
     val ui: StateFlow<DeskUi> = _ui.asStateFlow()
@@ -266,16 +247,8 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
 
     private val flow = Mutex()
 
-    // Opening an account (declared before init, which may start it).
-    private var turn: AcctTurn? = null
-    private var acctWish = false
-    private var pendingConfirm: AcctChip? = null
-    private var uploading: Job? = null
-    private var acctStarted = false
-    /** The conversation is counsel's (the turns ask with intent=counsel), the guest asked for it, and the workspace has opened. */
-    private var counselMode = false
-    private var counselWish = false
-    private var openedAsClient = false
+    /** A guest asked to open an account: once signed in they are taken to it. */
+    private var signUpWish: WishKind? = null
     /** The clarifying question was the last thing a guest was asked: their answer is not one of the device's two messages. */
     private var guestAnswering = false
     private var guestFree = 0
@@ -551,9 +524,8 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
         if (r.person) directTalk = v
         val reply = r.reply
         val toSignIn = r.signIn || (guestLeft <= 0 && r.clarify.not() && r.forms.isEmpty())
-        if (r.account) acctWish = true
-        // A clear counsel wish: after signing in the conversation starts as counsel's.
-        if (r.counsel) { acctWish = true; counselWish = true }
+        if (r.account) signUpWish = WishKind.Client
+        if (r.counsel) signUpWish = WishKind.Counsel
         guestTurns += "desk" to reply
         if (toSignIn && reply.contains("sign in", ignoreCase = true)) signinSaid = true
         say(Para.Text(reply), footer = r.tongue.lineFooter)
@@ -588,20 +560,20 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
         if (email.isNotBlank()) go { me("Signed in as $email") }
         guest = false
         terms = loadTerms()
-        // Asked for an account before signing in: straight to it.
-        if (acctWish) {
-            acctWish = false
-            go {
+        // Asked for an account before signing in: on to it (the window's sign up); the desk goes on beneath.
+        val wish = signUpWish
+        signUpWish = null
+        if (wish != null) {
+            val counsel = wish == WishKind.Counsel
+            if (!com.legumlex.client.data.auth.SessionRole.isLead) go {
                 // A Google address that is already a client's: their account is open.
-                if (!com.legumlex.client.data.auth.SessionRole.isLead) {
-                    say(Para.Text(
-                        if (counselWish) "Your account with the firm is already open. To add a Counsel workspace, open Profile and choose Add Counsel Workspace."
-                        else "Your account with the firm is already open. To open another account, such as one for a business, please write to the firm from My Matters.",
-                    ))
-                    dock(Dock.Actions(listOf(Action("acct_home", "Back To Home", main = true))))
-                } else if (counselWish) enterCounsel(false, said = true) else enterAccount(false)
-            }
-            return
+                say(Para.Text(
+                    if (counsel) "Your account with the firm is already open. To add a Counsel workspace, open Profile and choose Add Counsel Workspace."
+                    else "Your account with the firm is already open. To open another account, such as one for a business, please write to the firm from My Matters.",
+                ))
+                dock(Dock.Actions(listOf(Action("home_back", "Back To Home", main = true))))
+            }.also { return }
+            _events.tryEmit(if (counsel) DeskEvent.OpenCounselForm else DeskEvent.OpenForm)
         }
         go { next() }
     }
@@ -1458,6 +1430,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
     // ---- Actions (the page's dockActions) ---------------------------------------
 
     fun act(id: String) {
+        if (id.startsWith("url:")) { _events.tryEmit(DeskEvent.OpenUrl(id.removePrefix("url:"))); return }
         when (id) {
             "matters" -> _events.tryEmit(DeskEvent.OpenMatters)
             "new" -> go { route = "new"; answer(Step.ROUTE, tl("ans_new_enquiry") ?: ANS_NEW_ENQUIRY); dock(Dock.Waiting("…")); next() }
@@ -1516,95 +1489,35 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
                 me(f.first)
                 when (chipTarget(f.second)) {
                     ChipTarget.CounselForm -> _events.tryEmit(DeskEvent.OpenCounselForm)
-                    else -> enterAccount(false, said = true)
+                    else -> _events.tryEmit(DeskEvent.OpenForm)
                 }
             }
-            "acct_offer_yes" -> go { me("Open My Account"); enterAccount(false, said = true) }
-            "acct_offer_no" -> go { me("No, I Have A Question"); leaveAccount() }
-            "acct_retry" -> go { me("Try Again"); fetchTurn(false) }
-            "acct_home" -> _events.tryEmit(if (openedAsClient) DeskEvent.OpenedAsClient else DeskEvent.Home)
-            "acct_ok" -> pendingConfirm?.let { c -> pendingConfirm = null; c.confirm?.let { acctAnswer(it.ok.id, bubble = it.ok.label) } }
-            "acct_cancel" -> go { me(pendingConfirm?.confirm?.cancel ?: "Keep Going"); pendingConfirm = null; turn?.let { dock(Dock.Acct(it)) } }
+            "to_client" -> _events.tryEmit(DeskEvent.OpenForm)
+            "to_counsel" -> _events.tryEmit(DeskEvent.OpenCounselForm)
+            "no_account" -> go { me(lbl("ui_have_question", "No, I Have A Question")); leaveAccount() }
+            "home_back" -> _events.tryEmit(DeskEvent.Home)
         }
     }
 
-    // ---- Opening an account (lexon Enrolment, via lead/onboarding/turn) ---------------
-    //
-    // The server computes every turn; this draws it. Reached by the chip, the
-    // route's account=1 (LeadHome), an offer (the phrase check or the
-    // reader), or a guest's ask before signing in.
+    // ---- Opening an account: the entry window's sign up ---------------
 
+    /** The intro's Onboard Now and Register As Counsel. */
+    fun openSignUp(counsel: Boolean) { _events.tryEmit(if (counsel) DeskEvent.OpenCounselForm else DeskEvent.OpenForm) }
 
-    /** Straight into opening an account (the intro's chip, LeadHome). */
-    fun startAccount(explicit: Boolean = true) {
-        if (acctStarted && explicit) return
-        acctStarted = true
-        go { enterAccount(explicit) }
-    }
-
-    /** Straight into registering as counsel (the intro's chip). */
-    fun startCounsel(explicit: Boolean = true) {
-        if (acctStarted && explicit) return
-        acctStarted = true
-        go { enterCounsel(explicit) }
-    }
-
-    private suspend fun enterCounsel(explicit: Boolean, said: Boolean = false) {
-        counselMode = true
-        _ui.update { it.copy(opened = true, acct = true, counsel = true) }
-        if (explicit && !said) me("I would like to register as counsel")
-        if (guest) {
-            // Signed out: Google first; the counsel conversation starts when the sign-in is done.
-            acctWish = true
-            counselWish = true
-            signinSaid = true
-            say(Para.Text("I can help you register as counsel. Please sign in with Google first; then I will ask for your name, your Bar Council enrolment number and your mobile. You can add your Bar Council certificate later."))
-            dock(Dock.SignIn)
-            return
-        }
-        fetchTurn(false)
-    }
-
-    /** A fixed turn the server sent in the desk config (the counsel offer, the clarifying question, the forms): its lines, then its chips. */
-    private suspend fun fixed(turn: AcctTurn?) {
+    /** A fixed turn the server sent in the desk config (the counsel offer, the clarifying question, the forms): its lines, then its buttons. */
+    private suspend fun fixed(turn: DeskFixed?) {
         if (turn == null) { say(Para.Text("That did not go through.")); dock(Dock.Question); return }
         turn.say.forEach { say(Para.Text(it)) }
-        dock(Dock.Acct(turn))
-    }
-
-    private suspend fun enterAccount(explicit: Boolean, said: Boolean = false) {
-        counselMode = false
-        _ui.update { it.copy(opened = true, acct = true, counsel = false) }
-        if (explicit && !said) me("I would like to open an account")
-        if (guest) {
-            // Signed out (the sign-in screen's Open An Account): Google first, said as the website says it.
-            acctWish = true
-            signinSaid = true
-            say(Para.Text("I can help you open an account with the firm. Please sign in with Google first; then I will ask for your identity documents."))
-            dock(Dock.SignIn)
-            return
-        }
-        fetchTurn(!explicit && !said)
-    }
-
-    private suspend fun fetchTurn(open: Boolean) {
-        dock(Dock.Waiting("…"))
-        _ui.update { it.copy(typing = true) }
-        val t = repo.acctTurn(open, counselMode)
-        _ui.update { it.copy(typing = false) }
-        render(t, null)
+        dock(Dock.Actions(turn.chips.mapIndexed { i, c -> Action(fixedAction(c), c.label, main = i == 0) }))
     }
 
     private suspend fun offer() {
         say(Para.Text(t.offer.ifBlank { "It sounds as though you would like to open an account with the firm. Shall we do that now?" }))
-        dock(Dock.Actions(listOf(Action("acct_offer_yes", "Open My Account", main = true), Action("acct_offer_no", lbl("ui_have_question", "No, I Have A Question")))))
+        dock(Dock.Actions(listOf(Action("to_client", "Open My Account", main = true), Action("no_account", lbl("ui_have_question", "No, I Have A Question")))))
     }
 
-    /** Back to the enquiry (Ask A Question, Not Now, No, I Have A Question). */
+    /** Back to the enquiry (No, I Have A Question). */
     private suspend fun leaveAccount() {
-        uploading?.cancel()
-        _ui.update { it.copy(acct = false, acctNote = "", counsel = false) }
-        counselMode = false; counselWish = false
         text = ""; vetted = null; read = null; reading = ""
         say(Para.Text("Of course. What would you like to ask?"), prompt = Step.QUESTION)
         next()
@@ -1612,121 +1525,6 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
 
     private fun me(s: String) {
         _ui.update { it.copy(lines = it.lines + Line(++nextId, Who.ME, listOf(Para.Text(s))), error = "") }
-    }
-
-    private suspend fun render(t: AcctTurn?, ok: Boolean?) {
-        if (t == null) {
-            say(Para.Text("That did not go through."), note = true, warn = true)
-            dock(Dock.Actions(listOf(Action("acct_retry", lbl("ui_try_again", "Try Again"), main = true))))
-            return
-        }
-        val prev = turn
-        turn = t
-        // An earlier summary can no longer be answered.
-        _ui.update { u -> u.copy(lines = u.lines.map { l -> if (l.paras.any { it is Para.Summary }) l.copy(paras = l.paras.map { p -> if (p is Para.Summary) p.copy(live = false) else p }) else l }) }
-        val repeat = ok == false && prev?.step == t.step && !t.stale
-        if (!repeat) t.say.forEach { say(Para.Text(it)) }
-        val ownError = t.dock is AcctDock.Card || t.dock is AcctDock.Code
-        if (t.error.isNotBlank() && !ownError && (repeat || t.error !in t.say)) say(Para.Text(t.error), note = true, warn = true)
-        _ui.update { it.copy(acctNote = t.note) }
-        when (val d = t.dock) {
-            is AcctDock.Confirm -> if (d.rows.isNotEmpty()) say(Para.Facts(d.rows.map { it.label to it.value }))
-            is AcctDock.Summary -> say(Para.Summary(d.groups))
-            else -> Unit
-        }
-        if (t.sent) {
-            say(Para.Divider(t.divider))
-            // A client's registration waits for the firm; a counsel's workspace is open at once (the token was switched to the client's).
-            if (!openedAsClient && t.track != "counsel") com.legumlex.client.data.auth.TokenStore(getApplication()).saveLeadStatus("awaiting_approval")
-        }
-        dock(Dock.Acct(t))
-    }
-
-    fun acctChip(c: AcctChip) {
-        if (c.confirm != null) {
-            go { me(c.label); say(Para.Text(c.confirm.say)); pendingConfirm = c
-                dock(Dock.Actions(listOf(Action("acct_ok", c.confirm.ok.label, main = true), Action("acct_cancel", c.confirm.cancel)))) }
-            return
-        }
-        c.href?.let { h ->
-            when (val target = chipTarget(h)) {
-                ChipTarget.ClientForm -> _events.tryEmit(DeskEvent.OpenForm)
-                ChipTarget.CounselForm -> _events.tryEmit(DeskEvent.OpenCounselForm)
-                is ChipTarget.Url -> _events.tryEmit(DeskEvent.OpenUrl(target.url))
-            }
-            return
-        }
-        when (c.id) {
-            "check_again", "try_again" -> go { me(c.label); fetchTurn(false) }
-            "ask", "decline", "not_now" -> go { me(c.label); leaveAccount() }
-            "home" -> _events.tryEmit(if (openedAsClient) DeskEvent.OpenedAsClient else DeskEvent.Home)
-            "sign_in" -> _events.tryEmit(DeskEvent.SignIn)
-            "open_account" -> go { me(c.label); fetchTurn(false) }
-            // The offers and the clarifying question are the server's fixed turns, answered here.
-            "open_counsel", "clarify:counsel" -> go { me(c.label); enterCounsel(false, said = true) }
-            "clarify:client" -> go { me(c.label); enterAccount(false, said = true) }
-            "google" -> go { signInDock() }
-            "upload_again" -> go { me(c.label); turn?.let { dock(Dock.Acct(it.copy(chips = emptyList()))) } }
-            else -> acctAnswer(c.id, bubble = c.label)
-        }
-    }
-
-    fun acctAnswer(id: String, fields: Map<String, String> = emptyMap(), code: String = "", bubble: String = "") = go {
-        val step = turn?.step ?: return@go
-        if (bubble.isNotEmpty()) me(bubble)
-        dock(Dock.Waiting("…"))
-        _ui.update { it.copy(typing = true) }
-        val r = repo.acctAnswer(step, id, fields, code)
-        _ui.update { it.copy(typing = false) }
-        render(r?.second, r?.first)
-    }
-
-    /** A card's fields, said back as "Label: value" (the code is never shown). */
-    fun acctFields(fields: Map<String, String>, labels: Map<String, String>, button: String) {
-        val shown = fields.filterValues { it.isNotBlank() }.map { (k, v) -> (labels[k] ?: k) + ": " + v }.joinToString("\n")
-        acctAnswer(if (button == "Save") "save" else "continue", fields, bubble = shown.ifBlank { button })
-    }
-
-    fun acctCode(code: String) = acctAnswer("code", code = code, bubble = "Code entered")
-
-    fun acctUpload(uri: Uri) {
-        val t = turn ?: return
-        val d = t.dock as? AcctDock.Upload ?: return
-        uploading = viewModelScope.launch {
-            flow.withLock {
-                val name = runCatching {
-                    getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                }.getOrNull() ?: d.label
-                me(name)
-                dock(Dock.AcctReading(d.label, System.currentTimeMillis()))
-                val next = repo.acctUpload(d.type, uri)
-                render(next, if (next != null && next.error.isNotBlank()) false else null)
-            }
-        }
-    }
-
-    /** Stop Waiting: the reading is given up; its late result is discarded on the server. */
-    fun acctStop() {
-        uploading?.cancel()
-        uploading = null
-        acctAnswer("stop", bubble = "Stop Waiting")
-    }
-
-    fun acctSubmit() = go {
-        val t = turn ?: return@go
-        val d = t.dock as? AcctDock.Final ?: return@go
-        me(d.button)
-        dock(Dock.Waiting(if (d.button == "Send Again") "Sending it again…" else if (counselMode) "Opening your Counsel workspace…" else "Opening your account…"))
-        val sub = repo.acctSubmit(t.step)
-        // A counsel registration opens the workspace at once: the lead's token gives way to the client's, as lead/counsel/submit does.
-        sub?.opened?.let { o ->
-            val app = getApplication<Application>()
-            com.legumlex.client.data.auth.AuthRepository(com.legumlex.client.data.api.ApiClient.get(app), com.legumlex.client.data.auth.TokenStore(app), app.cacheDir).switchedTo(o.token, o.clientId, o.contactId)
-            openedAsClient = true
-        }
-        val next = sub?.turn
-        render(next, if (next?.sent == true || sub?.opened != null) true else false)
     }
 
     // ---- Attachments --------------------------------------------------------------
@@ -2178,7 +1976,7 @@ class DeskViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle
     // ---- Words --------------------------------------------------------------------
 
     // Last in the class (REQ-066): go() runs at once on Main.immediate, so every property above must already be initialised.
-    init { go { if (accountEntry) { acctStarted = true; enterAccount(true) } else next() } }
+    init { go { next() } }
 
     companion object {
         val AREA = mapOf(

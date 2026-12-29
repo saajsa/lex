@@ -337,7 +337,7 @@ class DeskKeepAndBoldTest {
 
     @org.junit.Test fun closingTheDeskKeepsTheConversationForTheAppSession() {
         val screen = src("DeskScreen.kt")
-        assertTrue(screen.contains("if (account) viewModel() else {") && screen.contains("viewModel(viewModelStoreOwner = deskActivity(deskContext), key = key)"))   // lives with the activity, not the screen
+        assertTrue(screen.contains("viewModel(viewModelStoreOwner = deskActivity(deskContext), key = key)"))   // lives with the activity, not the screen
         assertTrue(screen.contains("val key = remember { DeskKeep.key(deskContext) }"))                                                                                      // one key per opening, so signing in inside the desk never swaps it
         assertTrue(screen.contains("TextFieldValue(vm.draftText, TextRange(vm.draftText.length))") && screen.contains("LaunchedEffect(draft.text) { vm.draftText = draft.text }"))   // the unsent question too
         val vm = src("DeskViewModel.kt")

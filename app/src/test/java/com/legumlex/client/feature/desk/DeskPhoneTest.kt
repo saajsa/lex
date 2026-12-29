@@ -88,10 +88,8 @@ class DeskPhoneTest {
         for (r in listOf("desk/phone_code", "desk/phone_sms", "desk/phone_verify", "lead/desk/phone_code", "lead/desk/phone_sms", "lead/desk/phone_verify")) assertTrue(r, api.contains("@POST(\"$r\")"))
     }
 
-    @Test fun theAccountFlowAndTheLastLabelsCarryTheLanguage() {
+    @Test fun theLastLabelsCarryTheLanguage() {
         val data = src("feature/desk/DeskData.kt") ?: return
-        assertTrue(data.contains("api.leadOnboardingTurn(if (open) 1 else 0, if (counsel) \"counsel\" else null, langField(lang))"))
-        assertTrue(data.contains("langField(lang)?.let { put(\"lang\", it) }") && data.contains("MultipartBody.Part.createFormData(\"lang\", it)") && data.contains("langField(lang)?.let { mapOf(\"lang\" to it) }"))
         assertTrue(src("feature/desk/DeskViewModel.kt")!!.contains("repo.lang = langField(lang).orEmpty()"))
         val vm = src("feature/desk/DeskViewModel.kt")!!; val screen = src("feature/desk/DeskScreen.kt")!!
         for (k in listOf("ui_paid", "ui_pay_fee", "ui_yes_number")) assertTrue(k, vm.contains("\"$k\""))

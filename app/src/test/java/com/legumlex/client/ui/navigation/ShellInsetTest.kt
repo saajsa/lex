@@ -11,7 +11,7 @@ class ShellInsetTest {
     }
 
     @Test fun wizardsAndTheDeskArePadded() {
-        assertTrue(shellPadsStatusBar(Route.LeadOnboard.path))
+        assertTrue(shellPadsStatusBar(Route.LeadAhc.path))
         assertTrue(shellPadsStatusBar(Route.NewConsultation.path))
         assertTrue(shellPadsStatusBar(Route.BoardSheet.path))
     }
@@ -19,7 +19,7 @@ class ShellInsetTest {
     @Test fun selfInsettingViewersAreNotPaddedTwice() {
         listOf(Route.CaseDocViewer.path, Route.AhcDocumentViewer.path, Route.DocFileViewer.path, Route.NoticeDocViewer.path,
             Route.VideoLobby.path, Route.DoLanding.path).forEach { assertFalse(it, shellPadsStatusBar(it)); assertTrue(it, drawsOwnDarkStatusBar(it)) }
-        assertFalse(drawsOwnDarkStatusBar(Route.LeadOnboard.path))
+        assertFalse(drawsOwnDarkStatusBar(Route.LeadAhc.path))
         assertFalse(drawsOwnDarkStatusBar(Route.Home.path))
     }
 }

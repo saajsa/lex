@@ -93,7 +93,7 @@ internal fun EntrySignIn(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                if (step == EntryStep.SignUp) "Sign up" else "Sign in", Modifier.semantics { heading() },
+                "Sign in", Modifier.semantics { heading() },
                 fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 38.sp, lineHeight = 40.sp, color = Entry.Paper,
             )
             Spacer(Modifier.height(32.dp))
@@ -112,11 +112,6 @@ internal fun EntrySignIn(
                             // Three tiles do not fit 24dp apart on a 320dp phone.
                             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 340) 12.dp else 24.dp, Alignment.CenterHorizontally)) {
                             ways.forEach { w -> WayTile(w) { onWay(w) } }
-                        }
-                        // Steps B and C put the client's registration here.
-                        EntryStep.SignUp.name -> {
-                            Text("Start with your Google account.", style = entryBody, textAlign = TextAlign.Center)
-                            BigButton("Continue with Google", !busy) { onWay(Way.Google) }
                         }
                         EntryStep.Mobile.name -> NumberStep(vm, mobile, busy)
                         "code" -> CodeStep(vm, mobile, busy)

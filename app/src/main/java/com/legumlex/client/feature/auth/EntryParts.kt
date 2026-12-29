@@ -15,6 +15,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -160,6 +161,28 @@ internal fun Slip(rows: List<Pair<String, String>>) {
     }
 }
 
+/** The one box a step is sent with: what is agreed to, in the server's (or the web's) words. */
+@Composable
+internal fun Tick(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    val box = RoundedCornerShape(7.dp)
+    Box(Modifier.size(22.dp).clip(box).background(if (checked) Entry.Gold else Color.Transparent).border(1.dp, if (checked) Entry.Gold else CardRule, box), Alignment.Center) {
+        if (checked) Image(Lines.check(Entry.Ink), null, Modifier.size(15.dp))
+    }
+    Text(text, Modifier.weight(1f), style = entryBody)
+}
+
+/** The code screen's two ways to get another code; the countdown is the server's. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CodeLinks(smsIn: Int, resendIn: Int, busy: Boolean, onSms: () -> Unit, onNew: () -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
+        if (smsIn == 0) Link("Send by SMS instead", !busy, onClick = onSms)
+        Link(if (resendIn > 0) "Send a new code in %d:%02d".format(resendIn / 60, resendIn % 60) else "Send a new code", resendIn == 0 && !busy, onClick = onNew)
+    }
+
 /** The gold ring and tick of a finished step. */
 @Composable
 internal fun Seal() = Canvas(Modifier.size(96.dp).clearAndSetSemantics {}) {
@@ -171,19 +194,16 @@ internal fun Seal() = Canvas(Modifier.size(96.dp).clearAndSetSemantics {}) {
 
 @Composable
 internal fun ColumnScope.DoneScreen(title: String, sub: String, action: String, onAction: () -> Unit, later: String? = null, onLater: () -> Unit = {}) {
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        ) {
-            Seal()
-            Text(title, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = Entry.Paper, fontFamily = Cormorant,
-                fontWeight = FontWeight.Medium, fontSize = 33.sp, lineHeight = 36.sp, textAlign = TextAlign.Center)
-            Text(sub, color = Entry.Mute, fontFamily = Inter, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            BigButton(action, true, google = false, onClick = onAction)
-            if (later != null) Link(later, onClick = onLater)
-        }
+    // As the mockup draws it: from the step's top, to the left.
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        // Landscape has no room for the seal: the words and the button come first.
+        val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+        if (!short) Seal()
+        Text(title, Modifier.padding(top = if (short) 0.dp else 28.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = Entry.Paper, fontFamily = Cormorant,
+            fontWeight = FontWeight.Medium, fontSize = 33.sp, lineHeight = 35.64.sp, style = Tight)
+        Text(sub, Modifier.padding(top = 8.dp), color = Entry.Mute, fontFamily = Inter, fontSize = 14.sp, lineHeight = 21.sp, style = Tight)
+        Box(Modifier.padding(top = 20.dp)) { BigButton(action, true, google = false, onClick = onAction) }
+        if (later != null) Box(Modifier.fillMaxWidth(), Alignment.Center) { Link(later, onClick = onLater) }
     }
 }
 
@@ -214,7 +234,9 @@ private val CardRule = Color(0xFF4A4841)
 /** One document: the whole card opens the sheet (camera, photo, file); once read it has a remove button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocCard(title: String, state: DocState, enabled: Boolean, onPicked: (Uri) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DocCard(title: String, state: DocState, enabled: Boolean, onPicked: (Uri) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier,
+    /** Three or more documents: the rows are drawn closer. */
+    tight: Boolean = false) {
     var sheet by remember { mutableStateOf(false) }
     // Registered here, not in the sheet: the answer arrives after the sheet has gone.
     val scan = rememberDocumentScannerLauncher { uri -> if (uri != null) onPicked(uri) }
@@ -222,14 +244,14 @@ internal fun DocCard(title: String, state: DocState, enabled: Boolean, onPicked:
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onPicked(uri) }
     val canPick = enabled && !state.done && state.progress == null
     Row(
-        modifier.fillMaxWidth().heightIn(min = 80.dp).clip(SlipShape).background(if (state.done) Entry.Room else Color.Transparent)
+        modifier.fillMaxWidth().heightIn(min = if (tight) 68.dp else 80.dp).clip(SlipShape).background(if (state.done) Entry.Room else Color.Transparent)
             .drawBehind {
                 val w = 1.dp.toPx()
                 drawRoundRect(if (state.done) Entry.Line else CardRule, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(16.dp.toPx()),
                     style = Stroke(w, pathEffect = if (state.done) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                 state.progress?.let { drawRect(Entry.Gold, Offset(0f, size.height - 3.dp.toPx()), Size(size.width * it.coerceIn(0f, 1f), 3.dp.toPx())) }
             }
-            .clickable(enabled = canPick, role = Role.Button, onClickLabel = "Add") { sheet = true }.padding(start = 21.dp, end = 12.dp),
+            .clickable(enabled = canPick, role = Role.Button, onClickLabel = "Add") { sheet = true }.padding(start = 21.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Image(Duo.idCard(Entry.Paper, Entry.Ink, Entry.Gold), null, Modifier.size(32.dp))

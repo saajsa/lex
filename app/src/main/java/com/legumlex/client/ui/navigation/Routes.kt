@@ -98,7 +98,6 @@ sealed class Route(val path: String) {
     data object LeadEnquiries : Route("lead/enquiries")
     data object LeadMore      : Route("lead/more")
     data object LeadAhc       : Route("lead/agreement-check")
-    data object LeadOnboard   : Route("lead/open-account")
     data object LeadThread    : Route("lead/enquiry/{hash}") {
         const val ARG = "hash"
         fun build(hash: String) = "lead/enquiry/$hash"
@@ -121,15 +120,10 @@ sealed class Route(val path: String) {
         const val ARG = "consultationId"
         fun build(id: String) = "consultations/d/$id"
     }
-    data object NewConsultation : Route("consultations/new?preset={preset}&account={account}") {
+    data object NewConsultation : Route("consultations/new?preset={preset}") {
         const val ARG = "preset"
-        /** "1": straight into opening an account (LeadHome's Open An Account, Fix And Resubmit). */
-        const val ACCOUNT = "account"
         // Preset apiValue from ConsultationKind (e.g. "legal_notice"); null = no preset.
-        fun build(preset: String? = null, account: Boolean = false): String {
-            val q = listOfNotNull(preset?.takeIf { it.isNotBlank() }?.let { "preset=$it" }, "account=1".takeIf { account })
-            return if (q.isEmpty()) "consultations/new" else "consultations/new?" + q.joinToString("&")
-        }
+        fun build(preset: String? = null) = if (preset.isNullOrBlank()) "consultations/new" else "consultations/new?preset=$preset"
     }
     data object ConsultationThread : Route("consultations/d/{consultationId}/thread") {
         const val ARG = "consultationId"
@@ -322,7 +316,6 @@ private val wizardBases = setOf(
     Route.Vault.path,                                   // multi-step document wizard
     Route.DoIntake.path.substringBefore("?"),          // digital_office/intake
     Route.LeadAhc.path,                                 // a lead's Agreement Check
-    Route.LeadOnboard.path,                             // a lead opening an account
     Route.AddCounsel.path,                              // Add Counsel Workspace (REQ-010)
 )
 
@@ -334,7 +327,6 @@ private val framedWizardBases = setOf(
     Route.AhcFunnel.path,
     Route.DoIntake.path.substringBefore("?"),
     Route.LeadAhc.path,
-    Route.LeadOnboard.path,
     Route.AddCounsel.path,
 )
 

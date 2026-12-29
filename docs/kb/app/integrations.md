@@ -106,7 +106,7 @@ The memory note `feedback_app_payments_by_invoice.md` is older than the code; th
 ## 5. Document scanner
 
 - ML Kit document scanner 16.0.0-beta1; `rememberDocumentScannerLauncher` wraps `GmsDocumentScanner` and returns a PDF Uri [CODE K/feature/scanner/DocumentScanner.kt:17-27].
-- Used by `AttachmentsCard` (consultations), the desk's account documents, and `LeadOnboarding`.
+- Used by `AttachmentsCard` (consultations), and the certificate panel. The sign ups upload through `documentParts` (REQ-158).
 
 ## 6. Document viewers
 

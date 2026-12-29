@@ -10,6 +10,8 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 ## Unreleased
 
 ### Changed
+- Opening a client account is now inside the entry window, as on the web: who is registering, the documents read as they upload, details, address, mobile with its code, and sending it to the firm. Onboard Now, Fix And Resubmit, the desk's offers and Sign Up all lead there (REQ-158).
+- The last screen of a sign up reads from the top, to the left; the step buttons sit as far from the foot as in the design (REQ-158).
 - Register As Counsel is now inside the entry window, as on the web: the steps, a Bar Council list card to confirm, and Verify Now or Later (REQ-158).
 - Signing in: the typed password and code are kept in memory only, and TalkBack names each field once (REQ-158).
 - Landscape: the sign-in and sign-up screens no longer cut the field or the header (REQ-158).
@@ -18,6 +20,7 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - One entry window after the splash, as on the web: the mark glides into the corner, a landing page for Client or Counsel, Sign In with its logos, and Sign Up. It opens on the side used last (REQ-158).
 
 ### Removed
+- The separate Become A Client form and opening an account by chat with Lex (REQ-158).
 - The separate Register As Counsel screens (REQ-158).
 - Choose Your Side, the side screens, the old sign-in card, the Lex button on Sign In with its menu, hint and chat, and the date and maxim (REQ-158).
 
