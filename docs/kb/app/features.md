@@ -32,6 +32,7 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 - Behaviour:
   - Case page rebuilt on the staff layout with client-only data (owner: "the staff app uses staff privileges… Don't adopt any such information") [SESSION 3adfe568 2026-10-24T17:58].
   - Tabs Hearings / Docket / Notices / Counsel; court, parties and acts in an info dialog [GIT b6c69ec, 64ed6ab 2026-10-24].
+  - REQ-159 (2026-12-29): the Docket lists papers only; an order file missing from `orders[]` shows under Orders On The File (`splitCaseFiles`; `isOrderFile` = `is_order`, else the tag).
   - Orders read "Open Order", never "certified copy" [GIT db13981] [MEMORY feedback_no_certified_copy.md].
   - Document viewer streams to `cacheDir/casedoc` and renders with the platform `PdfRenderer` [CODE K/feature/cases/CaseDocViewerScreen.kt:195,231].
 - Known gap: 403 shown as "Your session has expired. Please sign in again." [CODE K/feature/cases/CasesViewModel.kt:57; CaseDetailViewModel.kt:65; CaseDocViewerScreen.kt:258].
@@ -83,6 +84,7 @@ Cross-cutting gaps that apply to several features are collected in section 21.
 - Intents: case file, hearing doc, legal notice, consultation doc, agreement, shared with me, search by name [CODE K/feature/documents/VaultWizard.kt:39-47].
 - Endpoints: documents(...), downloadDocument (streamed to `cacheDir/docs`, opened through the FileProvider with `ACTION_VIEW`) [CODE K/feature/documents/DocumentsRepository.kt:51; VaultScreen.kt:624].
 - 403 handled as "This account does not include these documents" [CODE K/feature/documents/VaultWizard.kt:253-257].
+- REQ-159: results show orders under their own "Orders" heading (`documentGroups`).
 - Note: files are handed to an external viewer app, which can save or share them (same concern as project files, section 15).
 
 ## 8. finance

@@ -154,8 +154,12 @@ internal fun parseOrder(m: Map<String, Any?>) = CaseOrder(
     documentName = (m["document_name"] as? String)?.takeIf { it.isNotBlank() },
     ocrStatus   = (m["ocr_status"] as? String)?.takeIf { it.isNotBlank() } ?: "done",
     // A JSON number arrives as a Double (12.0): kept as the integer's text, to compare with a hearing's id.
-    hearingId   = when (val v = m["hearing_id"]) { is Number -> v.toLong().toString(); is String -> v.takeIf { it.isNotBlank() }; else -> null },
+    hearingId   = idText(m["hearing_id"]),
+    fileId      = idText(m["file_id"]),
 )
+
+/** A JSON number arrives as a Double (12.0): the integer's text, or the string as sent. */
+private fun idText(v: Any?): String? = when (v) { is Number -> v.toLong().toString(); is String -> v.takeIf { it.isNotBlank() }; else -> null }
 
 private fun parseCaseFile(m: Map<String, Any?>) = CaseFile(
     id       = m["id"]?.toString() ?: "",
@@ -166,6 +170,7 @@ private fun parseCaseFile(m: Map<String, Any?>) = CaseFile(
     tag      = (m["tag"] as? String)?.takeIf { it.isNotBlank() } ?: "Document",
     relation = (m["relation"] as? String)?.takeIf { it.isNotBlank() } ?: "case",
     hearingDate = parseDate(m["hearing_date"] as? String),
+    isOrder = isOrderFile(m["is_order"] as? Boolean, m["tag"] as? String),
 )
 
 private fun parseHearing(m: Map<String, Any?>) = HearingRow(

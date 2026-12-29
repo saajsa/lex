@@ -128,14 +128,14 @@ private fun Page(
             Pinned(d) {
                 Segments(
                     listOf("hearings" to "Hearings", "documents" to "Docket", "notices" to "Notices", "counsel" to "Counsel"),
-                    tab, mapOf("hearings" to hearings, "documents" to d.documents.size, "notices" to notices.size, "counsel" to d.counsel.size), onTab,
+                    tab, mapOf("hearings" to hearings, "documents" to splitCaseFiles(d.documents, d.orders).first.size, "notices" to notices.size, "counsel" to d.counsel.size), onTab,
                 )
             }
         }
         item {
             Column(Modifier.padding(top = 4.dp, bottom = 120.dp)) {
                 when (tab) {
-                    "hearings" -> HearingsTab(d, onOpenOrderDocument, focusHearingId)
+                    "hearings" -> HearingsTab(d, onOpenOrderDocument, onOpenDocument, focusHearingId)
                     "documents" -> DocumentsTab(d, onOpenDocument)
                     "notices" -> NoticesTab(notices, onOpenNotice)
                     else -> CounselTab(d.counsel, d.originConsultationId, onOpenConsultation)
@@ -196,7 +196,8 @@ private fun StateLight(s: CaseStatus) {
 /** The pinned part: who is against whom, the figures, then the tabs. */
 @Composable
 private fun Pinned(d: CaseDetail, tabs: @Composable () -> Unit) {
-    val orders = d.orders.size
+    val (papers, strays) = splitCaseFiles(d.documents, d.orders)
+    val orders = d.orders.size + strays.size
     Column(Modifier.fillMaxWidth().background(BodyBg)) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
@@ -210,7 +211,7 @@ private fun Pinned(d: CaseDetail, tabs: @Composable () -> Unit) {
             ) {
                 Figure(Modifier.weight(1f), d.upcomingHearings.size + d.pastHearings.size, "Hearings")
                 Figure(Modifier.weight(1f), orders, "Orders")
-                Figure(Modifier.weight(1f), d.documents.size, "Docket")
+                Figure(Modifier.weight(1f), papers.size, "Docket")
             }
         }
         Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) { tabs() }
@@ -344,14 +345,17 @@ private fun InfoDialog(d: CaseDetail, onClose: () -> Unit) {
  * place to show its notes and its orders in full.
  */
 @Composable
-private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, focusHearingId: String?) {
+private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit, onOpenFile: (CaseFile) -> Unit, focusHearingId: String?) {
     val today = remember { LocalDate.now(IST) }
     // A hearing has no screen of its own (REQ-067 amendment): it opens here, in place; a link opens it already.
     var open by rememberSaveable { mutableStateOf(setOfNotNull(focusHearingId?.takeIf { it.isNotBlank() })) }
     val toggle = { id: String -> open = if (id in open) open - id else open + id }
     val all = d.upcomingHearings + d.pastHearings
-    val ordersFor = { h: HearingRow -> ordersForHearing(d.orders, h.id, h.date) }
-    val matched = all.flatMap(ordersFor).map { it.id }.toSet()
+    // Each order once, even when two hearings share its date.
+    val matched = mutableSetOf<String>()
+    val byHearing = all.associate { h -> h.id to ordersForHearing(d.orders, h.id, h.date).filter { matched.add(it.id) } }
+    val ordersFor = { h: HearingRow -> byHearing[h.id].orEmpty() }
+    val strays = splitCaseFiles(d.documents, d.orders).second
     val loose = d.orders.filter { it.id !in matched }
     val upcoming = all.filter { it.date != null && !it.date.isBefore(today) && it.isLive }.sortedBy { it.date }
     val concluded = (all - upcoming.toSet()).sortedByDescending { it.date ?: LocalDate.MIN }
@@ -370,9 +374,10 @@ private fun HearingsTab(d: CaseDetail, onOpenOrderDocument: (CaseOrder) -> Unit,
             }
             Spacer(Modifier.height(10.dp))
         }
-        if (loose.isNotEmpty()) {
-            Section("Orders On The File", loose.size)
+        if (loose.isNotEmpty() || strays.isNotEmpty()) {
+            Section("Orders On The File", loose.size + strays.size)
             loose.forEach { o -> OrderLine(o, d.court, d.judge, onOpenOrderDocument, showDate = true) }
+            strays.forEach { FileRow(it, onOpenFile) }
             Spacer(Modifier.height(16.dp))
         }
         if (concluded.isNotEmpty()) {
@@ -770,11 +775,12 @@ private fun Disposal(d: CaseDetail) {
 
 @Composable
 private fun DocumentsTab(d: CaseDetail, onOpen: (CaseFile) -> Unit) {
-    val inMatter = d.documents.filter { it.relation != "hearing" }
-    val atHearings = d.documents.filter { it.relation == "hearing" }
+    val papers = splitCaseFiles(d.documents, d.orders).first
+    val inMatter = papers.filter { it.relation != "hearing" }
+    val atHearings = papers.filter { it.relation == "hearing" }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        if (d.documents.isEmpty()) {
-            Empty(Icons.Outlined.FolderOpen, "Nothing On The Docket Yet", "Filings and papers the firm shares with you on this case will appear here.")
+        if (papers.isEmpty()) {
+            Empty(Icons.Outlined.FolderOpen, "Nothing On The Docket Yet", "Filings and papers the firm shares with you on this case will appear here. Orders are with their hearings.")
             return@Column
         }
         if (inMatter.isNotEmpty()) {

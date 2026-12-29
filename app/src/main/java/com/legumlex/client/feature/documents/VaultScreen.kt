@@ -444,8 +444,13 @@ private fun ResultsStep(
             )
             Spacer(Modifier.height(spacing.s2))
         }
-        uniqueItems(step.documents, { it.id }) { d ->
-            DocumentCard(d, isDownloading = d.id in downloading) { onOpen(d) }
+        documentGroups(step.documents).forEach { (heading, docs) ->
+            if (heading != null) item(heading) {
+                Text(heading, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = PrimaryText)
+            }
+            uniqueItems(docs, { it.id }) { d ->
+                DocumentCard(d, isDownloading = d.id in downloading) { onOpen(d) }
+            }
         }
     }
 }

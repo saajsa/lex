@@ -172,7 +172,23 @@ data class CaseOrder(
     val ocrStatus: String,     // pending | done | failed — gates the summary state
     /** The hearing the order's file is filed on (REQ-067); null when on the case, or from a server before REQ-067. */
     val hearingId: String? = null,
+    /** The file the order is (REQ-159); null from an older server. */
+    val fileId: String? = null,
 )
+
+/** What an order is, one rule for the app: the server's `is_order` when sent, else the tag "Order" (REQ-159). */
+fun isOrderFile(isOrder: Boolean?, tag: String?): Boolean = isOrder ?: tag.equals("Order", ignoreCase = true)
+
+/**
+ * The case's files apart (REQ-159): the papers, and the order files that orders[] does not carry, which would
+ * otherwise be nowhere. Matched by file id; by name only when the server sends no file id.
+ */
+fun splitCaseFiles(files: List<CaseFile>, orders: List<CaseOrder>): Pair<List<CaseFile>, List<CaseFile>> {
+    val (orderFiles, papers) = files.partition { it.isOrder }
+    return papers to orderFiles.filter { f ->
+        orders.none { o -> if (o.fileId != null) o.fileId == f.id else o.hasDocument && o.documentName == f.name }
+    }
+}
 
 /**
  * The orders that belong to one hearing (REQ-067): by the hearing the order's
@@ -191,6 +207,7 @@ data class CaseFile(
     val tag: String,             // relation-type label (Order, Docket, Legal Notice, …)
     val relation: String,        // "case" (filed against the matter) | "hearing"
     val hearingDate: LocalDate? = null,  // for hearing-relation docs
+    val isOrder: Boolean = isOrderFile(null, tag),
 )
 
 data class HearingRow(

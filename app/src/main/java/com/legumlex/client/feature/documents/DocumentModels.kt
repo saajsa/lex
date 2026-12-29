@@ -61,7 +61,15 @@ data class Document(
     val sourceContext: String?,      // case title, hearing date, notice subject…
     val uploadedBy: String?,         // staff full name, may be blank
     val uploadedAt: LocalDateTime?,
+    val isOrder: Boolean = com.legumlex.client.feature.cases.isOrderFile(null, tag),
 )
+
+/** The results in their groups (REQ-159): the papers, then "Orders" on their own. No heading when there are no orders. */
+fun documentGroups(docs: List<Document>): List<Pair<String?, List<Document>>> {
+    val (orders, papers) = docs.partition { it.isOrder }
+    return if (orders.isEmpty()) listOf(null to papers)
+    else listOf("Documents" to papers, "Orders" to orders).filter { it.second.isNotEmpty() }
+}
 
 fun Document.iconForType(): ImageVector = when (fileExtension?.lowercase()) {
     "pdf"                                      -> Icons.Outlined.PictureAsPdf

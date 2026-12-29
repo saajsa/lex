@@ -95,6 +95,7 @@ private fun parse(m: Map<String, Any?>): Document {
         sourceContext   = sourceContext,
         uploadedBy      = uploadedBy,
         uploadedAt      = parseDateTime((m["date_added"] as? String) ?: (m["dateadded"] as? String)),
+        isOrder         = com.legumlex.client.feature.cases.isOrderFile(m["is_order"] as? Boolean, m["tag"] as? String),
     )
 }
 
