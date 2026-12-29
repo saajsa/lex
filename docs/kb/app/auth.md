@@ -4,6 +4,14 @@
 
 Label shorthand: `[CODE path:line]` means `[CODE lex@6c069eb path:line]`, and `K/` means `app/src/main/java/com/legumlex/client/`. Server facts carry their own repo label.
 
+## The entry window (REQ-158 step A, 2026-12-29; supersedes anything below about Login, FirstRun, SideSplash and LoginScreen)
+
+- One route, `Route.Login`, `feature/auth/EntryScreen.kt`. Parts: `EntryShell.kt` (geometry, header, side switch, step line and foot for steps B and C), `EntryLanding.kt`, `EntrySignIn.kt`, `EntryLogic.kt` (no UI, tested by `EntryLogicTest`), `AuthShared.kt` (Google request, `openSite`, debug sign-ins).
+- Ways: client Google, mobile, email; counsel Google, mobile; the demo host email only. The side used last is kept in `SharedSideFlag` (new install: Client).
+- Sign Up: counsel opens `CounselRegister`; client asks Google first, and a lead then goes on to `LeadOnboard`.
+- "Ask us a question" opens the full guest desk. The Lex orb, its chat panel and the first-run choice are gone.
+- The splash hands over through `EntryHandOver`; `entryDarkBars` tells `MainActivity` the icon colour meanwhile.
+
 ## 1. Sign-in methods
 
 | Method | Client call | Server endpoint | Notes | Evidence |

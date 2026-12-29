@@ -70,8 +70,8 @@ class DeskInkTest {
     }
 
     @Test fun theSampleConversationIsDebugOnly() {
-        val login = java.io.File("src/main/java/com/legumlex/client/feature/auth/LoginScreen.kt").takeIf { it.isFile }?.readText() ?: return
-        assertTrue(login.contains("if (BuildConfig.DEBUG) debug + DebugSignIn.DeskSample + DebugSignIn.ResetHint else debug"))
+        val entry = java.io.File("src/main/java/com/legumlex/client/feature/auth/EntryScreen.kt").takeIf { it.isFile }?.readText() ?: return
+        assertTrue(entry.contains("if (BuildConfig.DEBUG) DebugSignIns("))
         val nav = java.io.File("src/main/java/com/legumlex/client/ui/navigation/NavGraph.kt").readText()
         assertTrue(nav.contains("if (com.legumlex.client.BuildConfig.DEBUG) com.legumlex.client.feature.desk.DeskSampleScreen("))
     }

@@ -2,6 +2,7 @@ package com.legumlex.client.feature.auth
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.data.auth.AuthRepository
@@ -24,9 +25,6 @@ sealed interface LoginState {
     data class Error(val message: String) : LoginState
 }
 
-/** The sign-in screen's three views, as on the web door. */
-enum class LoginView { Choose, Mobile, Email }
-
 /**
  * Sign-in by mobile, in two steps: the number, then the code. `ref` names
  * the code sent; `canSms` offers "Send by SMS instead" (the server allows it
@@ -41,7 +39,7 @@ data class MobileState(
     val info: String? = null,
 )
 
-class LoginViewModel(app: Application) : AndroidViewModel(app) {
+class LoginViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val repo = AuthRepository(
         api    = ApiClient.get(app),
         tokens = TokenStore(app),
@@ -54,21 +52,20 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<LoginState> = _state.asStateFlow()
 
-    private val _view = MutableStateFlow(LoginView.Choose)
-    val view: StateFlow<LoginView> = _view.asStateFlow()
-
-    private val _mobile = MutableStateFlow(MobileState())
+    // The number and the code sent survive the process being killed behind Credential Manager or the messages app.
+    private val _mobile = MutableStateFlow(
+        MobileState(number = saved["number"] ?: "", ref = saved["ref"], sentNote = saved["note"] ?: ""),
+    )
     val mobile: StateFlow<MobileState> = _mobile.asStateFlow()
 
     private var watch: Job? = null
 
-    init { SessionEvents.notice.value = null }
-
-    fun show(view: LoginView) {
-        if (_state.value is LoginState.Loading) return
-        _view.value = view
-        clearError()
-        if (view == LoginView.Mobile) changeNumber() else stopWatch()
+    init {
+        SessionEvents.notice.value = null
+        _mobile.value.ref?.let(::startWatch)
+        viewModelScope.launch {
+            _mobile.collect { saved["number"] = it.number; saved["ref"] = it.ref; saved["note"] = it.sentNote }
+        }
     }
 
     fun onNumberChange(number: String) {
@@ -168,7 +165,7 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         watch = null
     }
 
-    /** Called by LoginScreen once Credential Manager returns a Google ID token. */
+    /** Called by EntryScreen once Credential Manager returns a Google ID token. */
     fun onIdTokenReceived(idToken: String) {
         viewModelScope.launch {
             _state.value = LoginState.Loading
@@ -186,7 +183,7 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Called by LoginScreen when the user submits the email/password form. */
+    /** Called by EntryScreen when the user submits the email/password form. */
     fun onEmailLogin(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
             _state.value = LoginState.Error("Enter your email and password.")
@@ -212,12 +209,12 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Called by LoginScreen if user cancelled the Google sheet. */
+    /** Called by EntryScreen if user cancelled the Google sheet. */
     fun onCancelled() {
         if (_state.value is LoginState.Loading) _state.value = LoginState.Idle
     }
 
-    /** Called by LoginScreen for credential-manager errors before the API call. */
+    /** Called by EntryScreen for credential-manager errors before the API call. */
     fun onCredentialError(message: String) {
         _state.value = LoginState.Error(message)
     }

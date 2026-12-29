@@ -68,29 +68,14 @@ class DemoBuildTest {
     }
 }
 
-/** REQ-055: the demo's sign-in screen is email and password only. */
+/** REQ-055: the demo's sign-in screen is email and password only (the ways themselves: EntryLogicTest). */
 class DemoSignInTest {
     @Test fun theDemoHostOrBuildOpensOnEmailOnly() {
-        val demoHost = com.legumlex.client.feature.auth.deskSwitches(mapOf("client_id" to "x", "demo" to true))
-        assertTrue(demoHost.demo)
-        assertFalse(com.legumlex.client.feature.auth.deskSwitches(mapOf("client_id" to "x")).demo)
-        assertTrue(com.legumlex.client.feature.auth.demoSignIn(demoHost, "live"))
-        assertTrue(com.legumlex.client.feature.auth.demoSignIn(com.legumlex.client.feature.auth.DeskSwitches(), "demo"))
-        assertFalse(com.legumlex.client.feature.auth.demoSignIn(com.legumlex.client.feature.auth.DeskSwitches(), "live"))
-        assertFalse(com.legumlex.client.feature.auth.demoSignIn(com.legumlex.client.feature.auth.DeskSwitches(), "debug"))
-        // No Email or Google buttons on the demo's card, in either view.
-        assertTrue(com.legumlex.client.feature.auth.edgeActions(codeStep = false, emailView = true, demo = true).isEmpty())
-        assertTrue(com.legumlex.client.feature.auth.edgeActions(codeStep = false, emailView = false, demo = true).isEmpty())
-        assertEquals(2, com.legumlex.client.feature.auth.edgeActions(codeStep = false, emailView = false).size)
-    }
-
-    @Test fun theScreenHidesTheMobileFormGoogleAndTheOrb() {
-        val f = java.io.File("src/main/java/com/legumlex/client/feature/auth/LoginScreen.kt").takeIf { it.isFile } ?: return
-        val s = f.readText()
-        assertTrue(s.contains("LaunchedEffect(demo) { if (demo) vm.show(LoginView.Email) }"))
-        assertTrue(s.contains("onBack = if (demo) null else"))
-        assertTrue(s.contains("if (!demo) Box(Modifier.fillMaxWidth()) {\n                AiTexture("))   // the orb, its hint and texture
-        assertTrue(s.contains("BackHandler(enabled = !demo &&"))
+        val demo = com.legumlex.client.feature.auth.demoSignIn(mapOf("client_id" to "x", "demo" to true), "live")
+        assertTrue(demo)
+        assertTrue(com.legumlex.client.feature.auth.demoSignIn(null, "demo"))
+        assertFalse(com.legumlex.client.feature.auth.demoSignIn(mapOf("client_id" to "x"), "live"))
+        assertFalse(com.legumlex.client.feature.auth.demoSignIn(null, "debug"))
     }
 }
 

@@ -9,6 +9,12 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Changed
+- One entry window after the splash, as on the web: the mark glides into the corner, a landing page for Client or Counsel, Sign In with its logos, and Sign Up. It opens on the side used last (REQ-158).
+
+### Removed
+- Choose Your Side, the side screens, the old sign-in card, the Lex button on Sign In with its menu, hint and chat, and the date and maxim (REQ-158).
+
 ## 0.9.6 (21): 2026-12-28
 
 - Splash: the mark is back to its earlier size, the fold is slower and the finished mark stays a moment longer (REQ-156).

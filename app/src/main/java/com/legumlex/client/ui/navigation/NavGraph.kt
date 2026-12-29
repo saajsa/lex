@@ -24,7 +24,8 @@ import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.data.auth.AuthRepository
 import com.legumlex.client.data.auth.TokenStore
 import kotlinx.coroutines.launch
-import com.legumlex.client.feature.auth.LoginScreen
+import com.legumlex.client.feature.auth.EntryHandOver
+import com.legumlex.client.feature.auth.EntryScreen
 import com.legumlex.client.feature.auth.SplashScreen
 import com.legumlex.client.feature.calendar.CalendarScreen
 import com.legumlex.client.feature.cases.CaseDetailScreen
@@ -108,7 +109,8 @@ fun LegumNavGraph(navController: NavHostController) {
         popExitTransition = leave,
     ) {
         // --- Auth flow ---
-        composable(Route.Splash.path) {
+        // Leaving for the entry window there is no transition: the window takes the mark on from where the splash left it.
+        composable(Route.Splash.path, exitTransition = { if (targetState.destination.route == Route.Login.path) androidx.compose.animation.ExitTransition.None else leave() }) {
             // A stored sign-in opens the app where it was; the server's first
             // refusal of it (AppShell, SessionEvents) returns to sign-in.
             val context = LocalContext.current
@@ -130,13 +132,10 @@ fun LegumNavGraph(navController: NavHostController) {
                         }
                         // A client's workspaces are asked at every opening: more than one means choosing.
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
-                        // REQ-103 W4: a device with no sign-in that has never seen the first run starts there.
-                        // REQ-103 A5: no sign-in: the remembered side's splash, or the choice screen.
-                        if (!signedIn) com.legumlex.client.feature.auth.VersusImages.warm(context)
-                        val side = com.legumlex.client.feature.auth.launchSide(com.legumlex.client.feature.auth.SharedSideFlag(context), signedIn)
                         // A401 met while opening: the sign-in is over, go to sign-in (the shell skips Splash).
                         val over = signedIn && com.legumlex.client.data.auth.SessionEvents.endedSince(t0)
-                        val to = when { over -> Route.Login.path; !signedIn -> side?.let { Route.SideSplash.build(it.tag) } ?: Route.FirstRun.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        val to = when { over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        if (to == Route.Login.path) { EntryHandOver.fromSplash(); com.legumlex.client.feature.auth.entryDarkBars.value = true }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
                         }
@@ -144,47 +143,23 @@ fun LegumNavGraph(navController: NavHostController) {
                 }
             )
         }
-        composable(Route.FirstRun.path, enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }, popEnterTransition = { androidx.compose.animation.EnterTransition.None }, popExitTransition = { androidx.compose.animation.ExitTransition.None }) {
-            val ctx = LocalContext.current
-            com.legumlex.client.feature.auth.ChoiceScreen(onChoose = { side ->
-                com.legumlex.client.feature.auth.SharedSideFlag(ctx).set(side)
-                navController.navigate(Route.SideSplash.build(side.tag)) { popUpTo(Route.FirstRun.path) { inclusive = true } }
-            })
-        }
-        composable(Route.SideSplash.path, arguments = listOf(navArgument(Route.SideSplash.ARG) { type = NavType.StringType }), enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { if (targetState.destination.route == Route.Login.path) androidx.compose.animation.ExitTransition.None else leave() }, popEnterTransition = enter, popExitTransition = leave) { entry ->
-            val ctx = LocalContext.current
-            val side = com.legumlex.client.feature.auth.Side.of(entry.arguments?.getString(Route.SideSplash.ARG)) ?: com.legumlex.client.feature.auth.Side.Client
-            com.legumlex.client.feature.auth.SideSplashScreen(
-                side,
-                onSignIn = { navController.navigate(Route.Login.path) },
-                onSecondary = {
-                    com.legumlex.client.feature.auth.FirstRunHandoff.pending = com.legumlex.client.feature.auth.sideSecondary(side)
-                    navController.navigate(Route.Login.path)
-                },
-                onChangeSide = {
-                    com.legumlex.client.feature.auth.SharedSideFlag(ctx).clear()
-                    navController.navigate(Route.FirstRun.path) { popUpTo(Route.SideSplash.path) { inclusive = true } }
-                },
-            )
-        }
-        composable(Route.Login.path, enterTransition = { if (initialState.destination.route == Route.SideSplash.path) androidx.compose.animation.EnterTransition.None else enter() }) {
+        composable(Route.Login.path, enterTransition = { if (initialState.destination.route == Route.Splash.path) androidx.compose.animation.EnterTransition.None else enter() }) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
-            LoginScreen(
-                onLoginSuccess = {
+            EntryScreen(
+                onSignedIn = { signUp ->
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))
                         val home = when { lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(home) { popUpTo(0) { inclusive = true } }
+                        // Sign Up: a new lead goes on to the registration, over their home.
+                        if (lead && signUp) navController.navigate(Route.LeadOnboard.path)
                     }
                 },
-                onAskLexIntelligence = { navController.navigate(Route.NewConsultation.build()) },
-                // The petals' own screens where the desk does not take the wish: the existing Onboard Now (the desk's account opening) and the counsel registration.
-                onOnboard = { navController.navigate(Route.NewConsultation.build(account = true)) },
+                onAsk = { navController.navigate(Route.NewConsultation.build()) },
                 onRegisterCounsel = { navController.navigate(Route.CounselRegister.path) },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
-                onReplayFirstRun = { navController.navigate(Route.FirstRun.path) { popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Route.DeskSample.path) {
@@ -192,7 +167,7 @@ fun LegumNavGraph(navController: NavHostController) {
         }
         composable(Route.CounselRegister.path) {
             com.legumlex.client.feature.counsel.CounselRegisterScreen(
-                onSignIn = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
+                onSignIn = { EntryHandOver.wantSignIn(); navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
                 onForm = { navController.navigate(Route.CounselForm.path) },
                 onSignedInAsClient = { openClient(navController) },
                 onAddCounsel = { openClient(navController, thenAddCounsel = true) },
@@ -206,7 +181,7 @@ fun LegumNavGraph(navController: NavHostController) {
                     navController.navigate(back) { popUpTo(0) { inclusive = true } }
                 },
                 onOpened = { openClient(navController) },
-                onSignIn = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
+                onSignIn = { EntryHandOver.wantSignIn(); navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
                 onClientFirst = { openLeadAccount(navController) },
             )
         }

@@ -1,0 +1,69 @@
+package com.legumlex.client.feature.auth
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** REQ-158: the entry window's decisions. */
+class EntryLogicTest {
+    private fun flag(s: Side?) = object : SideFlag { override fun side() = s; override fun set(s: Side) = Unit }
+    private val client = signInWays(Side.Client, false)
+    private val counsel = signInWays(Side.Counsel, false)
+
+    @Test fun itOpensOnTheSideUsedLastAndANewInstallOnClient() {
+        assertEquals(Side.Client, openingSide(flag(null)))
+        assertEquals(Side.Counsel, openingSide(flag(Side.Counsel)))
+    }
+
+    @Test fun eachSideHasItsOwnWaysAndTheDemoOnlyEmail() {
+        assertEquals(listOf(Way.Google, Way.Mobile, Way.Email), client)
+        assertEquals(listOf(Way.Google, Way.Mobile), counsel)
+        assertEquals(listOf(Way.Email), signInWays(Side.Counsel, true))
+        assertEquals(EntryStep.Email, openSignIn(signInWays(Side.Client, true)))
+        assertEquals(EntryStep.Ways, openSignIn(client))
+    }
+
+    @Test fun backGoesOneStepThenToTheLandingPage() {
+        assertEquals(EntryStep.Mobile, entryBack(EntryStep.Mobile, codeSent = true, ways = client))
+        assertEquals(EntryStep.Ways, entryBack(EntryStep.Mobile, codeSent = false, ways = client))
+        assertEquals(EntryStep.Ways, entryBack(EntryStep.Email, false, client))
+        assertEquals(EntryStep.Landing, entryBack(EntryStep.Email, false, listOf(Way.Email)))
+        assertEquals(EntryStep.Landing, entryBack(EntryStep.Ways, false, client))
+        assertEquals(EntryStep.Landing, entryBack(EntryStep.SignUp, false, client))
+        assertNull(entryBack(EntryStep.Landing, false, client))
+    }
+
+    @Test fun aChangeOfSideKeepsOnlyWhatTheNewSideHas() {
+        assertEquals(EntryStep.Ways, entryStepFor(EntryStep.Email, counsel))
+        assertEquals(EntryStep.Mobile, entryStepFor(EntryStep.Mobile, counsel))
+        assertEquals(EntryStep.Landing, entryStepFor(EntryStep.SignUp, counsel))
+        assertEquals(EntryStep.Landing, entryStepFor(EntryStep.Landing, counsel))
+    }
+
+    @Test fun theSplashAndTheSignInLinkAreTakenOnce() {
+        EntryHandOver.fromSplash(); EntryHandOver.wantSignIn()
+        assertTrue(EntryHandOver.takeSplash()); assertFalse(EntryHandOver.takeSplash())
+        assertTrue(EntryHandOver.takeSignIn()); assertFalse(EntryHandOver.takeSignIn())
+    }
+
+    @Test fun theDeckSeatsTheCardsBothWaysRound() {
+        assertEquals(listOf(0, 1, 2, -2, -1), (0..4).map { cardGap(it, 0) })
+        assertEquals(listOf(-1, 0, 1, 2, -2), (0..4).map { cardGap(it, 1) })
+        assertEquals(5, sideWords(Side.Client).cards.size)
+        assertEquals(5, sideWords(Side.Counsel).cards.size)
+    }
+
+    @Test fun noDebugSignInInARelease() {
+        assertTrue(debugSignIns(false, "a@b.c", "pw", "adv@b.c", "empty@b.c").isEmpty())
+        assertEquals(listOf(DebugSignIn.TestContact), debugSignIns(true, "a@b.c", "", "adv@b.c", "empty@b.c"))
+    }
+
+    @Test fun theNumberIsReadAsTheServerExpectsIt() {
+        assertEquals("9876543210", localTenDigits("+91 98765 43210"))
+        assertEquals("9876543210", localTenDigits("09876543210"))
+        assertTrue(numberReady(false, "9876543210")); assertFalse(numberReady(false, "98765"))
+        assertTrue(numberReady(true, "+44 7700 900123")); assertFalse(numberReady(true, "+44 77"))
+    }
+}

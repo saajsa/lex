@@ -80,8 +80,9 @@ class DevLeadDebugOnlyTest {
         assertTrue(repo.indexOf("if (!com.legumlex.client.BuildConfig.DEBUG)") in 0 until repo.indexOf("devLeadSession"))
         val vm = src("feature/auth/LoginViewModel.kt").substringAfter("fun onDevLead")
         assertTrue(vm.indexOf("if (!com.legumlex.client.BuildConfig.DEBUG) return") in 0 until vm.indexOf("signInDevLead"))
-        val screen = src("feature/auth/LoginScreen.kt")
+        val screen = src("feature/auth/EntryScreen.kt")
         assertTrue(screen.contains("if (BuildConfig.DEBUG) entries + (\"New Test Lead\""))
+        assertTrue(screen.contains("if (BuildConfig.DEBUG) DebugSignIns("))
         assertTrue(screen.contains("if (BuildConfig.DEBUG && devLead)"))
     }
 

@@ -1765,52 +1765,6 @@ internal object DeskHandover {
 }
 
 /**
- * Lex Intelligence in the bottom half of Sign In (REQ-013 013.16): the same guest desk, drawn with the desk's own pieces (DeskIntro,
- * DeskOpening, DeskThread) over the same view model; no second chat. A step that needs the full desk (Google sign-in, an upload, opening
- * an account) hands over to it: [onFullDesk] runs once when the conversation reaches such a step, and the panel then offers its button.
- */
-@Composable
-fun LexChatPanel(
-    onClose: () -> Unit, onFullDesk: () -> Unit, modifier: Modifier = Modifier,
-    /** Opened by a petal: send its message as the first one, or go to the Google sign-in step (no message spent). [onStarted] says it has been done. */
-    start: com.legumlex.client.feature.auth.PanelStart? = null, onStarted: () -> Unit = {},
-) {
-    val vm: DeskViewModel = viewModel()
-    val ui by vm.ui.collectAsState()
-    var draft by remember { mutableStateOf(TextFieldValue("")) }
-    val compose = remember { FocusRequester() }
-    val hand: () -> Unit = { DeskHandover.give(vm); onFullDesk() }
-    LaunchedEffect(start) {
-        when (start) {
-            is com.legumlex.client.feature.auth.PanelStart.Message -> if (!ui.opened || ui.dock == Dock.Guest) vm.submitGuest(start.text)
-            com.legumlex.client.feature.auth.PanelStart.SignIn -> vm.guestSignIn()
-            null -> return@LaunchedEffect
-        }
-        onStarted()
-    }
-    // Only a change into such a step hands over by itself; coming back to the panel does not send the client on again.
-    val needs = ui.needsFullDesk()
-    var was by remember { mutableStateOf(needs) }
-    LaunchedEffect(needs) { if (needs && !was) hand(); was = needs }
-    val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-    androidx.compose.runtime.CompositionLocalProvider(LocalDeskAutoFocus provides false) {
-    Column(modifier.fillMaxWidth().clip(shape).background(D.Page).border(1.dp, D.Line, shape)) {
-        Head(onClose)
-        if (!ui.opened) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { DeskIntro(vm, ui, compact = true) }
-            DeskOpening(vm, ui, draft, { draft = it }, compose, attach = null)
-            Spacer(Modifier.height(10.dp))
-        } else {
-            DeskThread(
-                vm, ui, draft, { draft = it }, compose, attach = null, signingIn = false, google = hand, acctScan = {}, acctPick = {},
-                fullDesk = hand, modifier = Modifier.weight(1f),
-            )
-        }
-    }
-    }
-}
-
-/**
  * Debug builds only (reached from Sign In's Debug chip): a conversation with every element the desk draws, in the palette in force, so each can be
  * looked at in light and dark. Nothing here is sent anywhere.
  */
