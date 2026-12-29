@@ -30,8 +30,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -109,6 +114,8 @@ internal fun EntryShell(
 ) {
     val m = EntryMetrics.of(LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)
     val keyboard = WindowInsets.isImeVisible
+    // A short room with the keyboard up (landscape): the header gives its place to the field.
+    val hideHeader = keyboard && heightAboveKeyboard() < KEYBOARD_ROOM_DP
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val stripH = maxOf(64.dp, nav + 39.dp)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -118,11 +125,14 @@ internal fun EntryShell(
         ) {
             Box(
                 Modifier.fillMaxWidth().weight(1f).padding(bottom = if (keyboard) 8.dp else 0.dp)
-                    .clip(if (keyboard) RoundedCornerShape(24.dp) else RoomShape(m.switchWidth)).drawBehind { drawRect(ground()) },
+                    .clip(if (keyboard) RoundedCornerShape(24.dp) else RoomShape(m.switchWidth)).drawBehind { drawRect(ground()) }
+                    .semantics { isTraversalGroup = true },
             ) {
                 room(m)
-                Row(
-                    Modifier.fillMaxWidth().padding(start = m.gutter, end = m.gutter, top = 18.dp),
+                if (!hideHeader) Row(
+                    // TalkBack reads the header before the room's content, which is drawn under it.
+                    Modifier.fillMaxWidth().padding(start = m.gutter, end = m.gutter, top = 18.dp)
+                        .semantics { isTraversalGroup = true; traversalIndex = -1f },
                     verticalAlignment = Alignment.Top,
                 ) {
                     // The lock-up: the finished mark (as the splash left it) and whose side this is.
@@ -141,6 +151,19 @@ internal fun EntryShell(
             }
         }
     }
+}
+
+/** Under this height (landscape) the lede goes, and with the keyboard up the header. */
+internal const val SHORT_SCREEN_DP = 500
+
+/** With less than this above the keyboard, the header and step line give their place to the field; with less than [FOOT_ROOM_DP], the foot too. */
+internal const val KEYBOARD_ROOM_DP = 460
+internal const val FOOT_ROOM_DP = 260
+
+@Composable
+internal fun heightAboveKeyboard(): Int {
+    val density = LocalDensity.current
+    return LocalConfiguration.current.screenHeightDp - (WindowInsets.ime.getBottom(density) / density.density).toInt()
 }
 
 /** The mark's 60-unit view is 56dp; its centre sits at (16.7, 19.3) in the 34x39 lock box. */
@@ -206,7 +229,12 @@ private fun SideSwitch(side: Side, onSide: (Side) -> Unit, m: EntryMetrics, modi
 @Composable
 internal fun EntryStepLine(steps: List<String>, current: Int, modifier: Modifier = Modifier, onStep: (Int) -> Unit = {}) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        EntryCap(if (current < steps.size) "Step ${current + 1} of ${steps.size}" else "Done", color = Entry.Dim)
+        // Barlow is narrower and shorter than the mockup's Oswald: 13sp stands where its 11px does.
+        Text(buildAnnotatedString {
+            if (current < steps.size) {
+                append("STEP "); withStyle(SpanStyle(color = Entry.Gold)) { append("${current + 1}") }; append(" OF ${steps.size}")
+            } else withStyle(SpanStyle(color = Entry.Gold)) { append("DONE") }
+        }, color = Entry.Dim, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 2.2.sp, lineHeight = 13.sp, maxLines = 1)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             steps.forEachIndexed { i, name ->
                 val was = i < current

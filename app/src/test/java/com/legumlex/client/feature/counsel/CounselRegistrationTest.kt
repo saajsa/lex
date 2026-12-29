@@ -88,13 +88,6 @@ class CounselRegistrationTest {
         assertEquals("company", triageOf(mapOf("outcome" to "company", "message" to "m")).outcome)
     }
 
-    @Test fun the_door_names_the_new_outcomes_and_keeps_the_old() {
-        assertEquals("YOUR OWN EMAIL", outcomeLabel("company"))
-        assertEquals("CLIENT ACCOUNT FIRST", outcomeLabel("client_first"))
-        assertEquals("NEEDS CHANGES", outcomeLabel("rejected"))
-        assertEquals("REGISTRATION", outcomeLabel("something_new"))
-    }
-
     @Test fun a_refusal_offers_sign_in_when_the_account_exists_and_the_client_account_when_client_first() {
         assertEquals(RefusalWay.SignIn, refusalWay(CounselRefused("pan_taken", "pan_number", "You already have an account.", accountExists = true)))
         assertEquals(RefusalWay.SignIn, refusalWay(CounselRefused("phone_taken", "phonenumber", "You already have an account.", accountExists = true)))

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -65,8 +67,8 @@ import kotlinx.coroutines.delay
 
 // REQ-158: Sign In inside the window: the logos, then the boxes, with the badge back to the logos. The rules are the server's.
 
-private val FieldShape = RoundedCornerShape(12.dp)
-private val body = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp, color = Entry.Mute)
+internal val FieldShape = RoundedCornerShape(12.dp)
+internal val entryBody = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 19.sp, color = Entry.Mute)
 
 /** The block in the room: title, the step's own content, then any error. It scrolls when the screen is too short for it. */
 @Composable
@@ -113,7 +115,7 @@ internal fun EntrySignIn(
                         }
                         // Steps B and C put the client's registration here.
                         EntryStep.SignUp.name -> {
-                            Text("Start with your Google account.", style = body, textAlign = TextAlign.Center)
+                            Text("Start with your Google account.", style = entryBody, textAlign = TextAlign.Center)
                             BigButton("Continue with Google", !busy) { onWay(Way.Google) }
                         }
                         EntryStep.Mobile.name -> NumberStep(vm, mobile, busy)
@@ -128,7 +130,7 @@ internal fun EntrySignIn(
             }
             if (error != null) {
                 Spacer(Modifier.height(16.dp))
-                Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body.copy(color = Entry.Error), textAlign = TextAlign.Center)
+                Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = entryBody.copy(color = Entry.Error), textAlign = TextAlign.Center)
             }
         }
     }
@@ -184,40 +186,49 @@ private fun Waiting() {
 }
 
 @Composable
-private fun BigButton(text: String, enabled: Boolean, onClick: () -> Unit) = Row(
+internal fun BigButton(text: String, enabled: Boolean, google: Boolean = true, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(FieldShape).background(Entry.Paper).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Image(painterResource(R.drawable.ic_google_g), null, Modifier.size(20.dp))
+    if (google) Image(painterResource(R.drawable.ic_google_g), null, Modifier.size(20.dp))
     Text(text, color = Entry.Ink, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+}
+
+/** Whether a step may take the cursor (and raise the keyboard) as it opens: not with TalkBack, nor on a short screen. */
+@Composable
+internal fun opensKeyboard(): Boolean {
+    val access = LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+    return !access.isTouchExplorationEnabled && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= SHORT_SCREEN_DP
 }
 
 /** A field on the dark room: gold edge when it has the cursor. */
 @Composable
-private fun DarkField(
-    value: String, onValue: (String) -> Unit, hint: String, enabled: Boolean, lead: @Composable () -> Unit,
+internal fun DarkField(
+    value: String, onValue: (String) -> Unit, hint: String, enabled: Boolean, lead: (@Composable () -> Unit)?,
     type: KeyboardType, ime: ImeAction, onIme: () -> Unit, focus: Boolean = false, hidden: Boolean = false,
+    /** What TalkBack calls the box; the hint is only drawn. */
+    name: String = hint, capitals: Boolean = false, readOnly: Boolean = false, modifier: Modifier = Modifier,
     end: @Composable () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     // As on the web: the first box takes the cursor once it has arrived.
-    if (focus) LaunchedEffect(Unit) { delay(420); runCatching { requester.requestFocus() } }
+    if (focus && opensKeyboard()) LaunchedEffect(Unit) { delay(420); runCatching { requester.requestFocus() } }
     BasicTextField(
-        value, onValue, enabled = enabled, singleLine = true,
+        value, onValue, enabled = enabled, readOnly = readOnly, singleLine = true,
         textStyle = TextStyle(fontFamily = Inter, fontSize = 16.sp, color = Entry.Paper), cursorBrush = SolidColor(Entry.Paper),
-        keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ime),
+        keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ime, capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.None),
         keyboardActions = KeyboardActions(onDone = { onIme() }, onSend = { onIme() }, onNext = { defaultKeyboardAction(ImeAction.Next) }),
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-        modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
+        modifier = modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name },
         decorationBox = { inner ->
             Row(
                 Modifier.heightIn(min = 48.dp).background(Entry.Room, FieldShape).border(1.dp, if (focused) Entry.Gold else Entry.Edge, FieldShape).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                lead()
+                lead?.invoke()
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(hint, color = Entry.Dim, fontFamily = Inter, fontSize = 16.sp, maxLines = 1)
+                    if (value.isEmpty()) Text(hint, Modifier.clearAndSetSemantics {}, color = Entry.Dim, fontFamily = Inter, fontSize = 16.sp, maxLines = 1)
                     inner()
                 }
                 end()
@@ -238,10 +249,10 @@ private fun Go(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun Link(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
+internal fun Link(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
     modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center,
 ) {
-    Text(text, style = body.copy(color = if (enabled) Entry.Paper else Entry.Dim, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline))
+    Text(text, style = entryBody.copy(color = if (enabled) Entry.Paper else Entry.Dim, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline))
 }
 
 @Composable
@@ -258,7 +269,7 @@ private fun NumberStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
         type = KeyboardType.Phone, ime = ImeAction.Send, onIme = { if (ready && !busy) vm.onSendCode() }, focus = true,
         end = { Go("Send Code", ready, busy) { vm.onSendCode() } },
     )
-    Text(MOBILE_HINT, style = body)
+    Text(MOBILE_HINT, style = entryBody)
     Link(if (abroad) "An Indian Number" else "Number Outside India?", !busy) {
         abroad = !abroad; vm.onNumberChange(if (abroad) "+" else "")
     }
@@ -266,31 +277,21 @@ private fun NumberStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
 
 internal const val MOBILE_HINT = "Code comes on WhatsApp/SMS."
 
-/** Six boxes over one field, so typing, pasting and autofill work; the sixth digit signs in. */
+/** Six boxes over one field, so typing, pasting and autofill work. */
 @Composable
-private fun CodeStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
-    var code by rememberSaveable(mobile.ref) { mutableStateOf("") }
+internal fun CodeBoxes(code: String, enabled: Boolean, focusKey: Any?, onCode: (String) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
-    LaunchedEffect(mobile.ref) { delay(420); runCatching { requester.requestFocus() } }
-    // A refused code clears the boxes.
-    var wasBusy by remember { mutableStateOf(false) }
-    LaunchedEffect(busy) { if (wasBusy && !busy) code = ""; wasBusy = busy }
-    Text(if (busy) "Signing in" else mobile.sentNote, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body, textAlign = TextAlign.Center)
-    mobile.info?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body.copy(color = Entry.Gold), textAlign = TextAlign.Center) }
+    if (opensKeyboard()) LaunchedEffect(focusKey) { delay(420); runCatching { requester.requestFocus() } }
     BasicTextField(
-        code,
-        { new ->
-            code = new.filter(Char::isDigit).take(6)
-            vm.clearError()
-            if (code.length == 6 && !busy) vm.onCode(code)
-        },
-        enabled = !busy, singleLine = true,
+        code, { onCode(it.filter(Char::isDigit).take(6)) },
+        enabled = enabled, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         textStyle = TextStyle(color = Color.Transparent), cursorBrush = SolidColor(Color.Transparent),
         modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Six digit code" },
         decorationBox = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The digits are the field's own text: the boxes say nothing more.
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(6) { i ->
                     val at = focused && i == code.length.coerceAtMost(5)
                     Box(
@@ -301,6 +302,21 @@ private fun CodeStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
             }
         },
     )
+}
+
+/** The code is held in the ViewModel: it survives rotation and is never written to saved state. The sixth digit signs in. */
+@Composable
+private fun CodeStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
+    // A refused code clears the boxes.
+    var wasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (wasBusy && !busy) vm.code = ""; wasBusy = busy }
+    Text(if (busy) "Signing in" else mobile.sentNote, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = entryBody, textAlign = TextAlign.Center)
+    mobile.info?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = entryBody.copy(color = Entry.Gold), textAlign = TextAlign.Center) }
+    CodeBoxes(vm.code, !busy, mobile.ref) {
+        vm.code = it
+        vm.clearError()
+        if (it.length == 6 && !busy) vm.onCode(it)
+    }
     Link("Change Number", !busy, onClick = vm::changeNumber)
     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         if (mobile.canSms) Link("Send by SMS Instead", !busy, onClick = vm::onSendBySms)
@@ -313,15 +329,13 @@ private fun CodeStep(vm: LoginViewModel, mobile: MobileState, busy: Boolean) {
 
 @Composable
 private fun EmailStep(vm: LoginViewModel, busy: Boolean) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val send = { if (!busy) vm.onEmailLogin(email.trim(), password) }
-    DarkField(email, { email = it; vm.clearError() }, "Email", !busy, { Image(Duo.mail(Entry.Mute, Entry.Room), null, Modifier.size(25.dp)) },
+    val send = { if (!busy) vm.onEmailLogin(vm.email.trim(), vm.password) }
+    DarkField(vm.email, { vm.email = it; vm.clearError() }, "Email", !busy, { Image(Duo.mail(Entry.Mute, Entry.Room), null, Modifier.size(25.dp)) },
         KeyboardType.Email, ImeAction.Next, {}, focus = true)
     DarkField(
-        password, { password = it; vm.clearError() }, "Password", !busy, { Image(Duo.lock(Entry.Mute, Entry.Gold), null, Modifier.size(25.dp)) },
+        vm.password, { vm.password = it; vm.clearError() }, "Password", !busy, { Image(Duo.lock(Entry.Mute, Entry.Gold), null, Modifier.size(25.dp)) },
         KeyboardType.Password, ImeAction.Done, { send() }, hidden = !show,
         end = {
             Box(

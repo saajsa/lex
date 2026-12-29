@@ -153,7 +153,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         com.legumlex.client.data.auth.SessionEvents.ended.collect {
             auth.forget()
             val here = navController.currentDestination?.route
-            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.Register.path, Route.CounselRegister.path, Route.CounselForm.path, Route.Choose.path, Route.AddCounsel.path)) {
+            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.Register.path, Route.Choose.path, Route.AddCounsel.path)) {
                 navController.navigate(Route.Login.path) {
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
@@ -439,8 +439,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         // solid chrome, so the three read as frame and paper. The splash and
         // sign-in draw edge to edge, under the status bar, and grain their
         // own paper (the splash has none).
-        val door = currentRoute == Route.CounselRegister.path
-        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.Choose.path || door || orderViewer
+        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.Choose.path || orderViewer
         // Fixed colours under the bars in either theme: the splash is black
         // (light icons); sign-in is white at the top (dark status icons) and
         // black at the foot (light navigation icons). The theme's own
@@ -459,7 +458,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             // The entry window is paper in either theme: dark icons on it, once the splash's ground has gone.
             val login  = currentRoute == Route.Choose.path || currentRoute == Route.Login.path
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
-            bars.isAppearanceLightStatusBars = if (splash || door || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
+            bars.isAppearanceLightStatusBars = if (splash || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
             // The bottom bar is black: light navigation icons wherever it shows.
             bars.isAppearanceLightNavigationBars = if (currentRoute == Route.Login.path) !entryDark else if (edge || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else !themeDark
         }

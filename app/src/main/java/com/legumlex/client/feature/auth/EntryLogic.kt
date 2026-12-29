@@ -39,21 +39,21 @@ fun signInWays(side: Side, demo: Boolean): List<Way> = when {
     else -> listOf(Way.Google, Way.Mobile)
 }
 
-/** Where the window is. The code boxes are Mobile with a code already sent. SignUp is the client's: steps B and C add theirs here. */
-enum class EntryStep { Landing, Ways, Mobile, Email, SignUp }
+/** Where the window is. The code boxes are Mobile with a code already sent. SignUp is the client's (step C adds its steps); Counsel is the counsel sign up, whose screens are its own (CounselScreen). */
+enum class EntryStep { Landing, Ways, Mobile, Email, SignUp, Counsel }
 
 /** One step back; null on the landing page (Back then leaves the app). [codeSent]: the code goes back to the number first. */
 fun entryBack(step: EntryStep, codeSent: Boolean, ways: List<Way>): EntryStep? = when (step) {
     EntryStep.Landing -> null
     EntryStep.Mobile -> if (codeSent) EntryStep.Mobile else EntryStep.Ways
     EntryStep.Email -> if (ways.size > 1) EntryStep.Ways else EntryStep.Landing
-    EntryStep.Ways, EntryStep.SignUp -> EntryStep.Landing
+    EntryStep.Ways, EntryStep.SignUp, EntryStep.Counsel -> EntryStep.Landing
 }
 
 /** The step shown once the side or the offered ways change: a way the new side lacks goes back to the logos. */
 fun entryStepFor(step: EntryStep, ways: List<Way>): EntryStep = when (step) {
     EntryStep.Landing -> step
-    EntryStep.SignUp -> EntryStep.Landing
+    EntryStep.SignUp, EntryStep.Counsel -> EntryStep.Landing
     EntryStep.Mobile -> if (Way.Mobile in ways) step else openSignIn(ways)
     EntryStep.Email -> if (Way.Email in ways) step else openSignIn(ways)
     EntryStep.Ways -> openSignIn(ways)
@@ -71,4 +71,8 @@ object EntryHandOver {
     /** Another screen's Sign In link: the window opens on the logos, not the landing page. */
     fun wantSignIn() { signIn = true }
     fun takeSignIn(): Boolean = signIn.also { signIn = false }
+    @Volatile private var counsel = false
+    /** A lead's Register As Counsel: the window opens on the counsel sign up. */
+    fun wantCounsel() { counsel = true }
+    fun takeCounsel(): Boolean = counsel.also { counsel = false }
 }

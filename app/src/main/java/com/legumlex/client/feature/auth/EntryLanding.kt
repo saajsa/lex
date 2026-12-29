@@ -92,12 +92,13 @@ internal fun EntryHeadline(side: Side, metrics: EntryMetrics, still: Boolean, mo
             AnimatedContent(words.word, transitionSpec = {
                 if (still) fadeIn(snap()) togetherWith fadeOut(snap())
                 else slideInVertically(tween(500, 280, Entry.Ease)) { it } togetherWith slideOutVertically(tween(280, 0, CubicBezierEasing(.6f, 0f, .8f, .3f))) { -it }
-            }, modifier = Modifier.clip(RoundedCornerShape(0.dp)), label = "word") { w ->
-                Text(w, fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = size, lineHeight = 1.02.em, letterSpacing = (-.012f).em, color = Entry.Paper)
+            }, modifier = Modifier.cssLine(size, size * 1.02f).clip(RoundedCornerShape(0.dp)), label = "word") { w ->
+                Text(w, style = Tight, fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = size, lineHeight = 1.02.em, letterSpacing = (-.012f).em, color = Entry.Paper)
             }
-            Text("in plain sight.", fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, fontSize = size,
+            Text("in plain sight.", Modifier.cssLine(size, size * 1.02f), style = Tight, fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, fontSize = size,
                 lineHeight = 1.02.em, letterSpacing = (-.012f).em, color = Entry.Paper)
         }
+        if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP) return@Column
         Spacer(Modifier.height(12.dp))
         AnimatedContent(words.lede, transitionSpec = { fadeIn(tween(if (still) 0 else 300, if (still) 0 else 260)) togetherWith fadeOut(tween(if (still) 0 else 260)) }, label = "lede") {
             Text(it, Modifier.widthIn(max = 320.dp).heightIn(min = 44.dp), color = Entry.Mute, fontFamily = Inter, fontSize = 14.sp, lineHeight = 22.4.sp)

@@ -57,13 +57,6 @@ class VerificationTest {
         assertEquals("verify_required", p?.code)
     }
 
-    @Test fun the_wizard_has_no_pan_step_and_ends_on_an_optional_certificate() {
-        assertEquals(listOf("Details", "Mobile", "Confirm", "Certificate"), Steps)
-        assertFalse(Steps.any { it.contains("PAN", ignoreCase = true) })
-        assertEquals(Steps.lastIndex, STEP_CERTIFICATE)
-        assertTrue(STEP_DETAILS < STEP_MOBILE && STEP_MOBILE < STEP_CONFIRM && STEP_CONFIRM < STEP_CERTIFICATE)
-    }
-
     @Test fun a_refusal_for_a_certificate_keeps_the_servers_words() {
         val e = CounselRefused("certificate", "", "That file is not a certificate.")
         assertEquals("That file is not a certificate.", e.counselRefusal("fallback").message)

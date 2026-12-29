@@ -170,16 +170,23 @@ object VerifyBus {
     fun dismiss() { _open.value = false }
 }
 
-class VerifyRepository(private val context: Context) {
+interface VerifyApi {
+    suspend fun state(): Result<Verification?>
+    suspend fun upload(uri: Uri, onProgress: (Float) -> Unit): Result<Pair<OnbDoc?, String>>
+    suspend fun send(pan: String?): Result<Verification?>
+    suspend fun remove(): Result<Verification?>
+}
+
+class VerifyRepository(private val context: Context) : VerifyApi {
     private val api = ApiClient.get(context)
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun state(): Result<Verification?> = runCatching { verificationOf(api.certificateState()["data"] as? Map<String, Any?>) }
+    override suspend fun state(): Result<Verification?> = runCatching { verificationOf(api.certificateState()["data"] as? Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your verification could not be loaded. Please try again.") }
 
     /** The certificate, read as it uploads: the document as the server reports it. */
     @Suppress("UNCHECKED_CAST")
-    suspend fun upload(uri: Uri, onProgress: (Float) -> Unit = {}): Result<Pair<OnbDoc?, String>> = runCatching {
+    override suspend fun upload(uri: Uri, onProgress: (Float) -> Unit): Result<Pair<OnbDoc?, String>> = runCatching {
         val d = api.certificateUpload(documentParts(context, CERT_TYPE, uri, onProgress))["data"] as? Map<String, Any?> ?: emptyMap()
         val doc = standingOfCounsel(d["standing"] as? Map<String, Any?> ?: emptyMap()).onb.documents.firstOrNull { it.type == CERT_TYPE }
         doc to listOf(d["notice"].s(), d["warning"].s()).filter { it.isNotBlank() }.distinct().joinToString(" ")
@@ -187,11 +194,11 @@ class VerifyRepository(private val context: Context) {
 
     @Suppress("UNCHECKED_CAST")
     /** Sends the certificate read above and/or the PAN (null: none typed); a refusal about the PAN names field pan_number. */
-    suspend fun send(pan: String? = null): Result<Verification?> = runCatching { verificationOf(api.certificateSend(pan)["data"] as? Map<String, Any?>) }
+    override suspend fun send(pan: String?): Result<Verification?> = runCatching { verificationOf(api.certificateSend(pan)["data"] as? Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your certificate could not be sent. Please try again.") }
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun remove(): Result<Verification?> = runCatching { verificationOf(api.certificateRemove()["data"] as? Map<String, Any?>) }
+    override suspend fun remove(): Result<Verification?> = runCatching { verificationOf(api.certificateRemove()["data"] as? Map<String, Any?>) }
         .recoverCatching { throw it.counselRefusal("Your certificate could not be taken back. Please try again.") }
 }
 

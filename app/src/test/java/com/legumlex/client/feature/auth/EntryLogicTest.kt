@@ -66,4 +66,9 @@ class EntryLogicTest {
         assertTrue(numberReady(false, "9876543210")); assertFalse(numberReady(false, "98765"))
         assertTrue(numberReady(true, "+44 7700 900123")); assertFalse(numberReady(true, "+44 77"))
     }
+
+    @Test fun the_counsel_sign_up_is_one_step_of_the_window() {
+        assertEquals(EntryStep.Landing, entryBack(EntryStep.Counsel, false, signInWays(Side.Counsel, false)))
+        assertEquals(EntryStep.Landing, entryStepFor(EntryStep.Counsel, signInWays(Side.Client, false)))
+    }
 }

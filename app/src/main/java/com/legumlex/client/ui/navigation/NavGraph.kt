@@ -69,6 +69,11 @@ fun LegumNavGraph(navController: NavHostController) {
             if (thenAddCounsel && !choose) nc.navigate(Route.AddCounsel.path)
         }
     }
+    // A lead's Register As Counsel: the entry window's counsel sign up, over their app.
+    fun openCounselSignUp(nc: NavHostController) {
+        com.legumlex.client.feature.auth.EntryHandOver.wantCounsel()
+        nc.navigate(Route.Login.path)
+    }
     // REQ-085 client_first: the lead (still signed in) opens the client account first, with the lead app's own Open Account.
     fun openLeadAccount(nc: NavHostController) {
         nc.navigate(Route.LeadHome.path) { popUpTo(0) { inclusive = true } }
@@ -158,34 +163,15 @@ fun LegumNavGraph(navController: NavHostController) {
                     }
                 },
                 onAsk = { navController.navigate(Route.NewConsultation.build()) },
-                onRegisterCounsel = { navController.navigate(Route.CounselRegister.path) },
+                onCounselDone = { d -> openClient(navController, thenAddCounsel = d == com.legumlex.client.feature.counsel.CounselDone.AddCounsel) },
+                onClientAccount = { openLeadAccount(navController) },
+                onLeave = { navController.popBackStack() },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
             )
         }
         composable(Route.DeskSample.path) {
             if (com.legumlex.client.BuildConfig.DEBUG) com.legumlex.client.feature.desk.DeskSampleScreen(onClose = { navController.popBackStack() })
         }
-        composable(Route.CounselRegister.path) {
-            com.legumlex.client.feature.counsel.CounselRegisterScreen(
-                onSignIn = { EntryHandOver.wantSignIn(); navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
-                onForm = { navController.navigate(Route.CounselForm.path) },
-                onSignedInAsClient = { openClient(navController) },
-                onAddCounsel = { openClient(navController, thenAddCounsel = true) },
-                onOpenClientAccount = { openLeadAccount(navController) },
-            )
-        }
-        composable(Route.CounselForm.path) {
-            com.legumlex.client.feature.counsel.CounselWizardScreen(
-                onClose = {
-                    val back = if (com.legumlex.client.feature.counsel.CounselFlow.keepSession) Route.LeadHome.path else Route.Login.path
-                    navController.navigate(back) { popUpTo(0) { inclusive = true } }
-                },
-                onOpened = { openClient(navController) },
-                onSignIn = { EntryHandOver.wantSignIn(); navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
-                onClientFirst = { openLeadAccount(navController) },
-            )
-        }
-
         composable(Route.AddCounsel.path) {
             com.legumlex.client.feature.workspace.AddCounselScreen(
                 onClose = { navController.popBackStack() },
@@ -220,7 +206,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 // Approved: lead/me has already handed over the client's token
                 // and retired the lead's, so the client app opens at once.
                 onBecameClient   = { navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } } },
-                onRegisterCounsel = { navController.navigate(Route.CounselRegister.path) },
+                onRegisterCounsel = { openCounselSignUp(navController) },
             )
         }
         composable(Route.LeadOnboard.path) {
@@ -434,7 +420,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 account = deskEntry.arguments?.getString(Route.NewConsultation.ACCOUNT) == "1",
                 onOpenForm = { navController.navigate(Route.LeadOnboard.path) },
                 // The counsel registration screen (the chip href app:lead_counsel), and the Counsel workspace once the desk has opened it.
-                onOpenCounselForm = { navController.navigate(Route.CounselRegister.path) },
+                onOpenCounselForm = { openCounselSignUp(navController) },
                 onOpenedAsClient = { openClient(navController) },
                 onHome = { leave { navController.navigateTab(if (lead()) Route.LeadHome.path else Route.Home.path) } },
                 onSignIn = { leave { navController.navigateTab(if (lead()) Route.LeadHome.path else Route.Home.path) } },

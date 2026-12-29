@@ -22,6 +22,10 @@ object SessionRole {
 
     val isLead: Boolean get() = _lead.value
 
+    /** False at a cold start until the stored role has been read: [lead] says nothing before that. */
+    private val _known = MutableStateFlow(false)
+    val known: StateFlow<Boolean> = _known
+
     /** Why the firm sent the registration back (status rejected), in the reviewer's words. */
     val reviewNote = MutableStateFlow("")
 
@@ -36,6 +40,7 @@ object SessionRole {
 
     fun set(role: String?, status: String? = null) {
         _lead.value = role == "lead"
+        _known.value = true
         _status.value = if (role == "lead") status.orEmpty().ifBlank { "lead" } else ""
     }
 }

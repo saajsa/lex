@@ -1,6 +1,9 @@
 package com.legumlex.client.feature.auth
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -59,6 +62,14 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     val mobile: StateFlow<MobileState> = _mobile.asStateFlow()
 
     private var watch: Job? = null
+
+    // Typed secrets: held in memory only (they survive rotation), never written to saved state.
+    var email by mutableStateOf("")
+    var password by mutableStateOf("")
+    var code by mutableStateOf("")
+
+    /** Leaving a step forgets the password and the code. */
+    fun forgetTyped() { password = ""; code = "" }
 
     init {
         SessionEvents.notice.value = null
@@ -133,6 +144,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     /** Back to step 1, keeping the number typed. */
     fun changeNumber() {
         stopWatch()
+        code = ""
         _mobile.update { MobileState(number = it.number) }
     }
 

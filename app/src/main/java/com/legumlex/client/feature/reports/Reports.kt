@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
+/** A lead's token is answered 401, which ends the sign-in; before the stored role is read, a lead cannot be told apart. */
+internal fun mayAskReports(roleKnown: Boolean, lead: Boolean): Boolean = roleKnown && !lead
+
 /** REQ-151: Report A Problem and My Reports. Everything stays hidden until GET reports has answered (an older server says 404). */
 object Reports {
     var available by mutableStateOf(false)
@@ -70,7 +74,7 @@ object Reports {
 
     suspend fun refresh(context: Context) {
         // A lead's token is answered 401, which would end the sign-in: never asked.
-        available = !SessionRole.lead.value && runCatching { ApiClient.get(context).myReports() }.isSuccess
+        available = mayAskReports(SessionRole.known.value, SessionRole.lead.value) && runCatching { ApiClient.get(context).myReports() }.isSuccess
     }
 }
 
@@ -115,7 +119,8 @@ fun ReportThis() {
 @Composable
 fun ReportsHost(account: Any?) {
     val context = LocalContext.current
-    LaunchedEffect(account) { Reports.refresh(context) }
+    val known by SessionRole.known.collectAsState()
+    LaunchedEffect(account, known) { Reports.refresh(context) }
     val open = Reports.open ?: return
     if (open == Reports.LIST) MyReports { Reports.open = null }
     else ReportWizard(open.ifEmpty { ErrorReports.screen }, onClose = { Reports.open = null })
