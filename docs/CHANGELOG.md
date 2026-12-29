@@ -9,6 +9,12 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+## 0.9.7 (21): 2026-12-29
+
+Prepared as 0.9.6 on 28 December, which was never uploaded; everything below goes out in 0.9.7.
+
+- Orders are shown only with their hearings (and under Orders On The File), no longer in a case's Docket. In Documents they are in a group of their own (REQ-159).
+
 ### Changed
 - Opening a client account is now inside the entry window, as on the web: who is registering, the documents read as they upload, details, address, mobile with its code, and sending it to the firm. Onboard Now, Fix And Resubmit, the desk's offers and Sign Up all lead there (REQ-158).
 - The last screen of a sign up reads from the top, to the left; the step buttons sit as far from the foot as in the design (REQ-158).
@@ -23,8 +29,6 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - The separate Become A Client form and opening an account by chat with Lex (REQ-158).
 - The separate Register As Counsel screens (REQ-158).
 - Choose Your Side, the side screens, the old sign-in card, the Lex button on Sign In with its menu, hint and chat, and the date and maxim (REQ-158).
-
-## 0.9.6 (21): 2026-12-28
 
 - Splash: the mark is back to its earlier size, the fold is slower and the finished mark stays a moment longer (REQ-156).
 - Splash: the app icon no longer flashes on the system launch screen before the animation on some phones (REQ-156).
