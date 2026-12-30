@@ -73,30 +73,7 @@ class BoardSymbolsTest {
         assertEquals(listOf(Sym.EdgeRed, Sym.EdgeInk, Sym.EdgeGreen, Sym.EdgeGrey), Edge.entries.map { it.sym })
     }
 
-    @Test fun orderButtonCaptions() {
-        val a = parseCourtOrder(mapOf("id" to 1.0, "state" to "on_file")); val b = parseCourtOrder(mapOf("id" to 2.0, "state" to "available"))
-        assertEquals("Order", orderCaption(listOf(a), 0))
-        assertEquals(listOf("Order 1", "Order 2"), listOf(0, 1).map { orderCaption(listOf(a, b), it) })
-    }
 
-    @Test fun orderButtonsFitTheirFifth() {
-        // About a fifth of a phone's tile: wide enough for icon and caption side by side.
-        assertEquals(OrderForm.Row, orderForm(96f, 40f))
-        assertEquals(OrderForm.Row, orderForm(ORDER_ROW_MIN, 40f))
-        // Narrower: the icon over the caption, when the whole caption fits (with 8dp to spare).
-        assertEquals(OrderForm.Stacked, orderForm(60f, 40f))
-        assertEquals(OrderForm.Stacked, orderForm(48f, 40f))
-        // Narrower still: never cut "Order 1" mid-word; the icon and its number.
-        assertEquals(OrderForm.NumberOnly, orderForm(47f, 40f))
-        // The fixed column always reaches the row form ("⤓ Order 1"); 30% of a 360dp phone's timeline content (~231dp) would not.
-        assertEquals(OrderForm.Row, orderForm(ORDER_COLUMN.toFloat(), 48f))
-        assertTrue(231f * 0.3f < ORDER_ROW_MIN)
-        // Owner, 24 Nov 2026: smaller pills in a narrower column, so the middle text gets more room.
-        assertEquals(84, ORDER_COLUMN)
-        assertTrue(ORDER_PILL_DP in 28..32)
-        assertTrue(ORDER_COLUMN < 108)
-        assertEquals("1", captionNumber("Order 1")); assertEquals("12", captionNumber("Order 12")); assertEquals("", captionNumber("Order"))
-    }
 
     /**
      * 13:20 crash: a BoxWithConstraints (a SubcomposeLayout) inside a tile measured with IntrinsicSize.Min threw "Asking for intrinsic

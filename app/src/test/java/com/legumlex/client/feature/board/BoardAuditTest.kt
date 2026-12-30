@@ -185,12 +185,6 @@ class BoardAuditTest {
         assertEquals(listOf("nclt", "nclat", "drt", "drat", "consumer", "rera", "revenue", "supreme_court", "other", "ecourts"), HAND_FORUMS.map { it.first })
     }
 
-    @Test fun supersededDatesAreMarkedReplaced() {
-        assertEquals("Entered By You · Replaced", historyLabel(DateHistoryRow("2026-11-11", "diary", "Entered By You", null, superseded = true)))
-        assertEquals("From eCourts", historyLabel(DateHistoryRow("2026-11-11", "ecourts", "From eCourts", null)))
-        val h = parseCase(mapOf("id" to 1.0, "history" to listOf(mapOf("date" to "2026-11-11", "source" to "x", "label" to "L", "superseded" to true)))).history
-        assertTrue(h.single().superseded)
-    }
 
     // ---- A6
     @Test fun importPreviewCarriesTheCostLine() {

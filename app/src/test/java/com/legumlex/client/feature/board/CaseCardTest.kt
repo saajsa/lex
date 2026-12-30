@@ -25,16 +25,4 @@ class CaseCardTest {
         val long = fitParties("A".repeat(90), "State of Punjab") { step, a, b -> step == PARTY_STEPS.lastIndex && a.length + b!!.length <= 40 }
         assertEquals("State of Punjab", long.second); assertEquals("A".repeat(24) + "…", long.first)
     }
-
-    @Test fun aHearingCarriesItsBusiness() {
-        val today = java.time.LocalDate.of(2026, 12, 20)
-        val rec = parseRecord(mapOf("listings" to listOf(
-            mapOf("date" to "2026-12-17", "purpose" to "Issues", "business" to "  Issues framed.  ", "next_date" to "2026-12-21", "next_purpose" to "Issues"),
-            mapOf("date" to "2026-11-03", "purpose" to "Evidence", "business" to ""),
-        )))
-        val rows = timelineRows(rec, "2026-12-21", today)
-        assertEquals("UPCOMING", rows[0].eyebrow); assertNull(rows[0].business)
-        assertEquals("Issues framed.", rows[1].business); assertNull(rows[1].meta)
-        assertNull(rows[2].business)                              // blank is no line
-    }
 }

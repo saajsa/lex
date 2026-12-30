@@ -113,6 +113,8 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     val getter = rememberOrderGetter()
     // REQ-051 D4: the kept order whose Fetch Again From Court is open.
     var refetching by remember { mutableStateOf<BoardOrder?>(null) }
+    // REQ-163: the order that costs credits, and how many, asked once before it is fetched.
+    var asking by remember { mutableStateOf<Pair<BoardOrder, Int>?>(null) }
     val today = BoardDates.today()
 
     // 038.7: offline (or a server error) shows the copy kept on this device, with when it was saved; a 403 or 404 never does.
@@ -196,26 +198,36 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                     Triple(QUICK_SYMBOLS, "What The Symbols Mean", { legend = true; Unit }),
                     Triple(QUICK_REMOVE, "Remove From Your Diary", { if (live && !busy) confirmRemove = true; Unit }),
                 ))
-                // The hearings carry the next date: its eCourts mark and red rules sit on the top row.
-                if (hc != null) HighCourtSection(x, hc, x.record.orders, enabled = live && !getter.fetching, fetchingId = getter.fetchingId,
-                    onOpen = { o -> onOpenOrder(o.openId, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) },
-                    onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } }, onCase = onNextCase, awaiting = awaitingApproval(), orderCost = orderCost)
-                else {
+                // What needs the counsel: a date the court has not confirmed, a failed fetch. The hearings carry the next date and its mark.
                 if (x.unconfirmed != null) UnconfirmedCard(x.unconfirmed)
                 markedDateLine(x)?.let { LexCard { KeyValueRow("Next Date", it, strong = true) } }
                 x.checkFailedText?.let { NoteLine("$it You haven't been charged.") }
-                CaseRecordSection(x.record, x.hasCnr, readLabel, onRead, enabled = live && !getter.fetching,
+                HearingsSection(x.record, hc, x.hasCnr, readLabel, onRead.takeIf { hc == null }, enabled = live && !getter.fetching,
                     nextDate = x.nextDate,
                     mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today), disposed = x.disposed,
-                    onOpen = { o -> onOpenOrder(o.openId, orderLabel(o)) }, onGet = { o -> refusal = null; fetchOrder(caseId, o) }, fetchingId = getter.fetchingId,
+                    onOpen = { o -> onOpenOrder(o.openId, orderLabel(o)) }, fetchingId = getter.fetchingId,
+                    onGet = { o ->
+                        refusal = null
+                        val credits = fetchAsk(o, orderCost)
+                        if (credits == null) fetchOrder(caseId, o) else asking = o to credits
+                    },
                     onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
-                }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
 
     if (legend) LegendSheet { legend = false }
+    asking?.let { (o, credits) ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text("Fetch This Order?") },
+            text = { Text("This costs ${creditsLabel(credits)}.") },
+            confirmButton = { TextButton({ asking = null; fetchOrder(caseId, o) }) { Text("Fetch", color = Lex.colors.foreground) } },
+            dismissButton = { TextButton({ asking = null }) { Text("Cancel", color = Lex.colors.foreground) } },
+            containerColor = Lex.colors.card,
+        )
+    }
     refetching?.let { o ->
         RefetchWizard(caseId, o, onClose = { refetching = null }, onDone = { r ->
             refetching = null
@@ -232,33 +244,14 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
         ) {
             Column(Modifier.fillMaxWidth().androidScroll().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Details", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-                // A High Court case's details are the server's list on the page itself; only the counsel's own stay here.
-                if (x.highCourt != null) {
-                    if (x.note.isNotBlank()) LexCard { KeyValueRow("Note", x.note) }
-                } else LexCard {
-                    KeyValueRow("CNR", cnrLine(x), mono = x.hasCnr)
-                    if (x.caseNo.isNotBlank()) KeyValueRow("Case Number", x.caseNo)
-                    if (x.caseType.isNotBlank()) KeyValueRow("Case Type", x.caseType)
-                    if (x.petitioner.isNotBlank()) KeyValueRow("Petitioner", x.petitioner)
-                    if (x.respondent.isNotBlank()) KeyValueRow("Respondent", x.respondent)
-                    if (x.courtShown.isNotBlank()) KeyValueRow("Court", x.courtShown)
-                    if (x.judgeShown.isNotBlank()) KeyValueRow("Judge", x.judgeShown)
-                    if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
-                    x.unconfirmed?.let { KeyValueRow("Next Date", unconfirmedLine(it)) }
-                    BoardDates.parse(x.nextDate)?.let { d -> if (d.isBefore(today)) KeyValueRow("Next Date", "None yet. Last listed ${BoardDates.long(d)}.") else KeyValueRow("Next Date", markedDateLine(x) ?: BoardDates.long(d)) }
-                    BoardDates.parse(x.lastDate)?.let { KeyValueRow("Last Date", BoardDates.long(it)) }
-                    x.checkText?.let { KeyValueRow("Court Check", it) }
-                    x.check?.let { KeyValueRow("Last Check", it.label + (BoardDates.parse(it.forDate)?.let { d -> " for ${BoardDates.short(d, today)}" } ?: "")) }
-                    if (x.note.isNotBlank()) KeyValueRow("Note", x.note)
-                    KeyValueRow("Source", sourceLabel(x.source))
-                }
+                val rows = detailRows(x, today)
+                if (rows.isNotEmpty()) LexCard { rows.forEach { (label, value) -> KeyValueRow(label, value, mono = label == "CNR" && x.hasCnr) } }
                 FolderAndTagsCard(x) { if (live) { details = false; filing = true } }
                 // A hand case: its CNR to add, and its date the counsel's to set (eCourts has no record of it yet).
                 if (!x.hasCnr) {
                     LegumPrimaryButton("Add The CNR (Free)", { details = false; addingCnr = true }, enabled = !busy && live)
                     LegumSecondaryButton("Set Next Date", { details = false; settingDate = true }, enabled = !busy && live)
                 }
-                if (x.highCourt?.held != true) DateHistoryCard(x.history, today)
             }
         }
     }
@@ -395,17 +388,26 @@ internal fun CaseFilingLine(c: BoardCase) {
 @Composable
 private fun Modifier.androidScroll(): Modifier = this.then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
 
-/** Where the case's dates came from, newest first, in the server's own labels. */
-@Composable
-private fun DateHistoryCard(rows: List<DateHistoryRow>, today: java.time.LocalDate) {
-    LexCard {
-        Text("Date History", style = MaterialTheme.typography.labelLarge, color = Lex.colors.mutedForeground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        if (rows.isEmpty()) {
-            Text("No date has been recorded for this case yet.", style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        } else rows.forEach { r ->
-            KeyValueRow(historyLabel(r), BoardDates.parse(r.date)?.let { BoardDates.long(it) } ?: r.date)
+/**
+ * The Details sheet (REQ-163): what the case is, nothing about checks, prices or sources. A High Court case's rows are the server's
+ * own facts, so a held or restricted one shows only what the server allows.
+ */
+internal fun detailRows(c: BoardCase, today: java.time.LocalDate): List<Pair<String, String>> {
+    val number = "Case Number" to c.caseNo
+    val note = "Note" to c.note
+    val hc = c.highCourt
+    val middle = if (hc != null) {
+        val facts = hc.facts.associate { it.label to it.value }
+        listOf("Case Type", "Petitioner", "Respondent", "Court", "Bench", "Status", "CNR", "Next Date", "Last Listed", "Reserved On", "Outcome")
+            .map { it to facts[it].orEmpty() }
+    } else {
+        val next = c.unconfirmed?.let(::unconfirmedLine) ?: BoardDates.parse(c.nextDate)?.let { d ->
+            if (d.isBefore(today)) "None yet. Last listed ${BoardDates.long(d)}." else markedDateLine(c) ?: BoardDates.long(d)
         }
+        listOf("Case Type" to c.caseType, "Petitioner" to c.petitioner, "Respondent" to c.respondent, "Court" to c.courtShown,
+            "Bench" to c.judgeShown, "Stage" to c.stage, "CNR" to cnrLine(c), "Next Date" to next.orEmpty())
     }
+    return (listOf(number) + middle + note).filter { it.second.isNotBlank() }
 }
 
 
@@ -699,18 +701,8 @@ internal fun cnrLine(c: BoardCase): String = if (c.hasCnr) c.cnr else "Not yet. 
 /** A cost to show: 0 means the server has none set (it refuses with cost_unset), so no figure is shown. */
 internal fun shownCost(cost: Int?): Int? = cost?.takeIf { it > 0 }
 
-/** A board case's source as a label: the server's keys (cnr, import, hand, sheet). */
-internal fun sourceLabel(s: String): String =
-    mapOf("cnr" to "CNR", "import" to "Import", "hand" to "By Hand", "sheet" to "Sheet")[s] ?: s.replaceFirstChar { it.uppercase() }
-
-/** "1 Credit" / "5 Credits", for a button label. */
 internal fun creditsTitle(n: Int): String = creditsLabel(n).replaceFirstChar { it.uppercase() }.replace(" credit", " Credit")
 
-/** A Date History row's label as the server words it; a date that was replaced, rejected or never adopted is marked "Replaced", as on the web. */
-internal fun historyLabel(r: DateHistoryRow): String =
-    r.label.ifBlank { r.source.replaceFirstChar { it.uppercase() } } + if (r.superseded) " · Replaced" else ""
-
-/** Share Summary (REQ-038 038.6): the server's text to read first, then Copy or the share sheet. No link, no note. */
 @Composable
 private fun ShareSummaryDialog(text: String, onClose: () -> Unit) {
     val context = LocalContext.current

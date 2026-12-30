@@ -398,3 +398,11 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 - **The Legum Lex mark on orders.** The server's counsel order fetch (`Board_ecourts::order_fetch`) saves the court's copy without the mark that the staff sweep adds (`Order_watermark`). The app shows what the server serves, so the fix is on the server: see `docs/mockups/REQ-draft-order-watermark.md`, which is for the Advisor.
   - **Built on the server as REQ-122.** The Advisor committed it on dev (board `4c4ac05`, cases `fde0b3cf`) after the test engineer's check, with all 9 suites passing. New counsel fetches carry "Legum Lex · <site>" up the left margin and "Retrieved from the court's record by Legum Lex on <date> · CNR … · <file>" at the foot. Copies kept before it stay unmarked. There is no app change.
   - It reaches production only once the owner approves the push and pulls it. Not yet seen in the app: that needs a paid order fetch, and the Advisor's sample was a near-blank page.
+
+## Counsel case page: the hearings list (REQ-163 B, 2026-12-30)
+
+- `BoardHearings.kt` replaces `CaseRecordSection`/`TimelineRowView` (district) and `HighCourtSection` (facts, Listings, Orders, server cards); earlier sections of this page describing those are superseded. The black case card is unchanged.
+- `hearingRows` joins High Court listings, hearing records and orders by date, newest first, dateless orders last. Status: Heard, Listed (High Court, nothing says heard), Not Listed (dropped), the next date's days to go, No New Date Yet. A held case shows no rows; a names-hidden one no orders; a court-hidden order has no icon.
+- `fetchAsk`: a fetch that costs credits asks once. With no `price` from the server (plans off) the order's `cost`, else `credits.costs.order`, is asked, district and High Court alike. The case page is the only place that fetches an order.
+- Details (`detailRows`): case facts only; a High Court case uses the server's `high_court.facts`. No Filed row: the server sends no filing date. Date History, check, price and source rows are gone. High Court connected cases, advocates and objections are no longer shown in the app.
+- Tests: `HearingsTest`.

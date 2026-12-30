@@ -2,9 +2,6 @@ package com.legumlex.client.feature.board
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,20 +17,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Task
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PlainTooltip
@@ -43,11 +36,6 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -166,8 +154,8 @@ private fun iconOf(s: Sym): ImageVector? = when (s) {
     Sym.Moved -> Icons.Outlined.Update
     Sym.NeedsEye -> Icons.Outlined.PriorityHigh
     Sym.Undated -> Icons.Outlined.RadioButtonUnchecked
-    // As on the order buttons.
-    Sym.OrderKept -> Icons.Outlined.TaskAlt
+    // As on the order icons.
+    Sym.OrderKept -> Icons.Outlined.Task
     Sym.OrderAvailable -> Icons.Outlined.FileDownload
     Sym.OrderSealed -> Icons.Outlined.Lock
     Sym.Folder -> Icons.Outlined.Folder
@@ -186,128 +174,6 @@ fun SymbolIcon(s: Sym, size: Dp = 16.dp, modifier: Modifier = Modifier) {
         }
         Sym.Tag -> Text("#", modifier.semantics { contentDescription = s.label }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tint)
         else -> Icon(iconOf(s)!!, contentDescription = s.label, tint = tint, modifier = modifier.size(size))
-    }
-}
-
-/** An order button's caption: "Order" alone, or "Order 1", "Order 2" … when the hearing has several (owner, 23 Nov 2026). */
-internal fun orderCaption(list: List<BoardOrder>, i: Int): String = orderIndex(list, i)?.let { "Order $it" } ?: "Order"
-
-/** How an order button lays itself out in its column (owner, 23 Nov 2026: "responsive to that 20%"). */
-enum class OrderForm { Row, Stacked, NumberOnly }
-
-/** Icon and caption in a row when the column is at least [ORDER_ROW_MIN]; else the icon over the caption if it fits whole; else the icon and the number. */
-internal fun orderForm(widthDp: Float, captionDp: Float): OrderForm = when {
-    widthDp >= ORDER_ROW_MIN -> OrderForm.Row
-    captionDp + 8f <= widthDp -> OrderForm.Stacked
-    else -> OrderForm.NumberOnly
-}
-
-internal const val ORDER_ROW_MIN = 76f
-
-/**
- * The order column's fixed width (owner, 23 Nov 2026: "⤓ Order 1" in one row; 24 Nov: "the order buttons need to be smaller"). A compact
- * 12sp pill ("⤓ Order 12" is about 70dp) fits 84dp, so the middle text gets 24dp more than before; 30% of a 360dp phone's row (69dp) would not.
- */
-internal const val ORDER_COLUMN = 84
-
-/** The compact order pill's height (owner, 24 Nov 2026); its touch target stays 48dp. */
-internal const val ORDER_PILL_DP = 30
-
-/** The shortest form of a caption: "Order 2" gives "2"; a lone "Order" stays the icon alone. */
-internal fun captionNumber(caption: String): String = caption.substringAfter("Order", "").trim()
-
-/**
- * One order as a styled button filling its column: kept is filled green with a ticked doc; not fetched an ink outline with a download
- * glyph; signed a grey outline with a lock; fetching shows a spinner and is disabled. Radius 6; the stacked forms are at least 48dp
- * tall. The caption is measured, never cut mid-word. Read aloud with the server's full label and what a tap does.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun OrderButton(caption: String, o: BoardOrder, form: OrderForm, enabled: Boolean, busy: Boolean, onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit,
-                onAgain: ((BoardOrder) -> Unit)? = null) {
-    val shape = RoundedCornerShape(6.dp)
-    val kept = o.fetched && !o.sealed
-    val (bg, fg, line) = when {
-        kept -> Triple(Lex.colors.success.solid, Color.White, null)
-        o.sealed -> Triple(Color.Transparent, Lex.colors.secondaryForeground, Lex.colors.mutedForeground)
-        else -> Triple(Color.Transparent, Lex.colors.foreground, Lex.colors.foreground)
-    }
-    val icon = when {
-        kept -> Icons.Outlined.TaskAlt
-        o.sealed -> Icons.Outlined.Lock
-        else -> Icons.Outlined.FileDownload
-    }
-    val on = !busy && (enabled || o.fetched)
-    val base = Modifier.fillMaxWidth().clip(shape).background(bg).let { if (line != null) it.border(1.dp, line, shape) else it }
-    @Composable
-    fun Glyph() {
-        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = fg)
-        else Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
-    }
-    // Owner, 24 Nov 2026: a compact pill; the tap target around it stays 48dp tall.
-    Box(
-        // REQ-051 D4: a long press on a kept copy offers Fetch Again From Court (also a screen reader action).
-        Modifier.fillMaxWidth().minimumInteractiveComponentSize().combinedClickable(
-            enabled = on, role = androidx.compose.ui.semantics.Role.Button,
-            // Every kept copy, sealed ones too, as the web offers it.
-            onLongClickLabel = if (o.fetched && onAgain != null && enabled) "Fetch Again From Court" else null,
-            onLongClick = if (o.fetched && onAgain != null && enabled) ({ onAgain(o) }) else null,
-        ) { if (o.fetched) onOpen(o) else onGet(o) }
-            .semantics { contentDescription = if (busy) "Getting " + orderLabel(o) else orderHint(o) },
-        contentAlignment = Alignment.Center,
-    ) {
-        when (form) {
-            OrderForm.Row -> Row(base.height(ORDER_PILL_DP.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Glyph(); Spacer(Modifier.width(4.dp))
-                Text(caption, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
-            }
-            else -> Column(base.heightIn(min = 40.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Glyph()
-                val text = if (form == OrderForm.Stacked) caption else captionNumber(caption)
-                if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-/**
- * A hearing's orders in its right-hand column: stacked, top-aligned, 6dp apart, each as wide as the column. The column decides one form
- * for all its buttons from its own measured width (onSizeChanged) and its widest caption (a text measurer): no SubcomposeLayout, so a
- * parent may ask for intrinsic sizes. Until the first measure it shows the stacked form.
- */
-@Composable
-fun OrderColumn(orders: List<BoardOrder>, enabled: Boolean, fetchingId: Int?, onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, modifier: Modifier = Modifier,
-                onAgain: ((BoardOrder) -> Unit)? = null) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val small = MaterialTheme.typography.labelSmall
-    // REQ-144: while plans are on, a copy not yet kept says what it costs ("Included", "4 Credits").
-    val captions = orders.indices.map { i -> orders[i].price?.label?.takeIf { !orders[i].fetched } ?: orderCaption(orders, i) }
-    val widest = remember(captions, small) {
-        with(density) { captions.maxOfOrNull { measurer.measure(it, small, softWrap = false, maxLines = 1).size.width.toDp().value } ?: 0f }
-    }
-    var widthDp by remember { mutableStateOf<Float?>(null) }
-    val form = widthDp?.let { orderForm(it, widest) } ?: OrderForm.Stacked
-    // The 48dp touch targets already part the 30dp pills by 18dp.
-    Column(modifier.onSizeChanged { widthDp = with(density) { it.width.toDp().value } }) {
-        // REQ-101: while the registration is under review a paid copy (not yet fetched) shows the state, not a button the server refuses.
-        val pending = awaitingApproval()
-        orders.forEachIndexed { i, o -> if (pending && !o.fetched) AwaitingApproval() else OrderButton(captions[i], o, form, enabled, o.id == fetchingId, onOpen, onGet, onAgain) }
-    }
-}
-
-/**
- * A hearing laid out with its text on the left and its order buttons in a fixed [ORDER_COLUMN] column on the right (owner, 23 Nov 2026). With
- * no orders the text takes the whole width.
- */
-@Composable
-fun HearingSplit(orders: List<BoardOrder>, enabled: Boolean, fetchingId: Int?, onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit,
-                 onAgain: ((BoardOrder) -> Unit)? = null,
-                 text: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    if (orders.isEmpty()) { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp), content = text); return }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = text)
-        OrderColumn(orders, enabled, fetchingId, onOpen, onGet, Modifier.width(ORDER_COLUMN.dp), onAgain)
     }
 }
 

@@ -23,11 +23,4 @@ class DryRunFixesTest {
         assertFalse(lapseIsNear(NextLapse(10, "", "trial"), today))
     }
 
-    @Test fun sourceLabels() {
-        assertEquals("CNR", sourceLabel("cnr"))
-        assertEquals("Import", sourceLabel("import"))
-        assertEquals("By Hand", sourceLabel("hand"))
-        assertEquals("Sheet", sourceLabel("sheet"))
-        assertEquals("Other", sourceLabel("other"))
-    }
 }

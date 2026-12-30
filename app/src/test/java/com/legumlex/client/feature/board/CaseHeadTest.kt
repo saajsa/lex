@@ -21,33 +21,6 @@ class CaseHeadTest {
         assertEquals(TITLE_STEPS.lastIndex, nextTitleStep(TITLE_STEPS.lastIndex, overflowed = true))   // stays at the smallest
     }
 
-    @Test fun theTopHearingRowCarriesTheNextDatesState() {
-        val none = parseRecord(mapOf("listings" to emptyList<Any>(), "orders" to emptyList<Any>()))
-        // A date to come: UPCOMING, its days to go as the meta; red within 2 days or when just moved.
-        val far = timelineRows(none, "2026-12-04", today).first()
-        assertTrue(far.next); assertEquals("UPCOMING", far.eyebrow); assertEquals("In 9 days", far.meta); assertEquals("", far.metaLabel); assertFalse(far.red)
-        assertTrue(timelineRows(none, "2026-11-26", today).first().let { it.red && it.meta == "Tomorrow" })
-        assertTrue(timelineRows(none, "2026-11-25", today).first().let { it.red && it.meta == "Today" })
-        assertTrue(timelineRows(none, "2027-01-15", today, moved = true).first().red)
-        // Passed: LISTED, no new date yet, red.
-        val past = timelineRows(none, "2026-11-08", today).first()
-        assertTrue(past.next && past.red); assertEquals("LISTED", past.eyebrow); assertEquals("No new date yet", past.meta)
-        // A recorded listing on the next date is itself the next row; its own meta is kept.
-        val listed = parseRecord(mapOf("listings" to listOf(mapOf("date" to "2026-12-04", "purpose" to "Arguments"))))
-        val rows = timelineRows(listed, "2026-12-04", today)
-        assertEquals(1, rows.count { it.next }); assertEquals("In 9 days", rows.first { it.next }.meta)
-        // No next date: no row is marked.
-        assertTrue(timelineRows(listed, null, today).none { it.next })
-    }
-
-    @Test fun hearingMetaIsALabelledLineWithNoArrow() {
-        assertEquals("NEXT  4 Dec 2026 · Arguments", metaText("Next", "4 Dec 2026 · Arguments", androidx.compose.ui.graphics.Color.Gray).text)
-        assertEquals("No new date yet", metaText("", "No new date yet", androidx.compose.ui.graphics.Color.Gray).text)
-        val row = src("BoardOrders.kt")?.substringAfter("internal fun TimelineRowView(")?.substringBefore("\n}\n") ?: return
-        assertFalse(row.contains("ArrowForward"))
-        assertTrue(row.contains("Modifier.width(TL_DATE_COL.dp)") && row.contains("Spacer(Modifier.width(TL_TEXT_GAP.dp))"))
-    }
-
     @Test fun theHeadAndTheSwitch() {
         assertEquals(40 to 24, TOGGLE_W to TOGGLE_H)
         val head = src("BoardHead.kt") ?: return
@@ -64,8 +37,7 @@ class CaseHeadTest {
         val sw = card.substringAfter("private fun WatchSwitch(").substringBefore("\n}\n")
         assertTrue(sw.contains("role = Role.Switch") && sw.contains("if (reduced) snap"))
         // The Hearings header is the word alone: share and update left it for the quick actions.
-        val section = src("BoardOrders.kt")!!.substringAfter("internal fun CaseRecordSection(").substringBefore("\n}\n")
-        assertTrue(section.contains("Eyebrow(\"Hearings\"") && !section.contains("actions?.invoke"))
+        assertTrue(src("BoardHearings.kt")!!.contains("Eyebrow(\"Hearings\""))
         val heading = head.substringAfter("internal fun CaseHeading(").substringBefore("\n}\n")
         assertTrue(heading.indexOf("c.heading.uppercase()") < heading.indexOf("partiesText(c"))   // the number, then the title
     }

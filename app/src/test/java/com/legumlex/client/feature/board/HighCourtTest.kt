@@ -18,12 +18,11 @@ class HighCourtTest {
 
     @Test fun olderServerGivesNothingNew() {
         val c = parseCase(read(old))
-        assertNull(c.dateText); assertNull(c.unconfirmed); assertNull(c.highCourt); assertNull(c.readPrice); assertNull(c.lastChecked); assertFalse(c.namesHidden)
+        assertNull(c.dateText); assertNull(c.unconfirmed); assertNull(c.highCourt); assertNull(c.readPrice); assertFalse(c.namesHidden)
         assertNull(dateWords(c)); assertNull(readPrice(c))
         assertEquals("No Next Date", nextLine(c, java.time.LocalDate.of(2026, 12, 26)))
         val o = c.record.orders.single()
         assertNull(o.price); assertFalse(o.courtHides); assertEquals(5, o.openId)
-        assertEquals("Fetch (9 Credits)", fetchLabel(o))
         assertEquals(" This costs 2 credits.", readCostLine(null, 2))
     }
 
@@ -39,14 +38,12 @@ class HighCourtTest {
         val hc = c.highCourt!!
         assertEquals("Judgment Reserved", nextLine(c, java.time.LocalDate.of(2026, 12, 26)))
         assertEquals("Judgment Reserved", noNextDate(c))
-        assertTrue(hc.checkStopped); assertEquals(1, hc.cards.size); assertEquals(7, hc.cards[0].rows[0].caseId)
-        assertEquals("Urgent List · Item 119 · No Longer Listed", listingLine(hc.listings[0]))
+        assertTrue(hc.checkStopped); assertEquals("119", hc.listings[0].item); assertTrue(hc.listings[0].dropped)
         assertEquals("Hon'ble Mr. Justice Zelal Xelal", courtCase(hc.listings[0].bench))
         val (a, b, x) = c.record.orders
         assertEquals("Included", a.price?.label)
         assertEquals(10, b.openId); assertTrue(b.fetched)
         assertTrue(x.courtHides)
-        assertEquals("Kept, 1 page", hcOrderState(a))
     }
 
     @Test fun notConfirmed() {
@@ -108,16 +105,6 @@ class HighCourtTest {
         assertNull(longName(SuggestType("CR", "Cr", 0))); assertEquals("Civil Revision", longName(SuggestType("CR", "Civil Revision", 0)))
     }
 
-    @Test fun oneCourtCheckLine() {
-        val hc = parseHighCourt(mapOf("held" to false))!!
-        val status = "Checked In The Evening"
-        assertEquals("Court Check: Checked In The Evening · Included", checkLine(hc.copy(checkPrice = Price(true, 0, "Included")), status))
-        assertEquals("Court Check: Checked In The Evening · 2 Credits. All 1 places are used.",
-            checkLine(hc.copy(checkPrice = Price(false, 2, "2 Credits", "All 1 places are used.")), status))
-        assertEquals("Court Check: The case is decided.",
-            checkLine(hc.copy(checkStopped = true, checkStoppedText = "The case is decided.", checkPrice = Price(true, 0, "Included")), status))
-        assertEquals("Court Check: Checked In The Evening", checkLine(hc, status))
-    }
 
     @Test fun addAndSearchPrices() {
         assertNull(parseCredits(read("{}")).showAdd)
@@ -125,7 +112,6 @@ class HighCourtTest {
         assertEquals("Finding the case is included in your plan.", findLine("Finding", c.showAdd, 4))
         assertEquals("2 Matches · Included", matchesHeader(2, false, 6, c.showSearch?.label))
         assertEquals("Nothing was added.", notThisCaseNote(0))
-        assertEquals("Fetch Again From Court (9 Credits)", againLabel(BoardOrder(1, "", null, "Order", "on_file", 0, 1, null, null), 9))
     }
 
     @Test fun turnOnChecks() {

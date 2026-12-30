@@ -16,6 +16,7 @@ Prepared as 0.9.6 on 28 December, which was never uploaded; everything below goe
 - Orders are shown only with their hearings (and under Orders On The File), no longer in a case's Docket. In Documents they are in a group of their own (REQ-159).
 
 ### Changed
+- A counsel's case page shows one list of hearings as small cards, High Court and district alike: item number or purpose, Heard, Listed or Not Listed, and the orders as icons. A fetch that costs credits says how many first. Court check notes, the separate listings and orders cards and the Date History are gone from the page (REQ-163).
 - Sign In and Sign Up on the landing page are the size of the Client and Counsel buttons, and the monogram in the corner folds again on each change between them while the word beside it rolls over (REQ-158).
 - Opening a client account is now inside the entry window, as on the web: who is registering, the documents read as they upload, details, address, mobile with its code, and sending it to the firm. Onboard Now, Fix And Resubmit, the desk's offers and Sign Up all lead there (REQ-158).
 - The last screen of a sign up reads from the top, to the left; the step buttons sit as far from the foot as in the design (REQ-158).

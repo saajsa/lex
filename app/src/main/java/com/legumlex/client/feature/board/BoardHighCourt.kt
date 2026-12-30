@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.ui.components.KeyValueRow
 import com.legumlex.client.ui.components.LegumPrimaryButton
-import com.legumlex.client.ui.components.LegumSecondaryButton
 import com.legumlex.client.ui.components.LexCard
 import com.legumlex.client.ui.theme.Lex
 
@@ -77,31 +75,23 @@ internal fun readPrice(c: BoardCase): Price? = c.readPrice ?: c.unconfirmed?.let
 
 // ---- the case's own block ----------------------------------------------------------------------------
 
-data class HcFact(val label: String, val value: String, val strong: Boolean)
-data class HcRow(val title: String, val line: String, val caseId: Int?)
-data class HcCard(val name: String, val rows: List<HcRow>)
+data class HcFact(val label: String, val value: String)
 data class HcListing(val date: String, val list: String, val item: String, val bench: String, val dropped: Boolean)
 
 data class HighCourtCase(
-    val held: Boolean, val namesHidden: Boolean, val facts: List<HcFact>, val say: String?, val cards: List<HcCard>,
-    val listings: List<HcListing>, val checkStopped: Boolean, val checkStoppedText: String?, val checkPrice: Price? = null,
+    val held: Boolean, val namesHidden: Boolean, val facts: List<HcFact>, val say: String?, val listings: List<HcListing>, val checkStopped: Boolean = false,
 )
 
 internal fun parseHighCourt(v: Any?): HighCourtCase? {
     val m = v.map()
     if (m.isEmpty()) return null
-    val check = m["court_check"].map()
     return HighCourtCase(
         held = m["held"] == true,
         namesHidden = m["names_hidden"] == true,
-        facts = m["facts"].list().map { HcFact(it["label"].str(), it["value"].str(), it["strong"] == true) },
+        facts = m["facts"].list().map { HcFact(it["label"].str(), it["value"].str()) },
         say = m["say"].strOrNull(),
-        cards = m["cards"].list().map { card -> HcCard(card["name"].str(), card["rows"].list().map { HcRow(it["title"].str(), it["line"].str(), it["case_id"].intOrNull()) }) }
-            .filter { it.rows.isNotEmpty() },
+        checkStopped = m["court_check"].map()["stopped"] == true,
         listings = m["listings"].list().map { HcListing(it["date"].str(), it["list"].str(), it["item"].str(), it["bench"].str(), it["dropped"] == true) },
-        checkStopped = check["stopped"] == true,
-        checkStoppedText = check["text"].strOrNull(),
-        checkPrice = parsePrice(check["price"]),
     )
 }
 
@@ -109,117 +99,7 @@ internal fun parseHighCourt(v: Any?): HighCourtCase? {
 internal fun courtCase(s: String): String =
     if (s.any { it.isLowerCase() }) s else s.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
-internal fun listingLine(l: HcListing): String = listOfNotNull(
-    l.list.takeIf { it.isNotBlank() }?.let { courtCase(it) + " List" }, l.item.takeIf { it.isNotBlank() }?.let { "Item $it" }, "No Longer Listed".takeIf { l.dropped },
-).joinToString(" · ")
-
-/** An order's kept state or "Not fetched yet", in the web's words. */
-internal fun hcOrderState(o: BoardOrder): String = if (!o.fetched) "Not fetched yet" else
-    "Kept" + (o.pages?.let { ", $it ${if (it == 1) "page" else "pages"}" } ?: "") + (if (o.sealed) ", ${o.state}: opens on its own" else "")
-
-internal fun fetchLabel(o: BoardOrder): String = "Fetch (" + (o.price?.label ?: creditsTitle(o.cost)) + ")"
-
-/** "Fetch Again From Court (Included)", else the order price in credits; no figure while neither is known. */
-internal fun againLabel(o: BoardOrder, cost: Int?): String = "Fetch Again From Court" + ((o.price?.label ?: cost?.let(::creditsTitle))?.let { " ($it)" } ?: "")
-
-internal const val HC_ORDERS_LINE = "Copies from the High Court's website. A fetched copy is kept: opening it again is free."
-internal const val HC_NO_ORDERS = "The High Court shows no orders for this case yet."
-internal const val HC_NO_LISTINGS = "The High Court shows no listings for this case yet."
-internal const val COURT_HIDES = "The court doesn't show this order."
-internal const val ONE_FILE = "The court gives one file for both orders of this day."
-
-/** The High Court case page under the case card: the details, the listings, the orders, then the server's cards. */
-@Composable
-internal fun HighCourtSection(
-    c: BoardCase, hc: HighCourtCase, orders: List<BoardOrder>, enabled: Boolean, fetchingId: Int?,
-    onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, onAgain: (BoardOrder) -> Unit, onCase: (Int) -> Unit, awaiting: Boolean = false,
-    /** The order price in credits (credits.costs.order), for Fetch Again while the order carries none. */
-    orderCost: Int? = null,
-) {
-    val today = BoardDates.today()
-    LexCard(title = c.checkedSource?.let { "From $it" }) {
-        hc.facts.forEachIndexed { i, f ->
-            if (i > 0) HorizontalDivider(color = Lex.colors.border)
-            KeyValueRow(f.label, f.value, strong = f.strong)
-        }
-        val lines = listOfNotNull(
-            hc.say,
-            checkLine(hc, c.checkText),
-            c.unconfirmed?.let(::unconfirmedLine),
-            c.checkFailedText?.let { "$it You haven't been charged." },
-            c.lastChecked,
-        )
-        if (lines.isNotEmpty()) {
-            HorizontalDivider(color = Lex.colors.border)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                lines.forEach { Small(it) }
-            }
-        }
-    }
-    if (!hc.held) LexCard(title = "Listings") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            if (hc.listings.isEmpty()) Box8 { Small(HC_NO_LISTINGS) }
-            hc.listings.forEachIndexed { i, l ->
-                if (i > 0) HorizontalDivider(color = Lex.colors.border)
-                Box8 {
-                    Title(BoardDates.show(l.date, today))
-                    listingLine(l).takeIf { it.isNotBlank() }?.let { Small(it) }
-                    if (l.bench.isNotBlank()) Small(courtCase(l.bench))
-                }
-            }
-        }
-    }
-    if (hc.namesHidden || hc.held) return
-    LexCard(title = "Orders") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Box8 { Small(if (orders.isEmpty()) HC_NO_ORDERS else HC_ORDERS_LINE) }
-            orders.forEach { o ->
-                HorizontalDivider(color = Lex.colors.border)
-                Box8 {
-                    Title(orderLabel(o))
-                    if (o.courtHides) Small(COURT_HIDES)
-                    else {
-                        Small(hcOrderState(o) + (o.price?.note?.takeIf { it.isNotBlank() && !o.fetched }?.let { ". $it" } ?: ""))
-                        if (o.oneFile) Small(ONE_FILE)
-                        Spacer(Modifier.height(4.dp))
-                        if (o.fetched) {
-                            LegumSecondaryButton("Open", { onOpen(o) })
-                            Spacer(Modifier.height(4.dp))
-                            LegumSecondaryButton(againLabel(o, orderCost), { onAgain(o) }, enabled = enabled)
-                        } else if (awaiting) AwaitingApproval()
-                        else LegumSecondaryButton(if (fetchingId == o.id) "Fetching…" else fetchLabel(o), { onGet(o) }, enabled = enabled && fetchingId == null)
-                    }
-                }
-            }
-        }
-    }
-    hc.cards.forEach { card ->
-        LexCard(title = card.name) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                card.rows.forEachIndexed { i, r ->
-                    if (i > 0) HorizontalDivider(color = Lex.colors.border)
-                    val go = r.caseId?.takeIf { it != c.id }
-                    Column(Modifier.fillMaxWidth().then(if (go != null) Modifier.clickable { onCase(go) } else Modifier).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = if (go != null) FontWeight.SemiBold else FontWeight.Normal, color = Lex.colors.foreground)
-                        if (r.line.isNotBlank()) Small(r.line)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Box8(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
-
-@Composable
-private fun Title(t: String) = Text(t, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-
-@Composable
-private fun Small(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
-
-/** Next Date of a district case whose date the court has not confirmed. */
+/** Next Date of a case whose date the court has not confirmed. */
 @Composable
 internal fun UnconfirmedCard(u: Unconfirmed) {
     LexCard { KeyValueRow("Next Date", unconfirmedLine(u), strong = true) }
@@ -251,13 +131,6 @@ internal fun parseHcLookup(d: Map<String, Any?>): HcLookup {
 
 internal fun hcReady(type: String, number: String, year: String): Boolean =
     type.isNotBlank() && Regex("[1-9]\\d*").matches(number) && Regex("(19|20)\\d\\d").matches(year)
-
-/** One line: the check's state, then its price and why it is charged. A stopped check shows only the server's reason. */
-internal fun checkLine(hc: HighCourtCase, status: String?): String? {
-    val price = hc.checkPrice?.let { it.label + (if (it.note.isBlank()) "" else ". ${it.note}") }
-    val parts = if (hc.checkStopped) listOfNotNull(hc.checkStoppedText) else listOfNotNull(status, price)
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ", prefix = "Court Check: ")
-}
 
 /** Which court (REQ-144, after the owner's picture): "Step 1", the question, the two courts side by side, one Continue. No bars. */
 @Composable

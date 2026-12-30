@@ -48,10 +48,7 @@ class CaseListTest {
         assertTrue(row.contains("Modifier.width(TL_DATE_COL.dp).align(Alignment.CenterVertically)") && row.contains("CARD_INSET + TL_RULE_X") && row.contains("Spacer(Modifier.width(TL_TEXT_GAP.dp))"))
         assertEquals(2, Regex("""Modifier\.width\(TL_DATE_COL\.dp\)""").findAll(row).count())
         assertFalse(row.contains("ExpandMore") || row.contains("rotationZ"))
-        val tl = java.io.File("src/main/java/com/legumlex/client/feature/board/BoardOrders.kt").readText().substringAfter("internal fun TimelineRowView(").substringBefore("\n}\n")
-        assertTrue(tl.contains("TL_RULE_X.dp.toPx()") && tl.contains("Modifier.width(TL_DATE_COL.dp)") && tl.contains("Spacer(Modifier.width(TL_TEXT_GAP.dp))"))
         assertTrue(row.contains("LegumPrimaryButton(\"Open Case\", onClick)"))
-        assertFalse(row.contains("TimelineRowView"))       // the last hearing is no longer listed in the open state
         assertFalse(row.contains("IntrinsicSize"))
         assertTrue(row.contains("maxLines = 2,\n                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis"))   // the court line wraps, then ellipsis
         assertTrue(row.contains("val red = next != null && (next.isBefore(today) || movedToday(c, today))"))   // the right block's red: passed or moved
@@ -122,13 +119,6 @@ class PassedNextDateTest {
         assertEquals("No next date yet", noNextDate(c("decided_on" to "2026-11-19")))         // none is coming
     }
 
-    @Test fun theTimelineNeverSaysUpcomingForAPassedDate() {
-        val r = parseRecord(mapOf("listings" to emptyList<Any>(), "orders" to emptyList<Any>()))
-        val past = timelineRows(r, "2026-11-08", today).first()
-        assertEquals("LISTED", past.eyebrow); assertFalse(past.upcoming); assertEquals("No new date yet", past.meta)
-        val todayRow = timelineRows(r, "2026-11-25", today).first()
-        assertEquals("UPCOMING", todayRow.eyebrow); assertTrue(todayRow.upcoming)
-    }
 
     @Test fun theAddByCnrReview() {
         val p = CnrPreview("CNR1", "CS/1/2026", "", "", "Court", "", "", "2026-11-08", "")
