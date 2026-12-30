@@ -44,7 +44,7 @@ class CounselTodayTest {
         assertEquals("CRM/456/2025", e.heading)
         assertEquals("2026-11-09", e.ecourtsDate)
         assertEquals("2026-11-12", e.earlierDate)
-        assertEquals("eCourts shows 9 Nov; your diary had 12 Nov", eyeLine(e, LocalDate.of(2026, 11, 9)))
+        assertEquals("The court shows 9 Nov; your diary had 12 Nov", eyeLine(e, LocalDate.of(2026, 11, 9)))
     }
 
     @Test fun parsesShortCreditsAndNullDays() {
@@ -146,7 +146,7 @@ class CounselTodayTest {
         val today = LocalDate.of(2026, 11, 8)
         assertEquals("Today", sheetHeading(today, today))
         assertEquals("Monday, 9 Nov", sheetHeading(LocalDate.of(2026, 11, 9), today))
-        assertEquals("3 cases · eCourts checked 7:05 AM", daySubline(3, true, "7:05 AM"))
+        assertEquals("3 cases · Checked 7:05 AM", daySubline(3, true, "7:05 AM"))
         assertEquals("2 cases", daySubline(2, false, "7:05 AM"))
         assertEquals("1 case", daySubline(1, true, null))
     }

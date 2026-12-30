@@ -66,7 +66,7 @@ class HearingsTest {
     }
 
     @Test fun theJudgeIsNamedOnlyWhereTheJudgeChanges() {
-        fun l(date: String, judge: String, shown: String = "") = mapOf("date" to date, "judge" to judge, "judge_shown" to shown, "purpose" to "Reply", "next_purpose" to "REPLY ")
+        fun l(date: String, judge: String, shown: String? = null) = mapOf("date" to date, "judge" to judge, "judge_shown" to shown, "purpose" to "Reply", "next_purpose" to "REPLY ")
         val rows = hearingRows(record(listOf(l("2026-12-04", "CIVIL JUDGE (SR. DIVISION)"), l("2026-11-11", "Ld. Civil Judge (Sr. Division)"),
             l("2026-10-14", ""), l("2026-09-02", "Civil Judge (Jr. Division)"), l("2026-08-19", "x", shown = "Ld. Sh. A B"))), null, "2027-01-06", today)
         assertEquals(listOf(null, "Ld. Civil Judge (Sr. Division)", null, null, "Ld. Civil Judge (Jr. Division)", "Ld. Sh. A B"), rows.map { it.badge })

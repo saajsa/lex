@@ -67,7 +67,7 @@ enum class Sym(val label: String, val line: String, val tone: SymTone) {
     EdgeInk("Black Edge", "Disposed.", SymTone.Ink),
     EdgeGreen("Green Edge", "Watched.", SymTone.Green),
     EdgeGrey("Grey Edge", "Not watched.", SymTone.Pale),
-    Watching("Watching", "Signal on the case page: gold when watched, crossed when not.", SymTone.Grey),
+    Watching("Watching", "Tap the signal on a case to have its date checked. Gold is on, crossed is off.", SymTone.Grey),
     // REQ-051 D4: the legend says how to reach Fetch Again From Court (a long press).
     OrderKept("Order Kept", "Kept on the platform: tap to open, free. Press and hold a kept order to fetch it again from the court.", SymTone.Green),
     OrderAvailable("Order Not Fetched", "Tap to get it.", SymTone.Grey),
