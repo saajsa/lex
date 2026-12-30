@@ -17,6 +17,16 @@ class EntryLogicTest {
         assertEquals(Side.Counsel, openingSide(flag(Side.Counsel)))
     }
 
+    @Test fun theMarkFoldsOnEachChangeOfSideAndNotOnArrival() {
+        val change = SideChange(Side.Client)
+        assertFalse(change.plays(Side.Client, false))
+        assertTrue(change.plays(Side.Counsel, false))
+        assertFalse(change.plays(Side.Counsel, false))
+        assertTrue(change.plays(Side.Client, false))
+        assertFalse(change.plays(Side.Counsel, true))
+        assertFalse(change.plays(Side.Counsel, false))
+    }
+
     @Test fun eachSideHasItsOwnWaysAndTheDemoOnlyEmail() {
         assertEquals(listOf(Way.Google, Way.Mobile, Way.Email), client)
         assertEquals(listOf(Way.Google, Way.Mobile), counsel)

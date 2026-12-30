@@ -208,13 +208,12 @@ fun EntryScreen(
                     if (step != EntryStep.Landing) go(next)
                 }
             },
-            header = {
+            header = { m ->
                 if (signing) {
                     EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
                 } else {
-                    val small = EntryMetrics.of(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).small
-                    EntryHeaderButton("Sign In", if (small) null else Lines.door(Entry.Paper), filled = false) { go(openSignIn(ways)) }
-                    if (!demo) EntryHeaderButton("Sign Up", if (small) null else Lines.plus(Entry.Ink), filled = true) {
+                    EntryHeaderButton("Sign In", if (m.switchIcons) Lines.door(Entry.Paper) else null, filled = false, width = m.pillWidth) { go(openSignIn(ways)) }
+                    if (!demo) EntryHeaderButton("Sign Up", if (m.switchIcons) Lines.plus(Entry.Ink) else null, filled = true, width = m.pillWidth) {
                         if (side == Side.Counsel) { counsel.reset(); go(EntryStep.Counsel) } else { client.reset(); go(EntryStep.SignUp); if (SessionRole.isLead) client.carryOn() }
                     }
                 }

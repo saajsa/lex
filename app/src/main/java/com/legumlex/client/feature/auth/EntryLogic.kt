@@ -21,6 +21,11 @@ class SharedSideFlag(context: Context) : SideFlag {
     override fun set(s: Side) = p.edit().putString("side", s.tag).apply()
 }
 
+/** When the corner mark replays its fold: a change of side, never the side the window arrived on, never with animations off. */
+class SideChange(private var last: Side) {
+    fun plays(now: Side, reducedMotion: Boolean): Boolean = (now != last && !reducedMotion).also { last = now }
+}
+
 /** The window opens on the side used last; a new install opens on Client. */
 fun openingSide(flag: SideFlag): Side = flag.side() ?: Side.Client
 

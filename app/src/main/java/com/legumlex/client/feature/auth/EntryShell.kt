@@ -1,6 +1,8 @@
 package com.legumlex.client.feature.auth
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,8 +77,12 @@ internal data class EntryMetrics(val small: Boolean, val tiny: Boolean, val larg
     // Larger text: the switch grows leftwards so the words keep their room, and its icons go.
     val switchWidth: Dp = (if (tiny) 140.dp else if (small) 148.dp else 198.dp).let { if (largeText) maxOf(it, 180.dp) else it }
     val switchIcons: Boolean = !small && !largeText
+    /** One half of the switch (the black pill): Sign In and Sign Up are this size too. */
+    val pillWidth: Dp = (switchWidth - 8.dp) / 2
     companion object { fun of(widthDp: Int, fontScale: Float = 1f) = EntryMetrics(widthDp <= 380, widthDp <= 320, fontScale > 1.15f) }
 }
+
+private val PILL_HEIGHT = 40.dp
 
 /** The ink room: rounded, its bottom right rising under the switch in one soft step. */
 private class RoomShape(val switchWidth: Dp) : Shape {
@@ -103,7 +110,7 @@ private class RoomShape(val switchWidth: Dp) : Shape {
 internal fun EntryShell(
     side: Side,
     onSide: (Side) -> Unit,
-    header: @Composable RowScope.() -> Unit,
+    header: @Composable RowScope.(EntryMetrics) -> Unit,
     strip: @Composable () -> Unit,
     onMarkPlaced: (LayoutCoordinates) -> Unit = {},
     showMark: Boolean = true,
@@ -114,6 +121,8 @@ internal fun EntryShell(
 ) {
     val m = EntryMetrics.of(LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)
     val keyboard = WindowInsets.isImeVisible
+    // Held here, not in the header: the header leaves with the keyboard and must not replay on its return.
+    val fold = rememberSideFold(side)
     // A short room with the keyboard up (landscape): the header gives its place to the field.
     val hideHeader = keyboard && heightAboveKeyboard() < KEYBOARD_ROOM_DP
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -138,11 +147,11 @@ internal fun EntryShell(
                     // The lock-up: the finished mark (as the splash left it) and whose side this is.
                     Row(Modifier.padding(top = 4.dp).height(39.dp), verticalAlignment = Alignment.Bottom) {
                         Box(Modifier.size(34.dp, 39.dp).onGloballyPositioned(onMarkPlaced).alpha(if (showMark) 1f else 0f)
-                            .markAt(LocalDensity.current.density))
+                            .markAt(LocalDensity.current.density, fold))
                         if (!m.tiny) EntryCap(side.name, Modifier.padding(start = 10.dp).alpha(contentAlpha()))
                     }
                     Spacer(Modifier.weight(1f))
-                    Row(Modifier.alpha(contentAlpha()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = header)
+                    Row(Modifier.alpha(contentAlpha()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { header(m) }
                 }
             }
             if (!keyboard) Box(Modifier.fillMaxWidth().height(stripH).alpha(contentAlpha())) {
@@ -169,28 +178,54 @@ internal fun heightAboveKeyboard(): Int {
 /** The mark's 60-unit view is 56dp; its centre sits at (16.7, 19.3) in the 34x39 lock box. */
 internal const val MARK_DP = 56f
 internal val MarkCentre = androidx.compose.ui.unit.DpOffset(16.7.dp, 19.3.dp)
+/** The fold's part of the splash's progress: from the bands hanging to the LL settled (nothing moves after .86). */
+private const val FOLD_FROM = .2f
+private const val FOLD_TO = .86f
+private const val FOLD_MS = 650
+
+/** The corner mark's progress: still at 1, and the splash's fold again on each change of side. Read it in the draw phase only. */
+@Composable
+private fun rememberSideFold(side: Side): () -> Float {
+    val still = com.legumlex.client.feature.board.rememberReducedMotion()
+    val change = remember { SideChange(side) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(side) {
+        if (!change.plays(side, still)) return@LaunchedEffect
+        progress.snapTo(FOLD_FROM)
+        progress.animateTo(FOLD_TO, tween(FOLD_MS, easing = LinearEasing))
+        progress.snapTo(1f)
+    }
+    return remember { { progress.value } }
+}
+
 /** The finished mark, drawn about [MarkCentre] of the lock box (it overhangs the box; nothing is clipped). */
 @Composable
-private fun Modifier.markAt(density: Float): Modifier =
+private fun Modifier.markAt(density: Float, progress: () -> Float): Modifier =
     // bandsMonogram centres on its own box: shift the box so that centre is MarkCentre.
-    offset(MarkCentre.x - 17.dp, MarkCentre.y - 19.5.dp).bandsMonogram(Color.White, { _, _ -> MARK_DP * density / 60f }) { 1f }
+    offset(MarkCentre.x - 17.dp, MarkCentre.y - 19.5.dp).graphicsLayer().bandsMonogram(Color.White, { _, _ -> MARK_DP * density / 60f }, progress)
 
 @Composable
 internal fun EntryCap(text: String, modifier: Modifier = Modifier, color: Color = Entry.Gold) =
     Text(text.uppercase(), modifier, color = color, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 2.2.sp, lineHeight = 13.sp)
 
-/** A header button: Sign In, Sign Up, Close. */
+/** A header button: Sign In, Sign Up, Close. [width] is the switch's pill for the first two; Close is as wide as its words. */
 @Composable
-internal fun EntryHeaderButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, filled: Boolean, onClick: () -> Unit) {
+internal fun EntryHeaderButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, filled: Boolean, width: Dp? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier.heightIn(min = 48.dp).padding(vertical = 2.dp).clip(shape)
-            .background(if (filled) Entry.Paper else Color.Transparent).border(1.dp, if (filled) Entry.Paper else Entry.Line, shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    // 48dp to touch, the pill's height to see.
+    Box(
+        Modifier.height(48.dp).clip(shape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Image(icon, null, Modifier.size(16.dp))
-        Text(text, color = if (filled) Entry.Ink else Entry.Paper, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1)
+        Row(
+            Modifier.height(PILL_HEIGHT).then(if (width != null) Modifier.width(width) else Modifier).clip(shape)
+                .background(if (filled) Entry.Paper else Color.Transparent).border(1.dp, if (filled) Entry.Paper else Entry.Line, shape)
+                .padding(horizontal = if (width != null) 0.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            if (icon != null) Image(icon, null, Modifier.size(if (width != null) 19.dp else 16.dp))
+            Text(text, color = if (filled) Entry.Ink else Entry.Paper, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1)
+        }
     }
 }
 
@@ -198,12 +233,12 @@ internal fun EntryHeaderButton(text: String, icon: androidx.compose.ui.graphics.
 private fun SideSwitch(side: Side, onSide: (Side) -> Unit, m: EntryMetrics, modifier: Modifier) {
     val still = com.legumlex.client.feature.board.rememberReducedMotion()
     val at by animateFloatAsState(if (side == Side.Counsel) 1f else 0f, if (still) snap() else tween(550, easing = Entry.Ease), label = "side")
-    val half = (m.switchWidth - 8.dp) / 2
+    val half = m.pillWidth
     Box(
         modifier.size(m.switchWidth, 48.dp).background(Entry.Paper, RoundedCornerShape(15.dp))
             .border(1.dp, Entry.Rule, RoundedCornerShape(15.dp)).semantics { contentDescription = "Who is signing in" },
     ) {
-        Box(Modifier.padding(4.dp).offset(x = half * at).size(half, 40.dp).background(Entry.Ink, RoundedCornerShape(11.dp)))
+        Box(Modifier.padding(4.dp).offset(x = half * at).size(half, PILL_HEIGHT).background(Entry.Ink, RoundedCornerShape(11.dp)))
         Row(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
             listOf(Side.Client, Side.Counsel).forEach { s ->
                 val on = s == side
