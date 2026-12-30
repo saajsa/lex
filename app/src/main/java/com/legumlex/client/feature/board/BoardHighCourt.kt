@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.data.causeTitle
+import com.legumlex.client.data.partyName
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,13 +84,15 @@ data class HighCourtCase(
     val held: Boolean, val namesHidden: Boolean, val facts: List<HcFact>, val say: String?, val listings: List<HcListing>, val checkStopped: Boolean = false,
 )
 
+private fun partyFact(label: String, value: String) = if (label == "Petitioner" || label == "Respondent") partyName(value) else value
+
 internal fun parseHighCourt(v: Any?): HighCourtCase? {
     val m = v.map()
     if (m.isEmpty()) return null
     return HighCourtCase(
         held = m["held"] == true,
         namesHidden = m["names_hidden"] == true,
-        facts = m["facts"].list().map { HcFact(it["label"].str(), it["value"].str()) },
+        facts = m["facts"].list().map { HcFact(it["label"].str(), partyFact(it["label"].str(), it["value"].str())) },
         say = m["say"].strOrNull(),
         checkStopped = m["court_check"].map()["stopped"] == true,
         listings = m["listings"].list().map { HcListing(it["date"].str(), it["list"].str(), it["item"].str(), it["bench"].str(), it["dropped"] == true) },
@@ -125,7 +129,7 @@ internal fun parseHcLookup(d: Map<String, Any?>): HcLookup {
     val c = d["case"].map()
     return HcLookup(
         d["lookup_id"].str(), d["note"].str(), d["charged"].int(), d["balance"].intOrNull(), c["cnr"].str(), c["case_type"].str(),
-        c["title"].str().ifBlank { c["case_no"].str() }, c["facts"].list().map { it["label"].str() to it["value"].str() },
+        causeTitle(c["title"].str(), c["case_no"].str(), c["cnr"].str()).ifBlank { c["case_no"].str() }, c["facts"].list().map { it["label"].str() to partyFact(it["label"].str(), it["value"].str()) },
     )
 }
 

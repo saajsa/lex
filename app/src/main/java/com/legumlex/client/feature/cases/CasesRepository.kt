@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.cases
 
+import com.legumlex.client.data.partyName
+import com.legumlex.client.data.causeTitle
 import com.legumlex.client.data.api.ApiService
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,7 +61,7 @@ class CasesRepository(private val api: ApiService) {
 
 private fun parseSummary(m: Map<String, Any?>): CaseSummary = CaseSummary(
     id              = m["id"]?.toString() ?: "",
-    title           = m["case_title"] as? String ?: "Untitled",
+    title           = causeTitle(m["case_title"] as? String ?: "Untitled", m["case_number"] as? String ?: ""),
     number          = m["case_number"] as? String ?: "",
     status          = CaseStatus.from(m["case_status"] as? String ?: m["status"] as? String),
     courtName       = (m["court_name"] as? String)?.takeIf { it.isNotBlank() },
@@ -129,7 +131,7 @@ private fun parseDetail(m: Map<String, Any?>): CaseDetail {
 }
 
 private fun parseParty(m: Map<String, Any?>) = Party(
-    name         = m["name"] as? String ?: "",
+    name         = partyName(m["name"] as? String ?: ""),
     address      = (m["address"] as? String)?.takeIf { it.isNotBlank() },
     advocateName = (m["advocate_name"] as? String)?.takeIf { it.isNotBlank() },
     role         = (m["role"] as? String)?.takeIf { it.isNotBlank() },

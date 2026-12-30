@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.hearings
 
+import com.legumlex.client.data.causeTitle
 import com.legumlex.client.data.api.jsonObject
 import com.legumlex.client.data.api.ApiService
 import java.time.LocalDate
@@ -41,7 +42,7 @@ internal fun parseHearing(m: Map<String, Any?>): Hearing {
     return Hearing(
         id                = m["id"]?.toString() ?: "",
         caseId            = m["case_id"]?.toString() ?: "",
-        caseTitle         = m["case_title"]  as? String ?: "Untitled",
+        caseTitle         = causeTitle(m["case_title"]  as? String ?: "Untitled", m["case_number"] as? String ?: ""),
         caseNumber        = m["case_number"] as? String ?: "",
         date              = parseDate(m["date"] as? String),
         time              = parseTime(m["time"] as? String),

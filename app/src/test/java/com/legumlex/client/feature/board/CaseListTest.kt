@@ -39,21 +39,20 @@ class CaseListTest {
         assertNull(lastHeardBadge("", today))
     }
 
-    @Test fun theCardTogglesAndOpenCaseGoesToTheCase() {
+    @Test fun oneTapOpensTheCase() {
         val f = listOf("src/main/java/com/legumlex/client/feature/board/BoardCasesScreen.kt").map { java.io.File(it) }.firstOrNull { it.isFile } ?: return
         val s = f.readText()
         val row = s.substringAfter("internal fun CaseRow(").substringBefore("\n}\n")
-        assertTrue(row.contains("clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle ?: onClick)"))   // the whole card toggles (Days Ahead: opens)
+        assertTrue(row.contains("clickable(onClickLabel = \"Open Case\", role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)"))
         // The hearing row's own geometry: its column width, rule and gap; a rule each side; no toggle icon.
         assertTrue(row.contains("Modifier.width(TL_DATE_COL.dp).align(Alignment.CenterVertically)") && row.contains("CARD_INSET + TL_RULE_X") && row.contains("Spacer(Modifier.width(TL_TEXT_GAP.dp))"))
         assertEquals(2, Regex("""Modifier\.width\(TL_DATE_COL\.dp\)""").findAll(row).count())
         assertFalse(row.contains("ExpandMore") || row.contains("rotationZ"))
-        assertTrue(row.contains("LegumPrimaryButton(\"Open Case\", onClick)"))
         assertFalse(row.contains("IntrinsicSize"))
         assertTrue(row.contains("maxLines = 2,\n                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis"))   // the court line wraps, then ellipsis
         assertTrue(row.contains("val red = next != null && (next.isBefore(today) || movedToday(c, today))"))   // the right block's red: passed or moved
-        assertTrue(s.contains("CaseRow(c, today, { onOpenCase(c.id) }, expanded = ex, onToggle = { open = if (ex) open - c.id else open + c.id })"))
-        assertTrue(row.contains("openNextLine(c, today)") && row.contains("line?.first ?: noNextDate(c)"))
+        assertTrue(s.contains("CaseRow(c, today, onClick = { onOpenCase(c.id) })"))
+        assertFalse(row.contains("expanded") || row.contains("Open Case\", onClick"))
         // No dead code left from the old open state.
         assertTrue(s.contains("fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {"))
         assertFalse(s.contains("SnapshotStateMap<Int, CaseRecord>"))
@@ -69,24 +68,6 @@ class CaseListTest {
         assertEquals("in 2 days", daysToGo(today.plusDays(2), today))
     }
 
-    @Test fun theOpenLineAndWhenItIsRed() {
-        assertEquals("Next: 3 Dec · Arguments · in 9 days" to false, openNextLine(case("2026-12-03", "Arguments"), today))
-        assertEquals("Next: 3 Dec · in 9 days" to false, openNextLine(case("2026-12-03"), today))   // no purpose known: left out
-        // Within 2 days: red.
-        assertTrue(openNextLine(case("2026-11-26", "Evidence"), today)!!.second)
-        assertTrue(openNextLine(case("2026-11-24"), today)!!.second)
-        assertFalse(openNextLine(case("2026-11-27"), today)!!.second)
-        // Moved by eCourts today or yesterday: red, however far off.
-        assertTrue(openNextLine(case("2027-01-15", moved = "2026-11-24"), today)!!.second)
-        assertTrue(openNextLine(case("2027-01-15", moved = "2026-11-23"), today)!!.second)
-        assertFalse(openNextLine(case("2027-01-15", moved = "2026-11-10"), today)!!.second)
-        // A date gone by is not "next": listed, with no new date yet, and red.
-        assertEquals("Listed 8 Nov · Appearance · no new date yet" to true, openNextLine(case("2026-11-08", "Appearance"), today))
-        assertEquals("Listed 23 Nov · no new date yet" to true, openNextLine(case("2026-11-23"), today))
-        assertFalse(openNextLine(case("2026-11-08"), today)!!.first.contains("Next") || openNextLine(case("2026-11-08"), today)!!.first.contains("ago"))
-        // No next date: none (the card says "No next date yet").
-        assertNull(openNextLine(case(null), today))
-    }
 }
 
 /** Owner, 24 Nov 2026 ("fix the case page the same way"): a passed next date is never Next or Upcoming, anywhere in the counsel workspace. */
@@ -96,7 +77,6 @@ class PassedNextDateTest {
 
     @Test fun oneWordingForAPassedDate() {
         assertEquals("Listed 8 Nov · no new date yet", listedLine(LocalDate.of(2026, 11, 8), today))
-        assertEquals("Listed 8 Nov · Appearance · no new date yet", listedLine(LocalDate.of(2026, 11, 8), today, "Appearance"))
         assertEquals(LocalDate.of(2026, 11, 8), passedNext("2026-11-08", today))
         assertNull(passedNext("2026-11-25", today))   // today is not passed
         assertNull(passedNext(null, today))
@@ -107,18 +87,7 @@ class PassedNextDateTest {
         assertEquals("Next: 25 Nov", nextLine(case("2026-11-25"), today))
         assertEquals("Next: 3 Dec", nextLine(case("2026-12-03"), today))
         assertEquals("No Next Date", nextLine(case(null), today))
-        // The list's open card shares the wording.
-        assertEquals("Listed 8 Nov · Appearance · no new date yet" to true, openNextLine(case("2026-11-08", "Appearance"), today))
     }
-
-    @Test fun noNextDateSaysWhoIsAwaited() {
-        fun c(vararg m: Pair<String, Any?>) = parseCase(mapOf("id" to 1.0, "has_cnr" to true, "read_at" to "2026-11-20 07:00:00", *m))
-        assertEquals("Next date isn't updated yet.", noNextDate(c()))
-        assertEquals("No next date yet", noNextDate(c("has_cnr" to false)))                   // a hand case
-        assertEquals("No next date yet", noNextDate(c("read_at" to null)))                    // the court was not asked yet
-        assertEquals("No next date yet", noNextDate(c("decided_on" to "2026-11-19")))         // none is coming
-    }
-
 
     @Test fun theAddByCnrReview() {
         val p = CnrPreview("CNR1", "CS/1/2026", "", "", "Court", "", "", "2026-11-08", "")

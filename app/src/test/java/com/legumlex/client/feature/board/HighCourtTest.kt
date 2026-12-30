@@ -37,7 +37,6 @@ class HighCourtTest {
               {"id":11,"state":"available","cost":9,"one_file":true,"copy_id":10},{"id":12,"state":"available","court_hides":true}]}"""))
         val hc = c.highCourt!!
         assertEquals("Judgment Reserved", nextLine(c, java.time.LocalDate.of(2026, 12, 26)))
-        assertEquals("Judgment Reserved", noNextDate(c))
         assertTrue(hc.checkStopped); assertEquals("119", hc.listings[0].item); assertTrue(hc.listings[0].dropped)
         assertEquals("Hon'ble Mr. Justice Zelal Xelal", courtCase(hc.listings[0].bench))
         val (a, b, x) = c.record.orders
@@ -49,7 +48,7 @@ class HighCourtTest {
     @Test fun notConfirmed() {
         val c = parseCase(read("""{"id":3,"cnr":"PBLD010012342026","next_date":null,"date_unconfirmed":{"date":"2027-01-12","text":"Court's copy of 16 Nov 2026 says 12 Jan 2027."}}"""))
         assertEquals("Not confirmed yet", dateWords(c))
-        assertEquals("Not confirmed yet. Court's copy of 16 Nov 2026 says 12 Jan 2027.", noNextDate(c))
+        assertEquals("Not confirmed yet. Court's copy of 16 Nov 2026 says 12 Jan 2027.", unconfirmedLine(c.unconfirmed!!))
         assertEquals("No Charge", readPrice(c)?.label)
         assertEquals(" No Charge.", readCostLine(readPrice(c), 2))
         val paid = parseCase(read("""{"id":3,"actions":{"read":{"included":true,"credits":0,"label":"Included","note":""}}}"""))

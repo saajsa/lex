@@ -1,5 +1,7 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.data.causeTitle
+import com.legumlex.client.data.partyName
 import com.legumlex.client.feature.consultations.apiError
 
 import com.legumlex.client.data.api.jsonObject
@@ -273,9 +275,10 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         cnr = m["cnr"].str(),
         caseNo = m["case_no"].str(),
         caseType = m["case_type"].str(),
-        title = m["title"].str(),
-        petitioner = m["petitioner"].str(),
-        respondent = m["respondent"].str(),
+        // Names are shown in proper case however they are stored (REQ-163); nothing here is sent back.
+        title = causeTitle(m["title"].str(), m["case_no"].str(), m["cnr"].str()),
+        petitioner = partyName(m["petitioner"].str()),
+        respondent = partyName(m["respondent"].str()),
         court = m["court"].str(),
         courtKey = m["court_key"].str(),
         room = m["room"].str(),
@@ -372,7 +375,7 @@ internal fun parsePreview(d: Map<String, Any?>) = ImportPreview(
 
 internal fun parseImportDone(d: Map<String, Any?>) = ImportDone(
     d["added"].int(), d["updated"].int(), d["total"].int(),
-    d["mismatches"].list().map { Mismatch(it["id"].int(), it["cnr"].str(), it["case_no"].str(), it["title"].str(), it["ecourts_date"].strOrNull(), it["your_date"].strOrNull()) },
+    d["mismatches"].list().map { Mismatch(it["id"].int(), it["cnr"].str(), it["case_no"].str(), causeTitle(it["title"].str(), it["case_no"].str(), it["cnr"].str()), it["ecourts_date"].strOrNull(), it["your_date"].strOrNull()) },
     d["check"].map().let { ImportCheck(it["checked"].int(), it["unchecked"].int(), it["stopped"].let { v -> if (v == null || v == false) null else v.toString().ifBlank { null } }) },
     d["repeated"] == true,
     d["not_added"].list().map { NotAdded(it["cnr"].str().ifBlank { it["case_no"].str() }, it["reason"].str()) },
@@ -493,7 +496,7 @@ internal fun parseToday(d: Map<String, Any?>): CounselToday {
         checkedAt = d["checked_at"].strOrNull(),
         courtsN = d["courts_n"].int(),
         needsEye = d["needs_eye"].list().map {
-            NeedsEye(it["id"].int(), it["cnr"].str(), it["case_no"].str(), it["title"].str(), it["ecourts_date"].strOrNull(), it["earlier_date"].strOrNull())
+            NeedsEye(it["id"].int(), it["cnr"].str(), it["case_no"].str(), causeTitle(it["title"].str(), it["case_no"].str(), it["cnr"].str()), it["ecourts_date"].strOrNull(), it["earlier_date"].strOrNull())
         },
         account = parseAccountNotice(d["account"].map()),
     )
@@ -608,7 +611,7 @@ internal fun parseLookup(d: Map<String, Any?>): CnrLookup {
     val c = d["case"].map()
     return CnrLookup(
         d["lookup_id"].str(), d["charged"].int(), d["balance"].int(),
-        CnrPreview(c["cnr"].str(), c["case_no"].str(), c["case_type"].str(), c["title"].str(), c["court"].str(), c["room"].str(), c["bench"].str(), c["next_date"].strOrNull(), c["stage"].str()),
+        CnrPreview(c["cnr"].str(), c["case_no"].str(), c["case_type"].str(), causeTitle(c["title"].str(), c["case_no"].str(), c["cnr"].str()), c["court"].str(), c["room"].str(), c["bench"].str(), c["next_date"].strOrNull(), c["stage"].str()),
     )
 }
 
@@ -638,7 +641,7 @@ internal fun parseCaseTypes(d: Map<String, Any?>): List<CaseTypeOption> =
 
 internal fun parseCaseSearch(d: Map<String, Any?>): CaseSearch = CaseSearch(
     d["matches"].list().map {
-        CaseMatch(it["cnr"].str(), it["case_no"].str(), it["filing_no"].str(), it["filing_date"].strOrNull(), it["status"].str(), it["court"].str(), it["petitioner"].str(), it["respondent"].str(),
+        CaseMatch(it["cnr"].str(), it["case_no"].str(), it["filing_no"].str(), it["filing_date"].strOrNull(), it["status"].str(), it["court"].str(), partyName(it["petitioner"].str()), partyName(it["respondent"].str()),
             it["pending"] == true, it["likely"] == true, it["likely_reason"].str(), it["court_code"].str())
     }.filter { it.cnr.isNotBlank() },
     d["cached"] == true, d["charged"].int(), d["balance"].intOrNull(), d["source"].str(),

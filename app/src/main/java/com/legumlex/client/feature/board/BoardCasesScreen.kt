@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -367,10 +366,9 @@ internal fun markedDateLine(c: BoardCase): String? = c.dateMark?.let { k -> Boar
 
 /**
  * The one wording for a next date that has passed with no new one recorded, wherever the counsel workspace shows a next date
- * (owner, 24 Nov 2026: "Next" or "Upcoming" for a past date is wrong): "Listed 8 Nov · Appearance · no new date yet". Shown red.
+ * (owner, 24 Nov 2026: "Next" or "Upcoming" for a past date is wrong): "Listed 8 Nov · no new date yet". Shown red.
  */
-internal fun listedLine(d: java.time.LocalDate, today: java.time.LocalDate, purpose: String = ""): String =
-    listOf("Listed " + BoardDates.short(d, today), purpose.trim(), NO_NEW_DATE).filter { it.isNotEmpty() }.joinToString(" · ")
+internal fun listedLine(d: java.time.LocalDate, today: java.time.LocalDate): String = "Listed ${BoardDates.short(d, today)} · $NO_NEW_DATE"
 
 /** The case's next date when it has passed (no new date recorded yet); null when it is today or later, or unknown. */
 internal fun passedNext(nextDate: String?, today: java.time.LocalDate): java.time.LocalDate? = BoardDates.parse(nextDate)?.takeIf { it.isBefore(today) }
@@ -427,14 +425,14 @@ internal val CASES_START = CaseQuery(filter = "ongoing")
 
 /**
  * Every case in the diary (owner, 23 Nov 2026): the header with ⓘ (symbols), the folder manager and + (Add By Hand); search with a
- * filter icon (Court, Folder, Tag in a sheet, the count on the icon); one compact status control; cards that expand in place.
+ * filter icon (Court, Folder, Tag in a sheet, the count on the icon); one compact status control; one tap opens a case.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
-    // Kept across opening a case and coming back: the search, segment, filters, page, open cards and the scroll.
+    // Kept across opening a case and coming back: the search, segment, filters, page and the scroll.
     val m: CasesListModel = androidx.lifecycle.viewmodel.compose.viewModel()
     var query by m::query
     var offset by m::offset
@@ -447,7 +445,6 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     var legend by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var listSavedAt by m::listSavedAt
-    var open by m::open
     if (byNumber) CaseNumberWizard(onClose = { byNumber = false }, onOpenCase = onOpenCase, onAdded = { _, bal ->
         byNumber = false; tick++
         BoardHub.applyBalance(bal)
@@ -500,8 +497,7 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
             p.items.isEmpty() -> item { Text(if (query == CASES_START) "No cases yet." else "No case matches.", style = MaterialTheme.typography.bodyMedium, color = Lex.colors.mutedForeground) }
             else -> {
                 uniqueItems(p.items, { it.id }) { c ->
-                    val ex = c.id in open
-                    CaseRow(c, today, { onOpenCase(c.id) }, expanded = ex, onToggle = { open = if (ex) open - c.id else open + c.id })
+                    CaseRow(c, today, onClick = { onOpenCase(c.id) })
                 }
                 pagerLine(p)?.let { line ->
                     item {
@@ -524,11 +520,11 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
  * edge; Needs Your Eye or a recent move gives a red edge. A hairline under it; the whole row opens the case.
  */
 @Composable
-internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Unit, expanded: Boolean = false, onToggle: (() -> Unit)? = null) {
+internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Unit) {
     // Owner, 23 Nov 2026: plain card tiles, radius 8, 8dp apart; the status in the 4dp left edge alone (red, black, green, grey).
     // Owner, 24 Nov 2026 ("symmetry and geometry"): the hearing row's own geometry. The case number in the date block's column and rule
     // (type, number, year), the badge, title and court with the hearing text's insets, and the next date in a mirrored block on the right.
-    // No toggle icon: with a toggle the whole card opens and closes (Open Case goes to the case); without one (Days Ahead) a tap opens it.
+    // One tap on the card opens the case (REQ-164).
     // Lines and the edge are drawn behind, so the tile needs no intrinsic measurement.
     val edge = edgeColor(rowEdge(c, today))
     val rule = Lex.colors.border
@@ -539,11 +535,8 @@ internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Un
     Column(
         Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
             .background(Lex.colors.card).drawBehind { drawRect(edge, size = Size(4.dp.toPx(), size.height)) }
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle ?: onClick)
-            .semantics {
-                contentDescription = rowSpeech(c, today)
-                if (onToggle != null) stateDescription = if (expanded) "Open" else "Closed"
-            },
+            .clickable(onClickLabel = "Open Case", role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = rowSpeech(c, today) },
     ) {
         Row(
             Modifier.fillMaxWidth().drawBehind {
@@ -590,18 +583,6 @@ internal fun CaseRow(c: BoardCase, today: java.time.LocalDate, onClick: () -> Un
                 }
             }
         }
-        if (expanded) {
-            androidx.compose.material3.HorizontalDivider(color = rule)
-            Column(Modifier.fillMaxWidth().padding(horizontal = CARD_INSET.dp, vertical = 12.dp)) {
-                // Owner, 24 Nov 2026 ("Next date + purpose"): the next listing, its purpose and the days to go; red when moved or within 2 days.
-                val line = openNextLine(c, today)
-                Text(line?.first ?: noNextDate(c), style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (line != null) FontWeight.SemiBold else null,
-                    color = when { line == null -> Lex.colors.mutedForeground; line.second -> Lex.colors.danger.solid; else -> Lex.colors.foreground },
-                    modifier = Modifier.padding(bottom = 10.dp))
-                LegumPrimaryButton("Open Case", onClick)
-            }
-        }
     }
 }
 
@@ -638,31 +619,12 @@ internal fun caseNoFontSp(len: Int): Int = when {
     else -> 9
 }
 
-/** "today", "tomorrow", "in 9 days" (a date to come; a date gone by is read by [openNextLine] as listed, with no new date yet). */
+/** "today", "tomorrow", "in 9 days" (a date to come; a date gone by is read by [listedLine] as listed, with no new date yet). */
 internal fun daysToGo(d: java.time.LocalDate, today: java.time.LocalDate): String = when (val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)) {
     0L -> "today"
     1L -> "tomorrow"
     else -> "in $n days"
 }
-
-/** Red when the date was just moved (the list's Moved mark, date_moved_on) or is within 2 days. */
-internal fun nextIsUrgent(c: BoardCase, d: java.time.LocalDate, today: java.time.LocalDate): Boolean =
-    movedToday(c, today) || java.time.temporal.ChronoUnit.DAYS.between(today, d) <= 2
-
-/**
- * The open card's line and whether it is red; null when no next date is known. A date to come: "Next: 3 Dec · Arguments · in 9 days". A date gone by is
- * not "next": "Listed 8 Nov · Appearance · no new date yet", always red (the counsel must find the new date).
- */
-internal fun openNextLine(c: BoardCase, today: java.time.LocalDate): Pair<String, Boolean>? {
-    val d = BoardDates.parse(c.nextDate) ?: return null
-    val when_ = BoardDates.short(d, today)
-    return if (d.isBefore(today)) listedLine(d, today, c.stage) to true
-    else listOf("Next: $when_", c.stage.trim(), daysToGo(d, today)).filter { it.isNotEmpty() }.joinToString(" · ") to nextIsUrgent(c, d, today)
-}
-
-/** The open card's line for a case with no next date: the registry's silence, once the court's record was read; else plain. */
-internal fun noNextDate(c: BoardCase): String =
-    c.unconfirmed?.let(::unconfirmedLine) ?: c.dateText ?: if (c.hasCnr && c.readAt != null && !c.disposed) "Next date isn't updated yet." else "No next date yet"
 
 /** The badge above the title: "Last heard 12 Nov" (the year added when it is not this year's); none without a last date. */
 internal fun lastHeardBadge(lastDate: String?, today: java.time.LocalDate): String? =
@@ -751,7 +713,6 @@ class CasesListModel : androidx.lifecycle.ViewModel() {
     var page by mutableStateOf<CasePage?>(null)
     var filters by mutableStateOf<BoardFilters?>(null)
     var listSavedAt by mutableStateOf<Long?>(null)
-    var open by mutableStateOf(setOf<Int>())
     val listState = androidx.compose.foundation.lazy.LazyListState()
 }
 

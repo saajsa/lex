@@ -406,3 +406,5 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 - `fetchAsk`: a fetch that costs credits asks once. With no `price` from the server (plans off) the order's `cost`, else `credits.costs.order`, is asked, district and High Court alike. The case page is the only place that fetches an order.
 - Details (`detailRows`): case facts only; a High Court case uses the server's `high_court.facts`. No Filed row: the server sends no filing date. Date History, check, price and source rows are gone. High Court connected cases, advocates and objections are no longer shown in the app.
 - Tests: `HearingsTest`.
+- Names in proper case (2026-12-30): `data/PartyName.kt`, a port of the server's `board_party_name` (change both together), applied where cases are parsed (board, High Court facts, matches, client cases and hearings). Display only; `share_text` and alert wording stay the server's. Tests: `PartyNameTest`.
+- Cases list (REQ-164, 2026-12-30): one tap on a row opens the case; the unfolding part, `openNextLine`, `noNextDate` and `CasesListModel.open` are gone (earlier sections describing them are superseded). The card is unchanged.
