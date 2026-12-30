@@ -20,7 +20,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -147,8 +155,8 @@ internal fun EntryShell(
                     // The lock-up: the finished mark (as the splash left it) and whose side this is.
                     Row(Modifier.padding(top = 4.dp).height(39.dp), verticalAlignment = Alignment.Bottom) {
                         Box(Modifier.size(34.dp, 39.dp).onGloballyPositioned(onMarkPlaced).alpha(if (showMark) 1f else 0f)
-                            .markAt(LocalDensity.current.density, fold))
-                        if (!m.tiny) EntryCap(side.name, Modifier.padding(start = 10.dp).alpha(contentAlpha()))
+                            .markAt(LocalDensity.current.density) { foldProgress(fold.ms.value) })
+                        if (!m.tiny) SideWord(fold, Modifier.padding(start = 10.dp).alpha(contentAlpha()))
                     }
                     Spacer(Modifier.weight(1f))
                     Row(Modifier.alpha(contentAlpha()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { header(m) }
@@ -178,24 +186,68 @@ internal fun heightAboveKeyboard(): Int {
 /** The mark's 60-unit view is 56dp; its centre sits at (16.7, 19.3) in the 34x39 lock box. */
 internal const val MARK_DP = 56f
 internal val MarkCentre = androidx.compose.ui.unit.DpOffset(16.7.dp, 19.3.dp)
-/** The fold's part of the splash's progress: from the bands hanging to the LL settled (nothing moves after .86). */
-private const val FOLD_FROM = .2f
-private const val FOLD_TO = .86f
-private const val FOLD_MS = 650
+/** The corner of a change of side: the mark folds as the splash did and the word rolls. Read [ms] in the draw phase only. */
+private class SideFold(side: Side) {
+    val ms = Animatable(FOLD_MS.toFloat())
+    var from by mutableStateOf(side.name)
+    var to by mutableStateOf(side.name)
+    /** Where each of [from]'s letters stood when the roll began. */
+    var fromAt = FloatArray(7)
+    var dir = 1
+}
 
-/** The corner mark's progress: still at 1, and the splash's fold again on each change of side. Read it in the draw phase only. */
 @Composable
-private fun rememberSideFold(side: Side): () -> Float {
+private fun rememberSideFold(side: Side): SideFold {
     val still = com.legumlex.client.feature.board.rememberReducedMotion()
     val change = remember { SideChange(side) }
-    val progress = remember { Animatable(1f) }
+    val fold = remember { SideFold(side) }
     LaunchedEffect(side) {
-        if (!change.plays(side, still)) return@LaunchedEffect
-        progress.snapTo(FOLD_FROM)
-        progress.animateTo(FOLD_TO, tween(FOLD_MS, easing = LinearEasing))
-        progress.snapTo(1f)
+        if (!change.plays(side, still)) {
+            fold.to = side.name
+            return@LaunchedEffect
+        }
+        // A second change midway starts from the word on show, where its letters are.
+        val t = fold.ms.value
+        val early = t < 800f
+        fold.fromAt = FloatArray(7) { if (early) rollOut(t, it, fold.fromAt[it], fold.dir) else rollIn(t, it, fold.dir) }
+        fold.ms.snapTo(0f)
+        if (!early) fold.from = fold.to
+        fold.to = side.name
+        fold.dir = if (side == Side.Counsel) 1 else -1
+        fold.ms.animateTo(FOLD_MS.toFloat(), tween(FOLD_MS, easing = LinearEasing))
     }
-    return remember { { progress.value } }
+    return fold
+}
+
+/** The side's word beside the mark. It keeps the widest word's room; TalkBack reads the one word. */
+@Composable
+private fun SideWord(fold: SideFold, modifier: Modifier) {
+    Box(modifier.clipToBounds().clearAndSetSemantics { text = AnnotatedString(fold.to.uppercase()) }) {
+        EntryCap(Side.Counsel.name, Modifier.alpha(0f))
+        Letters(fold.from) { rollOut(fold.ms.value, it, fold.fromAt[it], fold.dir) }
+        Letters(fold.to) { rollIn(fold.ms.value, it, fold.dir) }
+    }
+}
+
+/** Each letter is the whole word clipped to itself, so it sits exactly where the still word has it. [offset] is read in the draw phase. */
+@Composable
+private fun Letters(word: String, offset: (Int) -> Float) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val boxes = remember(word, density) {
+        val laid = measurer.measure(word.uppercase(), capStyle)
+        List(word.length) { laid.getBoundingBox(it) }
+    }
+    Box {
+        boxes.forEachIndexed { i, box ->
+            EntryCap(word, Modifier.graphicsLayer {
+                val f = offset(i)
+                translationY = f * size.height
+                rotationX = -70f * f
+                alpha = 1f - kotlin.math.abs(f)
+            }.drawWithContent { clipRect(left = box.left, right = box.right) { this@drawWithContent.drawContent() } })
+        }
+    }
 }
 
 /** The finished mark, drawn about [MarkCentre] of the lock box (it overhangs the box; nothing is clipped). */
@@ -204,9 +256,11 @@ private fun Modifier.markAt(density: Float, progress: () -> Float): Modifier =
     // bandsMonogram centres on its own box: shift the box so that centre is MarkCentre.
     offset(MarkCentre.x - 17.dp, MarkCentre.y - 19.5.dp).graphicsLayer().bandsMonogram(Color.White, { _, _ -> MARK_DP * density / 60f }, progress)
 
+private val capStyle = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 2.2.sp, lineHeight = 13.sp)
+
 @Composable
 internal fun EntryCap(text: String, modifier: Modifier = Modifier, color: Color = Entry.Gold) =
-    Text(text.uppercase(), modifier, color = color, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 2.2.sp, lineHeight = 13.sp)
+    Text(text.uppercase(), modifier, color = color, style = capStyle)
 
 /** A header button: Sign In, Sign Up, Close. [width] is the switch's pill for the first two; Close is as wide as its words. */
 @Composable

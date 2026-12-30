@@ -27,6 +27,17 @@ class EntryLogicTest {
         assertFalse(change.plays(Side.Counsel, false))
     }
 
+    @Test fun theWordIsNeverUnderTheBandAndEndsWithTheFold() {
+        // The loop crosses the word's place between these two points of the splash's progress.
+        for (ms in 0..FOLD_MS) if (foldProgress(ms.toFloat()) in .48f..(.58f)) for (i in 0..6) for (dir in listOf(1, -1)) {
+            assertEquals(1f, kotlin.math.abs(rollOut(ms.toFloat(), i, 0f, dir)))
+            assertEquals(1f, kotlin.math.abs(rollIn(ms.toFloat(), i, dir)))
+        }
+        assertEquals(0f, rollIn(FOLD_MS.toFloat(), 6, 1))
+        assertEquals(1f, foldProgress(FOLD_MS.toFloat()))
+        assertEquals(1f, rollOut(400f, 0, 1f, 1))
+    }
+
     @Test fun eachSideHasItsOwnWaysAndTheDemoOnlyEmail() {
         assertEquals(listOf(Way.Google, Way.Mobile, Way.Email), client)
         assertEquals(listOf(Way.Google, Way.Mobile), counsel)

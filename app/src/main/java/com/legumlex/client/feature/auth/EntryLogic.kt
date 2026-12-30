@@ -26,6 +26,37 @@ class SideChange(private var last: Side) {
     fun plays(now: Side, reducedMotion: Boolean): Boolean = (now != last && !reducedMotion).also { last = now }
 }
 
+/** The one clock of a change of side: the corner mark's fold and the word's roll beside it. */
+const val FOLD_MS = 1300
+
+/** The splash's progress at [ms] of the fold: the bands hang, loop over, and the finished LL settles; each end is slow enough to read. */
+fun foldProgress(ms: Float): Float = when {
+    ms >= FOLD_MS -> 1f
+    ms < 300f -> .2f + .1f * (ms / 300f)
+    ms < 1050f -> .3f + .44f * ((ms - 300f) / 750f)
+    else -> .74f + .12f * ((ms - 1050f) / 250f)
+}
+
+/*
+ * The word's roll, a letter at a time from the left (7 at most). An offset is in line heights: 0 seated, -1 gone up, 1 waiting below.
+ * The right band's loop crosses the word's place from 600 to 780ms: the old word has left before, the new one comes after.
+ * [dir] is 1 rolling up (to Counsel), -1 rolling down.
+ */
+private fun part(ms: Float, start: Int, length: Int) = ((ms - start) / length).coerceIn(0f, 1f)
+
+/** An old letter leaving from [from]; one already out of sight stays there. */
+fun rollOut(ms: Float, letter: Int, from: Float, dir: Int): Float {
+    if (kotlin.math.abs(from) >= 1f) return from
+    val t = part(ms, 220 + 15 * letter, 260)
+    return from + (-dir - from) * t * t
+}
+
+/** A new letter arriving; the last is seated as the fold ends. */
+fun rollIn(ms: Float, letter: Int, dir: Int): Float {
+    val left = 1 - part(ms, 800 + 15 * letter, 410)
+    return dir * left * left * left
+}
+
 /** The window opens on the side used last; a new install opens on Client. */
 fun openingSide(flag: SideFlag): Side = flag.side() ?: Side.Client
 
