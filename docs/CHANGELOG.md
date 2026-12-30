@@ -17,6 +17,8 @@ Prepared as 0.9.6 on 28 December, which was never uploaded; everything below goe
 
 ### Changed
 - In the Cases list one tap opens the case; the card no longer unfolds and the Open Case button is gone (REQ-164).
+- A counsel's hearing cards are drawn like the diary's: a coloured edge, the date with its year, the list or what the case is next for, orders as plain icons, and the judge named only where the judge changes (REQ-164).
+- On the case card, Watch is a signal icon beside Details and Update From Court, and connected High Court cases open from a blue box over the next case (REQ-164).
 - Case and party names are shown in proper case however they were typed or sent, for counsel and clients (REQ-163).
 - A counsel's case page shows one list of hearings as small cards, High Court and district alike: item number or purpose, Heard, Listed or Not Listed, and the orders as icons. A fetch that costs credits says how many first. Court check notes, the separate listings and orders cards and the Date History are gone from the page (REQ-163).
 - Sign In and Sign Up on the landing page are the size of the Client and Counsel buttons, and the monogram in the corner folds again on each change between them while the word beside it rolls over (REQ-158).

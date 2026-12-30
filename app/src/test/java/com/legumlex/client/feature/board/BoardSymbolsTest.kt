@@ -42,13 +42,6 @@ class BoardSymbolsTest {
         assertEquals("Order of 1 Oct 2026. Signed, opens on its own.", orderHint(signed))
     }
 
-    @Test fun sameDayOrdersAreNumbered() {
-        val a = parseCourtOrder(mapOf("id" to 233.0, "label" to "Interim Order of 8 Nov 2026", "state" to "available", "cost" to 9.0))
-        val b = parseCourtOrder(mapOf("id" to 234.0, "label" to "Interim Order of 8 Nov 2026 (2)", "state" to "available", "cost" to 9.0))
-        assertEquals(listOf(1, 2), listOf(a, b).indices.map { orderIndex(listOf(a, b), it) })
-        assertNull(orderIndex(listOf(a), 0))   // one order: no number
-    }
-
     @Test fun listStateOutlivesTheScreen() {
         val m = CasesListModel()
         assertEquals("ongoing", m.query.filter)   // Cases opens on Ongoing

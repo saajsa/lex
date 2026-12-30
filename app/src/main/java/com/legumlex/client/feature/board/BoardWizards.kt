@@ -207,7 +207,7 @@ internal fun cnrFacts(c: CnrPreview, today: LocalDate): List<Pair<String, String
     "Case Number" to c.caseNo,
     "Court" to (c.court + if (c.bench.isNotBlank()) " · ${c.bench}" else ""),
     "Next Date" to (BoardDates.parse(c.nextDate)?.let { d -> if (d.isBefore(today)) "None yet. Last listed ${BoardDates.long(d)}." else BoardDates.long(d) } ?: "Not given"),
-    "Stage" to c.stage,
+    "Stage" to com.legumlex.client.data.partyName(c.stage),
 ).filter { it.second.isNotBlank() }
 
 /** The price sentence before a case is looked up: the server's own, else the app's with the credits. */
@@ -391,7 +391,7 @@ fun HandCaseWizard(onClose: () -> Unit, onAdded: (BoardCase) -> Unit) {
                 WizardTextField("Court Room", room, { room = it }, placeholder = "Court No. 12")
                 DateField("Next Date", date, { next = it.api() }, clearable = false)
                 Text(
-                    "Adding a case by hand is free. Its Court Check is on, but eCourts can only match it once the case has a CNR.",
+                    "Adding a case by hand is free. Its Court Check is on, but it can only be matched with the court once the case has a CNR.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -430,7 +430,7 @@ fun SetDateWizard(c: BoardCase, onClose: () -> Unit, onSaved: (BoardCase) -> Uni
             } else {
                 WizardHeading("Check And Set", "")
                 Text(
-                    "This sets the next date of ${c.heading} yourself, because eCourts has no record of it yet. Once the case has a CNR its dates come from eCourts. Setting the date is free.",
+                    "This sets the next date of ${c.heading} yourself, because the court has no record of it yet. Once the case has a CNR its dates come from the court. Setting the date is free.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(12.dp))

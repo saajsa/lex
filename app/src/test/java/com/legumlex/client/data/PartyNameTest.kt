@@ -45,6 +45,13 @@ class PartyNameTest {
         "" to "",
         "1) ASHA RAO\n2) BHUPINDER RAO" to "1) Asha Rao\n2) Bhupinder Rao",
         "ਗੁਰਪ੍ਰੀਤ ਸਿੰਘ" to "ਗੁਰਪ੍ਰੀਤ ਸਿੰਘ",
+        "EVIDENCE" to "Evidence",
+        "RENT" to "Rent",
+        "BAIL" to "Bail",
+        "ARGUMENTS/ORDERS" to "Arguments/Orders",
+        "STATEMENT U/S 313 CRPC" to "Statement U/s 313 CRPC",
+        "PW EVIDENCE" to "PW Evidence",
+        "OFFENCE UNDER IPC" to "Offence under IPC",
     )
 
     @Test fun asTheServerShowsThem() = server.forEach { (raw, shown) ->

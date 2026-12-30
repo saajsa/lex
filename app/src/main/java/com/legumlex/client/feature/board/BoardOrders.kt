@@ -95,6 +95,8 @@ data class BoardOrder(
 data class BoardListing(
     val date: String, val purpose: String, val business: String?, val judge: String, val item: String?, val outcome: String?,
     val nextDate: String?, val nextPurpose: String, val orders: List<BoardOrder>,
+    /** REQ-164: the judge as the server addresses them; blank for none, null on a server without the field. */
+    val judgeShown: String? = null,
 )
 data class CaseRecord(val loaded: Boolean, val listings: List<BoardListing>, val orders: List<BoardOrder>)
 data class OrderFetch(val charged: Int, val balance: Int, val order: BoardOrder)
@@ -117,7 +119,7 @@ internal fun parseRecord(d: Map<String, Any?>) = CaseRecord(
     loaded = d["record_loaded"] == true,
     listings = d["listings"].list().map {
         BoardListing(it["date"].str(), it["purpose"].str(), it["business"].strOrNull(), it["judge"].str(), it["item"].strOrNull(), it["outcome"].strOrNull(),
-            it["next_date"].strOrNull(), it["next_purpose"].str(), it["orders"].list().map(::parseCourtOrder))
+            it["next_date"].strOrNull(), it["next_purpose"].str(), it["orders"].list().map(::parseCourtOrder), it["judge_shown"] as? String)
     },
     orders = sharedCopies(d["orders"].list().map(::parseCourtOrder)),
 )
@@ -143,10 +145,10 @@ internal fun leftOutNote(n: Int): String? = if (n <= 0) null else "${creditsText
  * to list (REQ-137 D), so not for a decided case, nor under a next date it has already given.
  */
 internal fun recordEmpty(what: String, hasCnr: Boolean, loaded: Boolean, awaited: Boolean = false): String = when {
-    !hasCnr -> "${what.replaceFirstChar { it.uppercase() }} come from eCourts once the case has a CNR."
+    !hasCnr -> "${what.replaceFirstChar { it.uppercase() }} come from the court once the case has a CNR."
     !loaded -> "Update From Court to load $what."
     awaited -> "Not updated yet. Please check back again."
-    else -> "eCourts lists no $what for this case yet."
+    else -> "No $what for this case yet."
 }
 
 /** The Hearings card's heading and line when no past hearing is listed. [shown]: the next date's row stands above it, so it may not say there are none. */

@@ -58,15 +58,16 @@ enum class SymTone { Grey, Green, Red, Ink, Pale }
 
 /** Every symbol the counsel workspace shows. [name] is what a screen reader says and the legend's line explains it. */
 enum class Sym(val label: String, val line: String, val tone: SymTone) {
-    Checked("Checked", "The next date was checked with eCourts, by a check or a read.", SymTone.Grey),
+    Checked("Checked", "The next date was checked with the court, by a check or a read.", SymTone.Grey),
     CheckedToday("Confirmed Today", "Court Check confirmed the date.", SymTone.Green),
-    Moved("Date Moved", "eCourts moved the next date today or yesterday.", SymTone.Red),
-    NeedsEye("Needs Your Eye", "eCourts shows a different date: choose which is right.", SymTone.Red),
+    Moved("Date Moved", "The court moved the next date today or yesterday.", SymTone.Red),
+    NeedsEye("Needs Your Eye", "The court shows a different date: choose which is right.", SymTone.Red),
     Undated("No Date", "The case has no next date yet.", SymTone.Grey),
     EdgeRed("Red Edge", "Needs your eye, or the date was moved.", SymTone.Red),
     EdgeInk("Black Edge", "Disposed.", SymTone.Ink),
     EdgeGreen("Green Edge", "Watched.", SymTone.Green),
     EdgeGrey("Grey Edge", "Not watched.", SymTone.Pale),
+    Watching("Watching", "Signal on the case page: gold when watched, crossed when not.", SymTone.Grey),
     // REQ-051 D4: the legend says how to reach Fetch Again From Court (a long press).
     OrderKept("Order Kept", "Kept on the platform: tap to open, free. Press and hold a kept order to fetch it again from the court.", SymTone.Green),
     OrderAvailable("Order Not Fetched", "Tap to get it.", SymTone.Grey),
@@ -159,6 +160,7 @@ private fun iconOf(s: Sym): ImageVector? = when (s) {
     Sym.OrderAvailable -> Icons.Outlined.FileDownload
     Sym.OrderSealed -> Icons.Outlined.Lock
     Sym.Folder -> Icons.Outlined.Folder
+    Sym.Watching -> SIGNAL_ON
     Sym.Tag, Sym.EdgeRed, Sym.EdgeInk, Sym.EdgeGreen, Sym.EdgeGrey -> null
 }
 
@@ -176,9 +178,6 @@ fun SymbolIcon(s: Sym, size: Dp = 16.dp, modifier: Modifier = Modifier) {
         else -> Icon(iconOf(s)!!, contentDescription = s.label, tint = tint, modifier = modifier.size(size))
     }
 }
-
-/** A hearing's orders are numbered 1, 2 … on their icons only when it has more than one (in the server's order, as its labels count). */
-internal fun orderIndex(list: List<BoardOrder>, i: Int): Int? = if (list.size > 1) i + 1 else null
 
 /** The legend: every symbol with one line, in a bottom sheet. */
 @OptIn(ExperimentalMaterial3Api::class)

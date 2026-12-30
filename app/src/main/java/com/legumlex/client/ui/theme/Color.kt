@@ -32,6 +32,9 @@ val Zinc800 = Color(0xFF27272A)
 val Zinc900 = Color(0xFF18181B)
 val Zinc950 = Color(0xFF09090B)
 
+/** The connected cases box on the black case card (REQ-164); the card is black in both themes, so one value serves both. */
+val ConnectedSteelBlue = Color(0xFFA9C4DC)
+
 /**
  * A status colour, as Metronic's badges draw it: `solid` for a dot, stripe or
  * filled badge; `softBg` + `softText` for the tinted ("light") badge.

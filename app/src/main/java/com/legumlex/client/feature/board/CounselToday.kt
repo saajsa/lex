@@ -510,7 +510,7 @@ internal fun NeedsEyeCard(items: List<NeedsEye>, today: LocalDate, onAccept: (Ne
                     )
                     Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground)
                 }
-                IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { onAccept(c) }, look = ActionLook.Ink)
+                IconAction(Icons.Outlined.Check, "Accept The Court's Date", { onAccept(c) }, look = ActionLook.Ink)
             }
         }
     }
@@ -525,9 +525,9 @@ internal fun eyeLine(c: NeedsEye, today: LocalDate): String {
     val ec = BoardDates.show(c.ecourtsDate, today)
     val was = BoardDates.show(c.earlierDate, today)
     return when {
-        ec.isNotBlank() && was.isNotBlank() -> "eCourts shows $ec; your diary had $was"
-        ec.isNotBlank() -> "eCourts shows $ec"
-        else -> "eCourts and your diary differ"
+        ec.isNotBlank() && was.isNotBlank() -> "The court shows $ec; your diary had $was"
+        ec.isNotBlank() -> "The court shows $ec"
+        else -> "The court and your diary differ"
     }
 }
 
@@ -548,10 +548,10 @@ fun DateAnswerDialog(c: NeedsEye, answer: DateAnswer, today: LocalDate, onClose:
     val mine = BoardDates.show(c.earlierDate, today).takeIf { it.isNotBlank() }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text("eCourts Is Right?") },
+        title = { Text("Take The Court's Date?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${c.heading} takes the date eCourts shows${ec?.let { ", $it" }.orEmpty()}, and stops needing a look.")
+                Text("${c.heading} takes the date the court shows${ec?.let { ", $it" }.orEmpty()}, and stops needing a look.")
                 error?.let { Text(it, color = Lex.colors.danger.softText, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -604,11 +604,11 @@ fun MismatchDialog(items: List<Mismatch>, today: LocalDate, onDone: () -> Unit) 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(androidx.compose.ui.text.buildAnnotatedString { if (m.heading.isNotBlank()) append(m.heading + "  ·  "); append(partiesText("", "", m.title, m.cnr, Color(0xFF8A877F))) }, style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
                         Text(
-                            "eCourts shows ${BoardDates.show(m.ecourtsDate, today).ifBlank { "a different date" }}; your file had ${BoardDates.show(m.yourDate, today).ifBlank { "none" }}",
+                            "The court shows ${BoardDates.show(m.ecourtsDate, today).ifBlank { "a different date" }}; your file had ${BoardDates.show(m.yourDate, today).ifBlank { "none" }}",
                             style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { if (busy == null) answer(m, DateAnswer.EcourtsRight) }, look = ActionLook.Ink)
+                            IconAction(Icons.Outlined.Check, "Accept The Court's Date", { if (busy == null) answer(m, DateAnswer.EcourtsRight) }, look = ActionLook.Ink)
                             if (busy == m.id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
                         }
                     }

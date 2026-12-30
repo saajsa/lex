@@ -192,8 +192,8 @@ fun BoardCreditsScreen(onPlan: () -> Unit = {}) {
                     "A case is charged ${creditsLabel(ph.credits)} once for each hearing, and only when the court records something new: a date, an order or a decision. A check that finds nothing is free. Update From Court and Add By CNR use ${creditsLabel(d.costAdd)}."
             }
             val at = BoardDates.checkedLabel(d.checked.at, BoardDates.today())
-            val checkedLine = if (at == null) "eCourts not checked yet"
-                else "eCourts checked $at" + if (d.checked.cases > 0) " · ${creditsText(d.checked.cases)} ${if (d.checked.cases == 1) "case" else "cases"}" else ""
+            val checkedLine = if (at == null) "Not checked yet"
+                else "Checked $at" + if (d.checked.cases > 0) " · ${creditsText(d.checked.cases)} ${if (d.checked.cases == 1) "case" else "cases"}" else ""
             val plan = d.creditView.plan
             // REQ-118 A2: with plans on, the Plan card takes About Credits' place and its facts go behind the card's (i).
             if (plan != null) row {

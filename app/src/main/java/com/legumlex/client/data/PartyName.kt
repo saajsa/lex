@@ -8,7 +8,7 @@ package com.legumlex.client.data
 private val CAPITALS = ("nhai uoi sbi rbi pnb lic icici idbi uco sidbi ifci iffco epfo epf esic esi cbi nia ed eci sebi irdai trai ongc " +
     "iocl ioc hal itc gail sail bhel fci huda gmada glada puda hsiidc psiec pseb cbse cisce ugc aicte aiims pgi pgimer iit iim nit iti dav " +
     "upsc uhbvn uhbvnl dhbvn dhbvnl itbp cisf icai icsi isro drdo aiadmk aap fir huf ngo psu llp usa uae uk up ut ap " +
-    "sho adgp igp ig dig asi eo deo beo xen adc ceo gm ito acit rto ii iii iv").split(' ').toSet()
+    "sho adgp igp ig dig asi eo deo beo xen adc ceo gm ito acit rto ii iii iv acjm jmic jmfc adj asj acj ipc bsa pocso uapa rera ia adr").split(' ').toSet()
 
 /** No vowel, and still a word: Sh., Kr., Ltd. */
 private val WORDS = "sh shr smt mst mr mrs ms dr st sr jr kr md mhd lt br brg cdr sgt pt ltd pvt thr bldg vs pb jt dy th nd rd".split(' ').toSet()
@@ -16,7 +16,7 @@ private val SMALL = "of the and for in on at by to or as from with through under
 
 private val PEEL = Regex("""^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$""")
 private val SHORT_SLASH = Regex("""^(\p{L}{1,2})/(\p{L}{1,2})$""")
-private val JOINTS = Regex("""[\-&/,]""")
+private val JOINTS = Regex("""[\-&/,(]""")
 private val PIECES = Regex("""\s+|\S+""")
 private val LETTER_RUN = Regex("""[\p{L}\p{M}]+""")
 private val LETTER = Regex("""\p{L}""")

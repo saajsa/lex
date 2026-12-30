@@ -94,7 +94,7 @@ object BoardDates {
     }
 
     /**
-     * When eCourts was last checked, for a line like "eCourts checked 7:05 AM": the time, with the day
+     * When the court was last checked, for a line like "Checked 7:05 AM": the time, with the day
      * when it was not today. The server's stamp is IST ("2026-11-09 07:05:00" or ISO); null when unreadable.
      */
     /** "Saved copy from 3:20 PM" (today) or "Saved copy from 9 Nov, 3:20 PM": the note on a board shown from the device's copy. */

@@ -149,7 +149,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
                         )
                         Text(eyeLine(c, today), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
                     }
-                    IconAction(Icons.Outlined.Check, "eCourts is right: accept its date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Ink)
+                    IconAction(Icons.Outlined.Check, "Accept The Court's Date", { answering = c to DateAnswer.EcourtsRight }, look = ActionLook.Ink)
                   }
                 }
             }
@@ -178,7 +178,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
     answering?.let { (c, a) ->
         DateAnswerDialog(c, a, today, onClose = { answering = null }, onDone = {
             answering = null
-            android.widget.Toast.makeText(context, "eCourts is right: its date is used", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, "The court's date is used", android.widget.Toast.LENGTH_SHORT).show()
             tick++
         })
     }

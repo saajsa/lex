@@ -25,7 +25,8 @@ class HearingsTest {
         val rows = hearingRows(r, null, "2027-01-06", today)
         assertEquals(listOf("Arguments", "Evidence", "Hearing", "Order", "Order"), rows.map { it.title })
         assertEquals(listOf("In 7 Days", "Heard", "Heard", "Heard", null), rows.map { it.status })
-        assertEquals(listOf(2027, 2026, null, 2025, null), rows.map { it.year })
+        assertEquals(listOf(null, "Next for Arguments", null, null, null), rows.map { it.detail })
+        assertEquals(listOf(Edge.Ink, Edge.Green, Edge.Green, Edge.Green, Edge.Grey), rows.map { it.edge })
         assertTrue(rows[0].upcoming && rows[0].prefix && rows[0].next && rows[0].lit)
         assertEquals(HearingTone.Ink, rows[0].tone); assertEquals(HearingTone.Green, rows[1].tone)
         assertEquals(listOf(1, 2), rows[1].orders.map { it.id })
@@ -62,6 +63,47 @@ class HearingsTest {
         val r = record(orders = listOf(order(1, "2026-11-26")))
         assertTrue(hearingRows(r, hc(entry("2026-11-26", "1"), extra = mapOf("held" to true)), "2027-01-12", today).isEmpty())
         assertTrue(hearingRows(r, hc(entry("2026-11-26", "1"), extra = mapOf("names_hidden" to true)), null, today).all { it.orders.isEmpty() })
+    }
+
+    @Test fun theJudgeIsNamedOnlyWhereTheJudgeChanges() {
+        fun l(date: String, judge: String, shown: String = "") = mapOf("date" to date, "judge" to judge, "judge_shown" to shown, "purpose" to "Reply", "next_purpose" to "REPLY ")
+        val rows = hearingRows(record(listOf(l("2026-12-04", "CIVIL JUDGE (SR. DIVISION)"), l("2026-11-11", "Ld. Civil Judge (Sr. Division)"),
+            l("2026-10-14", ""), l("2026-09-02", "Civil Judge (Jr. Division)"), l("2026-08-19", "x", shown = "Ld. Sh. A B"))), null, "2027-01-06", today)
+        assertEquals(listOf(null, "Ld. Civil Judge (Sr. Division)", null, null, "Ld. Civil Judge (Jr. Division)", "Ld. Sh. A B"), rows.map { it.badge })
+        assertTrue(rows.all { it.detail == null })
+        assertEquals(judgeKey("Hon'ble Mr. Justice A. Mehta"), judgeKey("JUSTICE A MEHTA"))
+        assertFalse(judgeKey("Ld. Chief Judicial Magistrate") == judgeKey("Ld. Judicial Magistrate"))
+        val h = hc(mapOf("date" to "2026-12-17", "item" to "214", "list" to "URGENT LIST", "bench" to "HON'BLE MR. JUSTICE ARVIND MEHTA"))
+        val high = hearingRows(record(), h, null, today).single()
+        assertEquals("Urgent List" to "Hon'ble Mr. Justice Arvind Mehta", high.detail to high.badge)
+    }
+
+    @Test fun courtCapitalsReadAsWords() {
+        val d = hearingRows(record(listOf(mapOf("date" to "2026-12-04", "purpose" to "PROSECUTION EVIDENCE", "next_purpose" to "NBW"),
+            mapOf("date" to "2026-11-04", "purpose" to "S.313", "judge" to "Court No. 12", "judge_shown" to ""))), null, null, today)
+        assertEquals(listOf("Prosecution Evidence", "S.313"), d.map { it.title })
+        assertEquals("Next for NBW", d[0].detail)
+        assertTrue(d.all { it.badge == null })                                   // the server says no judge
+        assertEquals(listOf("Urgent List", "Urgent List"), listOf(listName("URGENT"), listName("URGENT LIST")))
+    }
+
+    @Test fun connectedCasesOldAndNewShape() {
+        val old = mapOf("type" to "CR", "number" to 3988.0, "year" to 2026.0, "cnr" to "x", "last_order_on" to "2026-12-17", "case_id" to 7.0)
+        val cm = mapOf("type" to "CM-CII", "number" to 5.0, "year" to 2026.0, "case_id" to null)
+        val h = hc(extra = mapOf("connected" to listOf(old, cm, mapOf("type" to "XYZ", "number" to 1.0, "application" to true), mapOf("type" to "CR"))))
+        assertEquals(listOf(false, true, true), h.connected.map { it.application })
+        assertEquals("3988 of 2026", linkTitle(h.connected[0]))
+        assertEquals("In Your Diary · Last order 17 Dec", linkLine(h.connected[0], today))
+        assertEquals(3, connectedShown(h, 1).size)
+        assertEquals(2, connectedShown(h, 7).size)                              // never the case itself
+        assertTrue(connectedShown(hc(), 1).isEmpty() && connectedShown(null, 1).isEmpty())
+        assertTrue(connectedShown(h.copy(held = true), 1).isEmpty() && connectedShown(h.copy(namesHidden = true), 1).isEmpty())
+    }
+
+    @Test fun updateFromCourtIsNotOfferedForTheHighCourt() {
+        val c = parseCase(mapOf("id" to 1.0, "cnr" to "PBLD010012342026"))
+        assertTrue(canReadNow(c, awaiting = false)); assertFalse(canReadNow(c, awaiting = true))
+        assertFalse(canReadNow(parseCase(mapOf("id" to 1.0, "cnr" to "PHHC010012342026", "high_court" to mapOf("held" to false))), awaiting = false))
     }
 
     @Test fun thePriceIsAskedOnlyWhenItCosts() {

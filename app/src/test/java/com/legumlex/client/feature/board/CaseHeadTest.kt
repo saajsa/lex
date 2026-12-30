@@ -34,8 +34,7 @@ class CaseHeadTest {
         assertFalse(screen.contains("NextDateElement") || head.contains("NextDateElement") || head.contains("fun nextElement"))
         assertTrue(screen.contains("mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today),"))
         val card = src("BoardCaseCard.kt")!!
-        val sw = card.substringAfter("private fun WatchSwitch(").substringBefore("\n}\n")
-        assertTrue(sw.contains("role = Role.Switch") && sw.contains("if (reduced) snap"))
+        assertTrue(card.contains("role = Role.Switch") && card.contains("stateDescription =") && !card.contains("Visibility"))
         // The Hearings header is the word alone: share and update left it for the quick actions.
         assertTrue(src("BoardHearings.kt")!!.contains("Eyebrow(\"Hearings\""))
         val heading = head.substringAfter("internal fun CaseHeading(").substringBefore("\n}\n")

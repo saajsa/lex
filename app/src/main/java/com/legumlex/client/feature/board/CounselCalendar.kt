@@ -99,11 +99,11 @@ internal fun listedText(n: Int): String = "${creditsText(n)} ${plural(n, "case",
 /** REQ-149: cases on a withdrawn date are counted apart from the listed ones. */
 internal fun notConfirmedText(n: Int): String = "${creditsText(n)} not confirmed by the court"
 
-/** "3 cases · eCourts checked 7:05 AM": the checked time only on today. */
+/** "3 cases · Checked 7:05 AM": the checked time only on today. */
 internal fun daySubline(count: Int, isToday: Boolean, checked: String?, notConfirmed: Int = 0): String = listOfNotNull(
     "${creditsText(count)} ${plural(count, "case", "cases")}".takeIf { count > 0 || notConfirmed == 0 },
     notConfirmed.takeIf { it > 0 }?.let(::notConfirmedText),
-    "eCourts checked $checked".takeIf { isToday && checked != null },
+    "Checked $checked".takeIf { isToday && checked != null },
 ).joinToString(" · ")
 
 /** The slim line under the day's cases. */

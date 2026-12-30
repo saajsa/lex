@@ -78,13 +78,17 @@ internal fun readPrice(c: BoardCase): Price? = c.readPrice ?: c.unconfirmed?.let
 // ---- the case's own block ----------------------------------------------------------------------------
 
 data class HcFact(val label: String, val value: String)
-data class HcListing(val date: String, val list: String, val item: String, val bench: String, val dropped: Boolean)
+data class HcListing(val date: String, val list: String, val item: String, val bench: String, val dropped: Boolean, val benchShown: String? = null)
+
+/** A case the High Court ties to this one; [caseId] is the counsel's own copy of it, [application] a CM. */
+data class HcLink(val type: String, val number: Int?, val year: Int?, val lastOn: String?, val caseId: Int?, val application: Boolean, val cnr: String = "")
 
 data class HighCourtCase(
     val held: Boolean, val namesHidden: Boolean, val facts: List<HcFact>, val say: String?, val listings: List<HcListing>, val checkStopped: Boolean = false,
+    val connected: List<HcLink> = emptyList(),
 )
 
-private fun partyFact(label: String, value: String) = if (label == "Petitioner" || label == "Respondent") partyName(value) else value
+private fun partyFact(label: String, value: String) = if (label in setOf("Petitioner", "Respondent", "Category")) partyName(value) else value
 
 internal fun parseHighCourt(v: Any?): HighCourtCase? {
     val m = v.map()
@@ -95,7 +99,12 @@ internal fun parseHighCourt(v: Any?): HighCourtCase? {
         facts = m["facts"].list().map { HcFact(it["label"].str(), partyFact(it["label"].str(), it["value"].str())) },
         say = m["say"].strOrNull(),
         checkStopped = m["court_check"].map()["stopped"] == true,
-        listings = m["listings"].list().map { HcListing(it["date"].str(), it["list"].str(), it["item"].str(), it["bench"].str(), it["dropped"] == true) },
+        listings = m["listings"].list().map { HcListing(it["date"].str(), it["list"].str(), it["item"].str(), it["bench"].str(), it["dropped"] == true, it["bench_shown"] as? String) },
+        connected = m["connected"].list().map {
+            val type = it["type"].str()
+            HcLink(type, it["number"].intOrNull(), it["year"].intOrNull(), it["last_order_on"].strOrNull(), it["case_id"].intOrNull(),
+                (it["application"] as? Boolean) ?: type.startsWith("CM", ignoreCase = true), it["cnr"].str())
+        }.filter { it.number != null || it.cnr.isNotBlank() },
     )
 }
 

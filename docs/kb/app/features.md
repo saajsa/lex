@@ -408,3 +408,10 @@ Verified at lex@86dadcb; commits lex 3ecc52f (audit fixes) and 86dadcb (Not This
 - Tests: `HearingsTest`.
 - Names in proper case (2026-12-30): `data/PartyName.kt`, a port of the server's `board_party_name` (change both together), applied where cases are parsed (board, High Court facts, matches, client cases and hearings). Display only; `share_text` and alert wording stay the server's. Tests: `PartyNameTest`.
 - Cases list (REQ-164, 2026-12-30): one tap on a row opens the case; the unfolding part, `openNextLine`, `noNextDate` and `CasesListModel.open` are gone (earlier sections describing them are superseded). The card is unchanged.
+
+## Counsel case page: hearing cards, case card, connected cases (REQ-164, 2026-12-30)
+
+Supersedes the year labels and order numbers of REQ-163 B and the Watch switch of 20 Dec.
+- Hearing card (`BoardHearings.kt`): 66dp, 18dp apart, plain thread; 4dp edge (`HearingRow.edge`: green heard, red not listed, urgent or passed, ink next, grey otherwise); day, month, year; detail = High Court list, or "Next for X" only when it differs from the purpose. `HearingRow.badge` names the judge on the first card of each run (compared without case, spaces, titles): server `listings[].judge_shown` / `high_court.listings[].bench_shown`, else the judge or bench in proper case ("Ld. " for a district one without a title).
+- Case card (`BoardCaseCard.kt`): cutout holds Update From Court (district only, `canReadNow`), Details, Watch (signal icon, `Role.Switch`, toast). A stopped High Court check shows it greyed and off.
+- Connected cases (`BoardConnected.kt`): `high_court.connected` [type, number, year, cnr, last_order_on, case_id, application (optional, else type starting CM)]; none for held or names-hidden. Arrow opens the counsel's case; plus opens Add By Case Number (High Court) with the number filled in, price before the find. Tests: `HearingsTest`, `CaseHeadTest`.

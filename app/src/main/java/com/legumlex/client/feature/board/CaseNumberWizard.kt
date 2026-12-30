@@ -163,7 +163,7 @@ internal fun nextLabelFor(at: Int, cnr: Boolean, phhc: Boolean, findNext: Boolea
     at == NUMBER && phhc -> "Find The Case"
     at == NUMBER && cnr -> "Add By CNR"
     findNext -> "Find The Case"
-    at == COURT -> "Search eCourts"
+    at == COURT -> "Search Court Records"
     at == CONFIRM -> "Add To My Diary"
     else -> "Next"
 }
@@ -185,7 +185,7 @@ internal fun courtMeta(c: SuggestCourt): String = if (c.count > 0) "In Your Diar
 
 /** The four ticks of the search, as the web words them. */
 internal fun searchTicks(courtLabel: String, type: String, number: String, year: String, district: String = "") = listOf(
-    "Connecting To eCourts", if (district.isNotBlank()) "Searching Every Court In $district" else "Searching ${courtLabel.substringBefore(',')}", "Matching $type $number Of $year", "Ranking Against Your Clients",
+    "Connecting", if (district.isNotBlank()) "Searching Every Court In $district" else "Searching ${courtLabel.substringBefore(',')}", "Matching $type $number Of $year", "Ranking Against Your Clients",
 )
 
 internal fun matchesHeader(n: Int, cached: Boolean, searchTenths: Int? = null, included: String? = null) = "$n ${if (n == 1) "Match" else "Matches"} · " +
@@ -259,11 +259,13 @@ internal fun hcPriceLine(p: Price): String =
 
 /** REQ-144: with the High Court offered the counsel first says which court; else (and on an older server) exactly as before. */
 @Composable
-fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)? = null, searchTenths: Int? = null) {
+fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)? = null, searchTenths: Int? = null,
+    /** REQ-164: a connected High Court case, its number filled in; the price still stands before the press that asks the court. */
+    prefill: HcLink? = null) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     var offer by remember { mutableStateOf<HcOffer?>(null) }
-    var path by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) "district" else "") }
+    var path by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) "district" else if (prefill != null) "high" else "") }
     var picked by rememberSaveable { mutableStateOf("") }
     var failed by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableStateOf(0) }
@@ -280,9 +282,12 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
             if (failed == null) com.legumlex.client.ui.components.WizardPlaceholder()
             else LegumSecondaryButton("Try Again", { failed = null; tries++ })
         } }
+        // A connected case is a High Court one: the District Courts way could not take it.
+        !o.on && prefill != null && PaidStash.lookup(context) == null -> WizardDialog(onDismiss = onClose) { WizardFrame("Add By Case Number", listOf(""), 0, ready = false, saving = false, saveLabel = "",
+            error = "Adding A High Court Case Is Not Available Just Now.", onClose = onClose, onStep = {}, onSave = {}, showActions = false) {} }
         !o.on -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths)
         path == "district" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" })
-        path == "high" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" }, hc = o)
+        path == "high" -> DistrictWizard(onClose, onAdded, onOpenCase, searchTenths, courtBack = { path = "" }, hc = o, prefill = prefill)
         else -> WizardDialog(onDismiss = onClose) { CourtChoiceFrame(o.courts.first().label, picked, { picked = it }, onClose) { path = picked } }
     }
 }
@@ -293,14 +298,14 @@ fun CaseNumberWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onO
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)?, searchTenths: Int?, courtBack: (() -> Unit)? = null, hc: HcOffer? = null) {
+private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Unit, onOpenCase: ((Int) -> Unit)?, searchTenths: Int?, courtBack: (() -> Unit)? = null, hc: HcOffer? = null, prefill: HcLink? = null) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
     val reduced = rememberReducedMotion()
     var at by rememberSaveable { mutableStateOf(if (PaidStash.lookup(context) != null) CONFIRM else if (hc != null) NUMBER else DISTRICT) }
-    var q by rememberSaveable { mutableStateOf("") }
-    var pickedType by rememberSaveable { mutableStateOf("") }
+    var q by rememberSaveable { mutableStateOf(prefill?.let { "${it.type} ${it.number}/${it.year}" }.orEmpty()) }
+    var pickedType by rememberSaveable { mutableStateOf(prefill?.type?.takeIf { t -> hc?.courts?.firstOrNull()?.types?.any { it.code == t } == true }.orEmpty()) }
     var court by rememberSaveable { mutableStateOf("") }
     var courtLabel by rememberSaveable { mutableStateOf("") }
     // The district the courts are of: the server's default (profile, diary, city), or the counsel's pick.
@@ -545,7 +550,7 @@ private fun DistrictWizard(onClose: () -> Unit, onAdded: (BoardCase, Int) -> Uni
             steps = if (hc != null) HC_STEPS.mapIndexed { i, n -> if (i == 1) labelFor else n } else CASE_NUMBER_STEPS.mapIndexed { i, n -> if (i == 2) labelFor else n },
             step = if (hc != null) hcBar(shown) else caseNumberBar(shown),
             ready = when (shown) { DISTRICT -> dist.isNotBlank(); NUMBER -> numberReady(parsed) && !phhc; TYPE -> pickedType.isNotBlank(); COURT -> court.isNotBlank() && courtPhase == 2; CONFIRM -> lookup != null || hcFound != null; else -> false },
-            saving = saving && shown != SEARCH, savingLabel = if (shown == CONFIRM) (if (looking) "Fetching…" else "Adding…") else if (hc != null) "Asking The High Court…" else "Searching eCourts…",
+            saving = saving && shown != SEARCH, savingLabel = if (shown == CONFIRM) (if (looking) "Fetching…" else "Adding…") else if (hc != null) "Asking The High Court…" else "Searching Court Records…",
             saveLabel = "Add To My Diary", nextLabel = nextLabelFor(shown, parsed.cnr, phhc, findNext),
             showActions = shown != SEARCH && shown != MATCHES && shown != DONE && courtFailed == null, error = error,
             pinFoot = pinnedFoot(shown),
@@ -898,7 +903,7 @@ private fun Pop(delayMs: Int = 0, content: @Composable () -> Unit) {
 
 /** The search: rings around the scales (the beam sways), the case, a moving bar, four ticks. */
 @Composable
-private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean, wide: Boolean = false, title: String = "Searching eCourts") {
+private fun SearchingPanel(caseText: String, courtName: String, ticks: List<String>, tick: Int, reduced: Boolean, wide: Boolean = false, title: String = "Searching Court Records") {
     val t = rememberInfiniteTransition(label = "search")
     val ink = AccentInk; val on = InverseText; val gold = DeskYellow
     Column(Modifier.fillMaxWidth().semantics { contentDescription = title }) {

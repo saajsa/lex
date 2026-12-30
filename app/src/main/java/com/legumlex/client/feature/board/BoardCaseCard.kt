@@ -1,16 +1,20 @@
 package com.legumlex.client.feature.board
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.stateDescription
+import com.legumlex.client.ui.theme.ConnectedSteelBlue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,25 +35,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.QuestionMark
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -182,112 +176,132 @@ private fun CardParties(c: BoardCase, modifier: Modifier) {
 }
 
 private const val NOTCH_H = 46
-private const val PILL_H = 38
-private const val KNOB = 30
-private const val PILL_PAD = 4
+private const val CUT_W = 45
+private const val CUT_GAP = 6
+
+private fun signal(name: String, paths: List<String>, dot: String): ImageVector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+    addPath(addPathNodes(dot), fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f)
+    paths.forEach { addPath(addPathNodes(it), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) }
+}.build()
+
+private const val SIGNAL_DOT = "M12 9.8a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 1 0 0-4.4z"
+
+/** Watching, in place of the eye (REQ-164). */
+internal val SIGNAL_ON: ImageVector by lazy {
+    signal("Signal", listOf("M8.3 15.7a5.2 5.2 0 0 1 0-7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4M5.3 18.7a9.5 9.5 0 0 1 0-13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"), SIGNAL_DOT)
+}
+internal val SIGNAL_OFF: ImageVector by lazy {
+    signal("SignalOff", listOf("M8.3 15.7a5.2 5.2 0 0 1-.6-6.6M15.7 8.3a5.2 5.2 0 0 1 .9 6M5.3 18.7a9.5 9.5 0 0 1-.8-12.3M18.7 5.3a9.5 9.5 0 0 1 1.2 11.9M4 3.5l16.5 17"), SIGNAL_DOT)
+}
+
+/** Update From Court is offered for a district case with a CNR, once the account is approved (the High Court is asked in the evening). */
+internal fun canReadNow(c: BoardCase, awaiting: Boolean): Boolean = c.hasCnr && !awaiting && c.highCourt == null
+
+internal const val WATCHING_NOW = "Watching This Case"
+internal const val NOT_WATCHING = "Not Watching"
+internal const val WATCH_STOPPED = "Watch Stopped"
 
 /**
- * The case card: the number with its ⋮, the parties large (they shrink to fit), the CNR in its parts; the Watch switch in the cutout; the gold
- * next-case panel on the right (grey and off on the last case of the diary and while the list is read; Try Again when it could not be read).
+ * The case card: the number, the parties large (they shrink to fit), the CNR in its parts; in the cutout, right to left, Watch, Details and
+ * Update From Court; on the right the connected cases box (when there are any) over the gold next-case panel.
  */
 @Composable
 internal fun CaseCard(
     c: BoardCase, watchOn: Boolean, watchEnabled: Boolean, onWatch: () -> Unit,
     next: NextCase?, onNext: (Int) -> Unit, onRetryNext: () -> Unit,
+    onDetails: () -> Unit, refreshLabel: String, onRefresh: (() -> Unit)?, connected: Int, onConnected: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    // The switch's width follows its label; the cutout follows the switch.
-    val labelW = remember(watchOn, density) { with(density) { measurer.measure(if (watchOn) WATCH_ON else WATCH_OFF, labelStyle).size.width.toDp() } }
-    val pillTarget = labelW + 58.dp
-    val reduced = rememberReducedMotion()
-    val pillW by animateDpAsState(pillTarget, if (reduced) snap() else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "pill")
-    val notchW = pillW + 12.dp
+    val context = LocalContext.current
+    val icons = if (onRefresh != null) 3 else 2
+    val notchW = (CUT_W * icons + CUT_GAP).dp
     val pattern = Color.White.copy(alpha = 0.035f)
-    // The switch sits outside the card's outline (in its cutout), so the card is clipped on a layer of its own beneath it.
+    val minH = if (connected > 0) 176.dp else 168.dp
+    // The icons sit outside the card's outline (in its cutout), so the card is clipped on a layer of its own beneath them.
     Box(Modifier.fillMaxWidth()) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 168.dp).clip(CaseNotchShape(notchW, NOTCH_H.dp)).background(CARD_INK)
+        Modifier.fillMaxWidth().heightIn(min = minH).clip(CaseNotchShape(notchW, NOTCH_H.dp)).background(CARD_INK)
             .drawBehind {
                 val step = 14.dp.toPx(); var x = -size.height
                 while (x < size.width) { drawLine(pattern, Offset(x, size.height), Offset(x + size.height, 0f), 1.dp.toPx()); x += step }
             },
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 168.dp).padding(start = 20.dp, top = 14.dp, end = 92.dp, bottom = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth().heightIn(min = minH).padding(start = 20.dp, top = 14.dp, end = 92.dp, bottom = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
           Column {
             // Owner, 20 Dec 2026: no menu by the case number; its actions are in the row of symbols under the card.
-            Text(c.heading, color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(vertical = 6.dp))
+            // The number stays clear of the cutout: it wraps rather than run under the icons.
+            Text(c.heading, color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, bottom = 6.dp, end = (notchW - 84.dp).coerceAtLeast(0.dp)))
             if (!titleRepeatsNumber(c)) {
                 CardParties(c, Modifier.padding(top = 10.dp))
             }
           }
             Spacer(Modifier.height(16.dp))
             if (c.hasCnr && !sameText(c.cnr, c.heading)) Text(cnrGrouped(c.cnr), color = Color.White.copy(alpha = 0.85f), fontFamily = Inter,
-                fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 2.5.sp, maxLines = 1)
+                fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 2.5.sp, maxLines = 3)
         }
-        // The next case panel, under the cutout.
+        // The panel under the cutout.
         val id = (next as? NextCase.Is)?.id
         val unread = next == NextCase.Unread
         Box(Modifier.matchParentSize().padding(top = (NOTCH_H + 12).dp, end = 12.dp, bottom = 12.dp), contentAlignment = Alignment.TopEnd) {
-            Box(
-                Modifier.width(64.dp).fillMaxHeight()
-                    .clip(RoundedCornerShape(18.dp)).background(if (id != null) CARD_GOLD else Color(0xFF34342F))
-                    .clickable(enabled = id != null || unread, role = Role.Button, onClickLabel = if (unread) "Try Again" else NEXT_CASE) { if (id != null) onNext(id) else onRetryNext() }
-                    .semantics { contentDescription = if (unread) NEXT_CASE_UNREAD else NEXT_CASE },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (unread) Text("Try\nAgain", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                else Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = if (id != null) CARD_DARK_KNOB else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(26.dp))
+            Column(Modifier.width(64.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (connected > 0) Box(
+                    Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(ConnectedSteelBlue)
+                        .clickable(role = Role.Button, onClick = onConnected)
+                        .semantics { contentDescription = "$connected Connected ${if (connected == 1) "Case" else "Cases"}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Link, null, tint = CARD_DARK_KNOB, modifier = Modifier.size(24.dp))
+                    Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 6.dp).heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(CARD_INK),
+                        contentAlignment = Alignment.Center) {
+                        Text("$connected", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 14.sp)
+                    }
+                }
+                Box(
+                    Modifier.fillMaxWidth().weight(1f)
+                        .clip(RoundedCornerShape(if (connected > 0) 16.dp else 18.dp)).background(if (id != null) CARD_GOLD else Color(0xFF34342F))
+                        .clickable(enabled = id != null || unread, role = Role.Button, onClickLabel = if (unread) "Try Again" else NEXT_CASE) { if (id != null) onNext(id) else onRetryNext() }
+                        .semantics { contentDescription = if (unread) NEXT_CASE_UNREAD else NEXT_CASE },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (unread) Text("Try\nAgain", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    else Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = if (id != null) CARD_DARK_KNOB else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(26.dp))
+                }
             }
         }
     }
-        // REQ-144: a High Court case whose checks have stopped has no switch.
-        if (c.highCourt?.checkStopped == true) Box(Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = PILL_PAD.dp).width(pillW).height(PILL_H.dp).clip(CircleShape).background(Lex.colors.muted),
-            contentAlignment = Alignment.Center) { Text("Stopped", color = Lex.colors.foreground, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
-        else WatchSwitch(watchOn, watchEnabled, labelW, pillW, onWatch, Modifier.align(Alignment.TopEnd).padding(top = PILL_PAD.dp, end = 0.dp))
-    }
-}
-
-internal const val WATCH_OFF = "Watch"
-internal const val WATCH_ON = "Watching"
-internal const val NEXT_CASE = "Next Case In Your Diary"
-internal const val NEXT_CASE_UNREAD = "The Next Case Could Not Be Loaded. Try Again"
-
-/**
- * Watch Case as a switch in the card's cutout (owner, 20 Dec 2026): off, a light track with a white knob on the left and "Watch"; on, a gold track
- * with a dark knob on the right and "Watching". The knob slides on a spring; turning on sends one soft ripple inside the switch.
- */
-@Composable
-private fun WatchSwitch(on: Boolean, enabled: Boolean, labelW: Dp, width: Dp, onToggle: () -> Unit, modifier: Modifier) {
-    val reduced = rememberReducedMotion()
-    val motion = if (reduced) snap<Dp>() else spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
-    val knobX by animateDpAsState(if (on) width - (KNOB + PILL_PAD).dp else PILL_PAD.dp, motion, label = "knob")
-    val textX by animateDpAsState(if (on) (PILL_PAD + 12).dp else (PILL_PAD + KNOB + 8).dp, motion, label = "label")
-    val track by animateColorAsState(if (on) CARD_GOLD else Lex.colors.border, if (reduced) snap() else tween(300), label = "track")
-    val knob by animateColorAsState(if (on) CARD_DARK_KNOB else Color.White, if (reduced) snap() else tween(300), label = "knobColour")
-    val ink by animateColorAsState(if (on) CARD_DARK_KNOB else Lex.colors.secondaryForeground, if (reduced) snap() else tween(300), label = "ink")
-    val ripple = remember { Animatable(0f) }
-    var first by remember { mutableIntStateOf(0) }
-    LaunchedEffect(on) {
-        if (first++ > 0 && on && !reduced) { ripple.snapTo(1f); ripple.animateTo(0f, tween(700)) }
-    }
-    Box(
-        modifier.padding(end = PILL_PAD.dp).width(width).height(PILL_H.dp).clip(CircleShape).background(track)
-            .drawBehind { if (ripple.value > 0f) drawRoundRect(Color.White.copy(alpha = 0.85f * ripple.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
-                style = Stroke((3f + 11f * (1f - ripple.value)).dp.toPx())) }
-            .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = { onToggle() })
-            .semantics { contentDescription = WATCH_TITLE },
-    ) {
-        Text(if (on) WATCH_ON else WATCH_OFF, color = ink, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, softWrap = false,
-            modifier = Modifier.align(Alignment.CenterStart).offset(x = textX).width(labelW + 2.dp))
-        Box(Modifier.align(Alignment.CenterStart).offset(x = knobX).size(KNOB.dp).clip(CircleShape).background(knob), contentAlignment = Alignment.Center) {
-            Icon(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, null, tint = if (on) CARD_GOLD else Color(0xFF8A877F), modifier = Modifier.size(18.dp))
+        // The cutout, left to right: Update From Court, Details, Watch.
+        Row(Modifier.align(Alignment.TopEnd)) {
+            if (onRefresh != null) CutButton(Icons.Outlined.Refresh, Modifier.clickable(role = Role.Button, onClick = onRefresh).semantics { contentDescription = refreshLabel })
+            CutButton(Icons.Outlined.Info, Modifier.clickable(role = Role.Button, onClick = onDetails).semantics { contentDescription = "Details" })
+            // REQ-144: a High Court case whose checks have stopped cannot be switched.
+            val stopped = c.highCourt?.checkStopped == true
+            val on = watchOn && !stopped
+            CutButton(
+                if (on) SIGNAL_ON else SIGNAL_OFF,
+                Modifier.toggleable(value = on, enabled = watchEnabled && !stopped, role = Role.Switch, onValueChange = {
+                    Toast.makeText(context, if (it) WATCHING_NOW else NOT_WATCHING, Toast.LENGTH_SHORT).show()
+                    onWatch()
+                }).semantics { contentDescription = WATCH_TITLE; stateDescription = if (stopped) WATCH_STOPPED else if (on) WATCH_ON else WATCH_OFF },
+                fill = if (on) CARD_GOLD else Lex.colors.muted, ink = if (on) CARD_DARK_KNOB else Lex.colors.mutedForeground, line = Color.Transparent,
+            )
         }
     }
 }
+
+/** A square icon in the cutout: 38 by 36 seen, 45 by 48 touched. */
+@Composable
+private fun CutButton(icon: ImageVector, modifier: Modifier, fill: Color = Lex.colors.card, ink: Color = Lex.colors.foreground, line: Color = Lex.colors.input) {
+    Box(modifier.size(width = CUT_W.dp, height = 48.dp), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.padding(top = 3.dp).size(width = 38.dp, height = 36.dp).clip(RoundedCornerShape(12.dp)).background(fill).border(1.dp, line, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center) { Icon(icon, null, tint = ink, modifier = Modifier.size(19.dp)) }
+    }
+}
+
+internal const val WATCH_OFF = "Not Watching"
+internal const val WATCH_ON = "Watching"
+internal const val NEXT_CASE = "Next Case In Your Diary"
+internal const val NEXT_CASE_UNREAD = "The Next Case Could Not Be Loaded. Try Again"
 
 /** The quick actions under the card (owner, 20 Dec 2026): ink symbols, no captions; each named on long press and for screen readers. */
 @Composable
@@ -308,20 +322,18 @@ private fun QuickAction(icon: ImageVector, name: String, onClick: () -> Unit) {
     }
 }
 
-internal val QUICK_UPDATE = Icons.Filled.Refresh
 internal val QUICK_SHARE = Icons.Filled.Share
 internal val QUICK_FILE = Icons.Filled.Folder
-internal val QUICK_DETAILS = Icons.Filled.Info
 internal val QUICK_ORDERS = Icons.Filled.PictureAsPdf
 internal val QUICK_SYMBOLS = Icons.Filled.QuestionMark
 internal val QUICK_REMOVE = Icons.Filled.Delete
 
 /**
  * Needs Your Eye on the case page (owner, 20 Dec 2026): a soft red block with the two dates side by side, eCourts against the diary's (struck
- * through), and one button that opens the same answer as Alerts gives ("eCourts Is Right?").
+ * through), and one button that opens the same answer as Alerts gives ("Take The Court's Date?").
  */
 @Composable
-internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?, court: String = "eCourts", onAccept: () -> Unit) {
+internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?, onAccept: () -> Unit) {
     val red = Lex.colors.danger
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(red.softBg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,16 +345,16 @@ internal fun EyeBlock(ecourts: java.time.LocalDate, diary: java.time.LocalDate?,
             Text(EYE_DIFFER, color = red.softText, style = MaterialTheme.typography.bodySmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            EyeDate(court, BoardDates.long(ecourts), red.softText, false, Modifier.weight(1f))
+            EyeDate("The Court", BoardDates.long(ecourts), red.softText, false, Modifier.weight(1f))
             Text("vs.", color = red.softText, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp))
             EyeDate("Your Diary", diary?.let { BoardDates.long(it) } ?: "No Date", Lex.colors.secondaryForeground, diary != null, Modifier.weight(1f))
         }
-        LegumPrimaryButton(if (court == "eCourts") EYE_ACCEPT else "Accept $court Date", onAccept, Modifier.fillMaxWidth())
+        LegumPrimaryButton(EYE_ACCEPT, onAccept, Modifier.fillMaxWidth())
     }
 }
 
 internal const val EYE_DIFFER = "The dates differ"
-internal const val EYE_ACCEPT = "Accept eCourts Date"
+internal const val EYE_ACCEPT = "Accept The Court's Date"
 
 @Composable
 private fun EyeDate(label: String, date: String, ink: Color, struck: Boolean, modifier: Modifier) {

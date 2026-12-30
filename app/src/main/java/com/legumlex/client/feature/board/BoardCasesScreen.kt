@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.board
 
+import com.legumlex.client.data.partyName
 import com.legumlex.client.ui.components.uniqueItems
 
 import android.widget.Toast
@@ -108,6 +109,8 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     var filing by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<HcLink?>(null) }
     var legend by remember { mutableStateOf(false) }
     val getter = rememberOrderGetter()
     // REQ-051 D4: the kept order whose Fetch Again From Court is open.
@@ -157,7 +160,9 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                         watchShown = null
                         busy = false
                     }
-                }, next = next, onNext = onNextCase, onRetryNext = { nextTry++ })
+                }, next = next, onNext = onNextCase, onRetryNext = { nextTry++ },
+                    onDetails = { details = true }, refreshLabel = readLabel, onRefresh = { onRead?.invoke(); Unit }.takeIf { canReadNow(x, awaitingApproval()) },
+                    connected = connectedShown(x.highCourt, x.id).size, onConnected = { linked = true })
                 savedAt?.let { at -> NoteLine(BoardDates.savedLabel(at, today) + ". Connect to refresh.") }
             }
         }
@@ -177,21 +182,18 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                 // Owner, 20 Dec 2026: Needs Your Eye as its own block, the two dates side by side; its button gives the same answer as Alerts.
                 val eyeDate = BoardDates.parse(x.ecourtsDate)
                 if (x.needsEye && eyeDate != null && live) {
-                    EyeBlock(eyeDate, BoardDates.parse(x.nextDate), if (x.highCourt != null) "High Court" else "eCourts") {
+                    EyeBlock(eyeDate, BoardDates.parse(x.nextDate)) {
                         answering = NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate) to DateAnswer.EcourtsRight
                     }
                 }
-                // The quick actions (owner, 20 Dec 2026): Update, Share, File, Details as symbols; Update only where a read can run.
+                // The quick actions (owner, 20 Dec 2026) as symbols; Update and Details are in the card's cutout (REQ-164).
                 val hc = x.highCourt
-                val canRead = x.hasCnr && !awaitingApproval() && hc == null   // the High Court is asked in the evening
                 CaseQuickActions(listOfNotNull(
-                    if (canRead) Triple(QUICK_UPDATE, readLabel, { onRead?.invoke(); Unit }) else null,
                     Triple(QUICK_SHARE, "Share Summary", {
                         if (!busy) { refusal = null; scope.launch { repo.shareText(x).onSuccess { sharing = it }.onFailure { refusal = it.boardMessage(); refusalCode = it.boardCode() } } }
                         Unit
                     }),
                     Triple(QUICK_FILE, "File This Case", { if (live) filing = true; Unit }),
-                    Triple(QUICK_DETAILS, "Details", { details = true; Unit }),
                     // Owner, 20 Dec 2026: the three-dot menu's other actions, here instead of beside the case number.
                     if (combinedOffered(x.record.orders)) Triple(QUICK_ORDERS, "All Kept Orders As One PDF", { onOpenOrder(0, "All Kept Orders"); Unit }) else null,
                     Triple(QUICK_SYMBOLS, "What The Symbols Mean", { legend = true; Unit }),
@@ -217,6 +219,16 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     }
 
     if (legend) LegendSheet { legend = false }
+    c?.let { x ->
+        if (linked) ConnectedSheet(connectedShown(x.highCourt, x.id), today, onClose = { linked = false },
+            onOpen = { linked = false; onNextCase(it) }, onAdd = { if (live) { linked = false; adding = it } })
+    }
+    adding?.let { link ->
+        CaseNumberWizard(onClose = { adding = null }, onOpenCase = onNextCase, prefill = link, onAdded = { _, bal ->
+            adding = null; load()
+            Toast.makeText(context, "Case added. Balance: ${creditsLabel(bal)}.", Toast.LENGTH_LONG).show()
+        })
+    }
     asking?.let { (o, credits) ->
         AlertDialog(
             onDismissRequest = { asking = null },
@@ -403,7 +415,7 @@ internal fun detailRows(c: BoardCase, today: java.time.LocalDate): List<Pair<Str
             if (d.isBefore(today)) "None yet. Last listed ${BoardDates.long(d)}." else markedDateLine(c) ?: BoardDates.long(d)
         }
         listOf("Case Type" to c.caseType, "Petitioner" to c.petitioner, "Respondent" to c.respondent, "Court" to c.courtShown,
-            "Bench" to c.judgeShown, "Stage" to c.stage, "CNR" to cnrLine(c), "Next Date" to next.orEmpty())
+            "Bench" to c.judgeShown, "Stage" to partyName(c.stage), "CNR" to cnrLine(c), "Next Date" to next.orEmpty())
     }
     return (listOf(number) + middle + note).filter { it.second.isNotBlank() }
 }
