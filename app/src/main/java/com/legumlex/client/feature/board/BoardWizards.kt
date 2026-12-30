@@ -430,7 +430,7 @@ fun SetDateWizard(c: BoardCase, onClose: () -> Unit, onSaved: (BoardCase) -> Uni
             } else {
                 WizardHeading("Check And Set", "")
                 Text(
-                    "This sets the next date of ${c.heading} yourself, because the court has no record of it yet. Once the case has a CNR its dates come from the court. Setting the date is free.",
+                    "This sets the next date of ${c.heading} yourself, because it has no online record yet. Once the case has a CNR its dates come from the court. Setting the date is free.",
                     color = SecondaryText, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(12.dp))
