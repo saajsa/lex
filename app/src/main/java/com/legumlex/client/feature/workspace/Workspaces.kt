@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.workspace
 
 import com.legumlex.client.data.api.ApiService
+import com.legumlex.client.data.auth.TokenStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,8 +9,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * The workspaces one sign-in holds (REQ-010, 10a): Counsel and the Client Portal. The server lists them (`workspaces` in the
- * sign-in and profile answers) and says whether to ask where to go (`choose`). The app asks at every opening and keeps the
- * answer for this run only: nothing is remembered between openings.
+ * sign-in and profile answers). REQ-183: the door of the sign-in decides the side; it is kept on this device until sign-out.
+ * `choose` means "holds both".
  */
 
 /**
@@ -95,11 +96,6 @@ object WorkspaceSession {
 
     fun update(ws: Workspaces) { _workspaces.value = ws }
 
-    /**
-     * Ask the server what this sign-in holds and decide where the app opens. Returns true when the person must choose
-     * (more than one workspace); otherwise the mode is settled here: counsel only means Counsel, everything else the Portal.
-     * A server that cannot be reached leaves the mode unknown and opens the app as before (the board's answer decides).
-     */
     /** The sign-in's own answer (it carries `workspaces`), kept for the opening that follows so no second, slower call is needed. */
     var signInData: Map<String, Any?>? = null
 
@@ -124,24 +120,29 @@ object WorkspaceSession {
     }
 
     /**
-     * Ask the server what this sign-in holds and decide where the app opens. Returns true when the person must choose
-     * (more than one workspace); otherwise the mode is settled here: counsel only means Counsel, everything else the Portal.
-     * A server that cannot be reached leaves the mode unknown; the shell then asks again (see MainActivity), so a person
-     * who holds both is still asked and never lands in Counsel unasked.
+     * Ask the server what this sign-in holds and open the kept side (REQ-183). Returns true only for a sign-in from before
+     * REQ-183 that holds both and has no side yet: asked once; otherwise the mode is settled here: counsel only means Counsel, everything else the Portal.
+     * A server that cannot be reached leaves the mode unknown; the shell then asks again (see MainActivity).
      */
     @Suppress("UNCHECKED_CAST")
-    suspend fun open(api: ApiService, fromSignIn: Map<String, Any?>? = null): Boolean {
+    suspend fun open(api: ApiService, tokens: TokenStore? = null, fromSignIn: Map<String, Any?>? = null): Boolean {
         _mode.value = Mode.Unknown
         val held = signInData; signInData = null
         val given = (fromSignIn ?: held)?.takeIf { it["workspaces"] is Map<*, *> }
         var source = if (given != null) "sign-in" else "profile"
         var call = "not made"
+        val asked = tokens?.read()
         val data = given ?: fetchProfile(api).let { (d, why) -> call = why; d }
+        // Signed out or switched while it was asked: the answer is nobody's here, nothing is written.
+        if (tokens?.read() != asked) return false
         val ws = (data?.get("workspaces") as? Map<String, Any?>)?.let { parseWorkspaceList(it) }
         val hint = pushHint
+        val kept = modeOfSide(tokens?.keptSide())
         if (ws == null) {
+            // The side is known without the list: a tapped push's, else the kept one, so the board never decides instead.
+            _mode.value = sideWithoutList(hint, kept)
             // The hint stays for the next opening: nothing was decided.
-            trace("open source=$source profile=$call workspaces=absent hint=${hint ?: "none"} consumed=no mode=Unknown")
+            trace("open source=$source profile=$call workspaces=absent hint=${hint ?: "none"} consumed=no mode=${_mode.value}")
             return false
         }
         _workspaces.value = ws
@@ -154,10 +155,12 @@ object WorkspaceSession {
             trace("open source=$source profile=$call workspaces=present choose=${ws.choose} counsel_only=${ws.counselOnly} hint=$hint consumed=yes mode=${pushed.mode}")
             return false
         }
-        val decided = openAs(ws)
-        _mode.value = when (decided) { OpenAs.Counsel -> Mode.Counsel; OpenAs.Portal -> Mode.Portal; OpenAs.Choose -> Mode.Unknown }
-        trace("open source=$source profile=$call workspaces=present choose=${ws.choose} counsel_only=${ws.counselOnly} hint=${hint ?: "none"} consumed=${if (hint != null) "dropped" else "no"} decision=$decided mode=${_mode.value}")
-        return decided == OpenAs.Choose
+        val opening = opening(ws, kept)
+        _mode.value = when (opening.to) { OpenAs.Counsel -> Mode.Counsel; OpenAs.Portal -> Mode.Portal; OpenAs.Choose -> Mode.Unknown }
+        if (opening.note.isNotBlank()) say(opening.note)
+        sideToKeep(kept, opening)?.let { tokens?.keepSide(it) }
+        trace("open source=$source profile=$call workspaces=present choose=${ws.choose} counsel_only=${ws.counselOnly} kept=${kept?.side ?: "none"} hint=${hint ?: "none"} consumed=${if (hint != null) "dropped" else "no"} decision=${opening.to} mode=${_mode.value}")
+        return opening.to == OpenAs.Choose
     }
 }
 
@@ -168,7 +171,61 @@ object WorkspaceSession {
  */
 fun isWorkspacePaused(ws: Workspaces?): Boolean = ws != null && ws.counselOnly && ws.counsel?.status == "suspended"
 
-/** Where an opening goes, from the server's list: choose when it says so, Counsel for a counsel-only account, otherwise the Portal. */
+/** The side's word, as the server and the device keep it. */
+val Mode.side: String? get() = when (this) { Mode.Counsel -> "counsel"; Mode.Portal -> "client"; Mode.Unknown -> null }
+fun modeOfSide(side: String?): Mode? = when (side) { "counsel" -> Mode.Counsel; "client" -> Mode.Portal; else -> null }
+
+/**
+ * REQ-183: the side a sign-in opens and keeps. The server's `open` decides (`none_yet` is the Client Area); a server without it:
+ * the door and the workspaces list. Null (nothing kept) when neither says.
+ */
+fun sideAtSignIn(door: String?, open: String?, ws: Workspaces?): Mode? = when {
+    open == "counsel" -> Mode.Counsel
+    open == "portal" || open == "none_yet" -> Mode.Portal
+    ws == null || door == null -> null
+    ws.counselOnly || (door == "counsel" && ws.counsel?.enterable == true) -> Mode.Counsel
+    else -> Mode.Portal
+}
+
+data class Opening(val to: OpenAs, val note: String = "")
+
+/** The kept side while it can be entered, else the other with a note; with none kept, as the list says. */
+fun opening(ws: Workspaces, kept: Mode?): Opening {
+    if (kept == null || kept == Mode.Unknown) return Opening(openAs(ws))
+    val counsel = kept == Mode.Counsel
+    val mine = if (counsel) ws.counsel else ws.portal
+    val other = if (counsel) ws.portal else ws.counsel
+    return when {
+        mine?.enterable == true -> Opening(if (counsel) OpenAs.Counsel else OpenAs.Portal)
+        other?.enterable == true -> Opening(
+            if (counsel) OpenAs.Portal else OpenAs.Counsel,
+            if (mine == null || mine.status == "none") "" else mine.note.ifBlank { if (counsel) GONE_NOTE else PORTAL_GONE_NOTE },
+        )
+        else -> Opening(openAs(ws.copy(choose = false)))
+    }
+}
+
+/** The side while the workspaces list could not be read: a tapped push's, else the kept one. */
+fun sideWithoutList(hint: String?, kept: Mode?): Mode = modeOfSide(hint) ?: kept ?: Mode.Unknown
+
+/** What an opening writes: a first side, or a change it tells about. An account switch and back leaves the kept side. */
+fun sideToKeep(kept: Mode?, opening: Opening): String? = if (kept != null && opening.note.isBlank()) null else when (opening.to) {
+    OpenAs.Counsel -> Mode.Counsel.side
+    OpenAs.Portal -> Mode.Portal.side
+    OpenAs.Choose -> null
+}
+
+/** The side the profile's one row goes to: only for an account holding both (`choose`; never counsel-only, client-only or paused). */
+fun otherSide(ws: Workspaces?, mode: Mode): Mode? = when {
+    ws?.choose != true -> null
+    mode == Mode.Counsel -> Mode.Portal.takeIf { ws.portal?.enterable == true }
+    mode == Mode.Portal -> Mode.Counsel.takeIf { ws.counsel?.enterable == true }
+    else -> null
+}
+
+fun otherSideLabel(target: Mode): String = if (target == Mode.Counsel) "Open Counsel Workspace" else "Open Client Area"
+
+/** Where an opening goes with no side kept: choose for an account holding both, Counsel for a counsel-only account, otherwise the Portal. */
 enum class OpenAs { Choose, Counsel, Portal }
 
 fun openAs(ws: Workspaces): OpenAs = when {
@@ -189,8 +246,9 @@ sealed interface WorkspaceChange {
     data class CounselAdded(val note: String) : WorkspaceChange
 }
 
-const val GONE_NOTE = "Your Counsel workspace is no longer available. You are now in your Client Portal."
-const val ADDED_NOTE = "A Counsel workspace has been added to your account. Choose Switch Workspace in Profile to open it."
+const val GONE_NOTE = "Your Counsel workspace is no longer available. You are now in your Client Area."
+const val ADDED_NOTE = "A Counsel workspace has been added to your account. Choose Open Counsel Workspace in Profile."
+const val PORTAL_GONE_NOTE = "Your Client Area is no longer available. You are now in your Counsel workspace."
 
 fun workspaceChange(before: Workspaces?, after: Workspaces, mode: Mode): WorkspaceChange {
     if (before == null) return WorkspaceChange.None
@@ -243,8 +301,29 @@ fun workspaceForPush(tag: String?, held: Workspaces?, mode: Mode): PushRoute {
     }
 }
 
+/** The side's name for an alert's line (`data.workspace`), unless the title says it already. */
+fun alertSide(workspace: String?, title: String): String? =
+    when (workspace) { "counsel" -> "Counsel Workspace"; "client" -> "Client Area"; else -> null }?.takeIf { !title.contains(it, ignoreCase = true) }
+
+/**
+ * A tapped push's workspace, taken by the session. A hint (for the opening to honour) only while nothing is decided; once a
+ * side is on the screen, also one set without the list, the push changes it here.
+ */
+fun takePush(tag: String): PushRoute {
+    val session = WorkspaceSession
+    val route = workspaceForPush(tag, session.workspaces.value, session.mode.value)
+    if (route is PushRoute.Open) {
+        if (session.workspaces.value == null && session.mode.value == Mode.Unknown) session.pushHint = tag else session.set(route.mode)
+    }
+    return route
+}
+
+/** Whether the shell asks `open` now: no side yet, on a signed-in screen, none running. Asked again on a tab or Try Again. */
+fun lateAskDue(lead: Boolean, asking: Boolean, mode: Mode, signedInScreen: Boolean): Boolean =
+    !lead && !asking && mode == Mode.Unknown && signedInScreen
+
 const val PUSH_GONE_NOTE = "That update is for a workspace you no longer hold."
-fun pushOpenedNote(mode: Mode) = if (mode == Mode.Counsel) "Opened in your Counsel workspace." else "Opened in your Client Portal."
+fun pushOpenedNote(mode: Mode) = if (mode == Mode.Counsel) "Opened in your Counsel workspace." else "Opened in your Client Area."
 
 /** The figures a card shows, as (number, words) in the design's order; empty when the server sent none. */
 fun statLines(item: WorkspaceItem): List<Pair<String, String>> {
@@ -261,18 +340,6 @@ fun statLines(item: WorkspaceItem): List<Pair<String, String>> {
         )
     }
 }
-
-/**
- * The header's workspace switch (REQ-085 item 11, as the web's topbar): shown only to an account holding both (`choose`; never
- * counsel-only, client-only or paused), and it goes straight to the other workspace, named by where it goes.
- */
-fun headerSwitchTarget(ws: Workspaces?, inCounsel: Boolean): Mode? = when {
-    ws?.choose != true -> null
-    inCounsel -> if (ws.portal?.enterable == true) Mode.Portal else null
-    else -> if (ws.counsel?.enterable == true) Mode.Counsel else null
-}
-
-fun headerSwitchLabel(target: Mode): String = if (target == Mode.Counsel) "Counsel Workspace" else "Client Portal"
 
 /** What the counsel door does for an existing client who signed in with Google (REQ-010). */
 enum class DoorNext { AddCounsel, Open }

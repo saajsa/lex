@@ -8,11 +8,12 @@ enum class LinkHold { Wait, Drop, Go }
 /**
  * A cold start opens on Splash, which settles the workspace and then replaces the whole back stack, so a link followed earlier is lost
  * (a counsel case push landed on Home). Hold it until the app has settled on a screen of its own with its workspace known;
- * a person at Sign In has no sign-in to open it with, so it is dropped, unless [keep] (REQ-178: a counsel alert names its account and waits for it).
+ * a person at Sign In has no sign-in to open it with, so it is dropped, unless [keep] (REQ-178: a counsel alert names its account and waits for it)
+ * or [account] is signed in there (REQ-183: the page with no Counsel workspace yet).
  */
-fun linkHold(route: String?, mode: Mode, keep: Boolean = false): LinkHold = when {
+fun linkHold(route: String?, mode: Mode, keep: Boolean = false, account: String = "guest"): LinkHold = when {
     route == null || route == Route.Splash.path || route == Route.Choose.path -> LinkHold.Wait
-    route == Route.Login.path -> if (keep) LinkHold.Wait else LinkHold.Drop
+    route == Route.Login.path -> if (keep || account != "guest") LinkHold.Wait else LinkHold.Drop
     mode == Mode.Unknown -> LinkHold.Wait
     else -> LinkHold.Go
 }

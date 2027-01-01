@@ -104,8 +104,10 @@ fun teamOpen(config: Map<String, Any?>?): Boolean = config?.get("team") == true
 enum class AfterSignIn { App, Associate, Offer }
 
 /** An account nobody knows on the Counsel side (a Google lead with nothing yet) is offered a workspace of its own or a counsel's team. */
-fun afterSignIn(door: Door, status: String, side: Side, teamOn: Boolean, chosen: Boolean = false): AfterSignIn = when {
+fun afterSignIn(door: Door, status: String, side: Side, teamOn: Boolean, chosen: Boolean = false, noneYet: Boolean = false): AfterSignIn = when {
     door is Door.Associate -> AfterSignIn.Associate
+    // REQ-183: a client at the Counsel door with no workspace.
+    door == Door.Client && noneYet -> AfterSignIn.Offer
     teamOn && !chosen && door == Door.Lead && status == "lead" && side == Side.Counsel -> AfterSignIn.Offer
     else -> AfterSignIn.App
 }

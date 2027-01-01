@@ -124,7 +124,7 @@ object PushSetup {
         // Creating an existing channel only refreshes its name and description; the person's own settings for it stay.
         nm.createNotificationChannel(
             NotificationChannel(DEFAULT_CHANNEL_ID, "Updates", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Replies, document requests, hearing dates and invoices in your Client Portal."
+                description = "Replies, document requests, hearing dates and invoices in your Client Area."
             }
         )
         nm.createNotificationChannel(

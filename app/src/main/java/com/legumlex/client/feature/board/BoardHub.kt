@@ -144,6 +144,7 @@ object BoardHub {
     suspend fun refresh(context: Context) {
         // In the Client Portal the board is not part of the workspace: nothing is asked.
         if (com.legumlex.client.feature.workspace.WorkspaceSession.mode.value == com.legumlex.client.feature.workspace.Mode.Portal) { hide(); return }
+        if (!mayAskBoard(com.legumlex.client.feature.workspace.WorkspaceSession.mode.value, com.legumlex.client.data.auth.TokenStore(context.applicationContext).keptSide())) return
         val repo = BoardRepository(context)
         val first = repo.summary()
         // 403 `paused` is the server's own word for a paused workspace: nothing is retried or guessed, the paused screen shows.
@@ -173,6 +174,10 @@ object BoardHub {
 
     private fun answerOf(r: Result<BoardSummary>): Answer = answerOfResult(r)
 }
+
+/** REQ-183: before the side is settled, a device kept on the Client Area does not ask: a Yes would open Counsel. */
+fun mayAskBoard(mode: com.legumlex.client.feature.workspace.Mode, kept: String?): Boolean =
+    !(mode == com.legumlex.client.feature.workspace.Mode.Unknown && kept == "client")
 
 /** One server answer as the board's access rule reads it: fine, refused (404 or 403), or not answered at all. */
 /** Whether the server refused with 403 `paused` (the Counsel workspace is paused while the person is engaged with the firm). */

@@ -175,22 +175,19 @@ private fun AppShell(deepLinkIntent: Intent?) {
             workspaceKey = k
             deepLinkIntent.getStringExtra("workspace")?.let { tag ->
                 val session = com.legumlex.client.feature.workspace.WorkspaceSession
-                when (val r = com.legumlex.client.feature.workspace.workspaceForPush(tag, session.workspaces.value, session.mode.value)) {
+                when (val r = com.legumlex.client.feature.workspace.takePush(tag)) {
                     com.legumlex.client.feature.workspace.PushRoute.Drop -> if (session.workspaces.value != null) session.say(com.legumlex.client.feature.workspace.PUSH_GONE_NOTE)
-                    is com.legumlex.client.feature.workspace.PushRoute.Open -> {
-                        if (session.workspaces.value == null) session.pushHint = tag // cold start: the opening honours it
-                        else {
-                            session.set(r.mode)
-                            if (r.mode == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide() else com.legumlex.client.feature.board.BoardHub.clear()
-                            if (r.told) session.say(com.legumlex.client.feature.workspace.pushOpenedNote(r.mode))
-                        }
+                    // Still a hint at a cold start (Unknown): the opening honours it.
+                    is com.legumlex.client.feature.workspace.PushRoute.Open -> if (session.mode.value == r.mode) {
+                        if (r.mode == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide() else com.legumlex.client.feature.board.BoardHub.clear()
+                        if (r.told) session.say(com.legumlex.client.feature.workspace.pushOpenedNote(r.mode))
                     }
                     com.legumlex.client.feature.workspace.PushRoute.Stay -> Unit
                 }
             }
         }
         // REQ-087 A5: the link itself waits until Splash has settled the workspace.
-        when (com.legumlex.client.feature.workspace.linkHold(currentRoute, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value, keep = counselPush && !to.isNullOrBlank())) {
+        when (com.legumlex.client.feature.workspace.linkHold(currentRoute, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value, keep = counselPush && !to.isNullOrBlank(), account = com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey())) {
             com.legumlex.client.feature.workspace.LinkHold.Wait -> return@LaunchedEffect
             com.legumlex.client.feature.workspace.LinkHold.Go -> {
                 // REQ-178: a counsel tap is followed here only, by a bare intent: the notification's own flags would restart the task.
@@ -283,7 +280,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
 
     // The Counsel workspace (REQ-008): when the server says so, the header, the bar and Home are the counsel's own.
     val wsMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
-    // Keyed on the workspace too (REQ-085 A7, B1): the header switch stays on Home, so only the mode says the board must be asked again.
+    // Keyed on the workspace too: a change of side on Home is told only by the mode.
     LaunchedEffect(currentRoute, profile, lead, wsMode) {
         if (!lead && boardAccess is com.legumlex.client.feature.board.BoardAccess.Unknown && showAppFooter(currentRoute)) {
             com.legumlex.client.feature.board.BoardHub.refresh(context)
@@ -302,13 +299,18 @@ private fun AppShell(deepLinkIntent: Intent?) {
         if (!lead && wsMode != com.legumlex.client.feature.workspace.Mode.Unknown && currentRoute != Route.Splash.path && currentRoute != Route.Login.path)
             com.legumlex.client.feature.workspace.syncWorkspaces(context)
     }
-    // The opening could not learn the workspaces (no answer in time): ask again once the app is up, and ask where to go if there is a choice.
-    var askedLate by remember { mutableStateOf(false) }
-    LaunchedEffect(wsMode, currentRoute) {
-        if (!lead && !askedLate && wsMode == com.legumlex.client.feature.workspace.Mode.Unknown && showAppFooter(currentRoute)) {
-            askedLate = true
-            if (com.legumlex.client.feature.workspace.WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context)))
-                navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } }
+    // The opening could not learn the workspaces (no answer in time): ask again once the app is up.
+    // Not in the effect's own scope: a tab tapped meanwhile must not cancel it. Try Again (which clears boardUnreachable) asks again.
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(wsMode, currentRoute, boardUnreachable) {
+        if (com.legumlex.client.feature.workspace.lateAskDue(lead, asking, wsMode, showAppFooter(currentRoute))) {
+            asking = true
+            readScope.launch {
+                try {
+                    if (com.legumlex.client.feature.workspace.WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context), com.legumlex.client.data.auth.TokenStore(context.applicationContext)))
+                        navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } }
+                } finally { asking = false }
+            }
         }
     }
     // Moved out of Counsel by the server (not by choosing): back to the Portal's Home.
@@ -431,11 +433,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
         androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + p.email.orEmpty())
     }
     val manyAccounts = (accountsVm?.state?.collectAsState()?.value?.accounts?.size ?: 0) >= 2
-    val switchTo = if (lead || waiting) null else com.legumlex.client.feature.workspace.headerSwitchTarget(wsList, counsel)
-    // The header switch fades the page out, changes workspace and fades the other one in (REQ-085 A7): no spinner or skeleton flash.
-    val switchFade = remember { androidx.compose.animation.core.Animatable(1f) }
-    val reducedMotion = com.legumlex.client.feature.board.rememberReducedMotion()
-
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
     val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
     val darkRoute = currentRoute?.substringBefore("?") == Route.BoardSheet.path.substringBefore("?") || orderViewer
@@ -462,24 +459,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
                     avatarUrl = if (lead) null else profile?.avatarUrl,
                     onProfile = { navController.navigate(Route.Profile.path) { launchSingleTop = true } },
                     onSignOut = if (!lead) ({ confirmSignOut = true }) else null,
-                    // REQ-085: on both sides, for an account holding both, straight to the other workspace (as the web's topbar).
-                    onSwitchWorkspace = switchTo?.let { m -> { signOutScope.launch {
-                        val ease = com.legumlex.client.ui.components.WizardEase
-                        if (!reducedMotion) switchFade.animateTo(0f, androidx.compose.animation.core.tween(120, easing = ease))
-                        com.legumlex.client.feature.workspace.WorkspaceSession.set(m)
-                        if (m == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide()
-                        else com.legumlex.client.feature.board.BoardHub.clear()
-                        // Already on Home, Home turns into the other workspace's in place; anywhere else, Home opens afresh.
-                        if (currentRoute != Route.Home.path) navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
-                        // Into Counsel: the board's answer first (the effect above asks), at most 1.5 s, so its spinner is never seen.
-                        if (m == com.legumlex.client.feature.workspace.Mode.Counsel) kotlinx.coroutines.withTimeoutOrNull(1_500) {
-                            com.legumlex.client.feature.board.BoardHub.access.first { it !is com.legumlex.client.feature.board.BoardAccess.Unknown }
-                        }
-                        if (reducedMotion) switchFade.snapTo(1f) else switchFade.animateTo(1f, androidx.compose.animation.core.tween(200, easing = ease))
-                    } } },
-                    switchLabel = switchTo?.let { com.legumlex.client.feature.workspace.headerSwitchLabel(it) }.orEmpty(),
                     showBell = !lead,
-                    subtitle = if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Portal",
+                    subtitle = com.legumlex.client.ui.navigation.headerSubtitle(lead, counsel, waiting),
                     spacedSubtitle = counsel,
                     counsel = counsel,
                     cardName = if (counsel && currentRoute != Route.Home.path) profile?.name?.let { com.legumlex.client.ui.navigation.shortName(it) } else null,
@@ -549,7 +530,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {
-                    Box(Modifier.padding(bottom = lift).graphicsLayer { alpha = switchFade.value }) { LegumNavGraph(navController); if (com.legumlex.client.feature.board.wallShown(walled, depositHold && counsel) && currentRoute != Route.BoardPlan.path) com.legumlex.client.feature.board.CounselWall() }
+                    Box(Modifier.padding(bottom = lift)) { LegumNavGraph(navController); if (com.legumlex.client.feature.board.wallShown(walled, depositHold && counsel) && currentRoute != Route.BoardPlan.path) com.legumlex.client.feature.board.CounselWall() }
                 }
             }
             // REQ-089: the one-time hint of this screen, above the bar; never while a tour is open or still to come.

@@ -70,7 +70,7 @@ import java.util.Locale
  * ========================================================================== */
 
 @Composable
-fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit = {}, onCounselRemoved: (String) -> Unit = {}, onTeams: () -> Unit = {}, onUpgrade: () -> Unit = {}) {
+fun ProfileScreen(onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode) -> Unit = {}, onAddCounsel: () -> Unit = {}, onCounselRemoved: (String) -> Unit = {}, onTeams: () -> Unit = {}, onUpgrade: () -> Unit = {}) {
     val vm: ProfileViewModel = viewModel()
     val state by vm.state.collectAsState()
     val verify by vm.verify.collectAsState()
@@ -99,7 +99,7 @@ fun ProfileScreen(onSwitchWorkspace: () -> Unit = {}, onAddCounsel: () -> Unit =
 }
 
 @Composable
-private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: ProfileViewModel, onSwitchWorkspace: () -> Unit, onAddCounsel: () -> Unit, onCounselRemoved: (String) -> Unit, onTeams: () -> Unit, onUpgrade: () -> Unit) {
+private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: ProfileViewModel, onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode) -> Unit, onAddCounsel: () -> Unit, onCounselRemoved: (String) -> Unit, onTeams: () -> Unit, onUpgrade: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Lex.colors.background).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

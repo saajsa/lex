@@ -31,6 +31,8 @@ interface ApiService {
     suspend fun login(
         @Field("email") email: String,
         @Field("password") password: String,
+        // REQ-183: the side of the sign-in page used, client | counsel; the answer's `open` follows it.
+        @Field("door") door: String? = null,
     ): Map<String, Any?>
 
     @GET("authentication/me")
@@ -45,13 +47,14 @@ interface ApiService {
         @Field("allow_lead") allowLead: String = "1",
         // REQ-177 D1: one door for juniors and clerks too; the answer's `role` says which.
         @Field("allow_associate") allowAssociate: String = "1",
+        @Field("door") door: String? = null,
     ): Map<String, Any?>
 
     /** REQ-177 D1: both a client and an associate: [to] client | workspace. The ticket works once, for 10 minutes. */
     @FormUrlEncoded
     @Headers("X-Skip-Auth: 1")
     @POST("authentication/choose")
-    suspend fun choose(@Field("ticket") ticket: String, @Field("to") to: String): Map<String, Any?>
+    suspend fun choose(@Field("ticket") ticket: String, @Field("to") to: String, @Field("door") door: String? = null): Map<String, Any?>
 
     /** REQ-116 A2, DEBUG BUILDS ONLY (called only behind BuildConfig.DEBUG): a dev host's stand-in for the Google lead sign-in; 404 anywhere else. */
     @FormUrlEncoded
@@ -91,6 +94,7 @@ interface ApiService {
         @Field("ref") ref: String,
         @Field("code") code: String,
         @Field("allow_associate") allowAssociate: String = "1",
+        @Field("door") door: String? = null,
     ): Map<String, Any?>
 
     // --- Workspaces, profile, registry (as Mylex shows them) ---

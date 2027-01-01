@@ -125,7 +125,8 @@ IMPLEMENTED [CODE K/feature/profile/Accounts.kt]:
 
 Replaces the associates' own sign-in page (removed).
 
-- `authentication/otp/verify` and `authentication/google` send `allow_associate=1`. `data.role` decides (`parseDoor`): absent and `lead` as before; `associate` stores the associate's token (`TokenStore.saveAssociate`, after `forget()`: one phone, one person) and lands by `landing`; `choose` shows `DoorChoiceScreen`, then `authentication/choose` with the ticket (10 minutes, once; 409 back to sign-in).
+- `authentication/otp/verify` and `authentication/google` send `allow_associate=1`. `data.role` decides (`parseDoor`): absent and `lead` as before; `associate` stores the associate's token (`TokenStore.saveAssociate`, after `forget()`: one phone, one person) and lands by `landing`; `choose` shows `DoorChoiceScreen`, then `authentication/choose` with the ticket (10 minutes, once; 409 back to sign-in). Both send `door` (client | counsel) too, as do the password sign-in and `choose` (REQ-183; see features.md).
+- `open: none_yet` (a client at the Counsel door): the Next Step page with Open Your Own Workspace (Add Counsel), Join A Counsel (team on) and Client Area.
 - Only while `authentication/google_config` carries `team: true` (missing: off): the choices, the links and the quiet line below.
 - Counsel side, a Google lead with `status` `lead`: Open Your Own Workspace or Join A Counsel (`EntryDoor.kt`); the same links under the server's `unverified` for a mobile.
 - A second token in its own DataStore `associate`; `bearerFor` sends it only to `associate...` and `board...?w=`. A contact sign-in removes it. A counsel who serves elsewhere uses the contact token.

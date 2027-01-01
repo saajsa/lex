@@ -60,8 +60,8 @@ private val Rule = Color(0xFFDCD9D2)
 private val Ease = CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
 
 /**
- * "Where to today?" (REQ-010, 10a): shown at every opening for a person who holds both workspaces. Counsel is the dark card,
- * the Client Portal the white one. The server lists what can be entered; nothing is remembered between openings.
+ * "Where to today?" (REQ-010, 10a). REQ-183: asked once only, of a sign-in from before it that holds both workspaces; the
+ * answer is kept. Counsel is the dark card, the Client Portal the white one.
  */
 /** The name line: "Name," before "where to today?", or just "Welcome" when no name is known. */
 fun greetingName(name: String): String = if (name.isNotBlank()) "${name.trim()}," else "Welcome"
@@ -78,7 +78,7 @@ fun WorkspaceChoiceScreen(onPick: (Mode) -> Unit, hour: Int = java.time.LocalTim
     // workspace goes straight to it).
     LaunchedEffect(Unit) {
         if (WorkspaceSession.workspaces.value == null) {
-            WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context))
+            WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context), com.legumlex.client.data.auth.TokenStore(context.applicationContext))
             val m = WorkspaceSession.mode.value
             if (m != Mode.Unknown) onPick(m)
         }
@@ -165,11 +165,11 @@ private fun Rise(i: Int, content: @Composable () -> Unit) {
 
 /**
  * Profile's Workspace card (REQ-010, 10a and 10b): the server's list with the status in its own word and note, Add Counsel
- * Workspace or Fix And Resubmit where the server says it can be added, Remove where it can be removed, and Switch Workspace
- * for a person who holds both. The server decides which of them show (can_add, can_remove, choose).
+ * Workspace or Fix And Resubmit where the server says it can be added, Remove where it can be removed, and the one row to the
+ * other side for a person who holds both. The server decides which of them show (can_add, can_remove, choose).
  */
 @Composable
-fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -> Unit) {
+fun WorkspaceCard(onSwitch: (Mode) -> Unit, onAdd: () -> Unit, onRemoved: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val repo = remember { WorkspaceRepository(context) }
@@ -183,13 +183,11 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
     val w = ws ?: return
     val counsel = w.counsel
     if (counsel == null && !w.choose) return
-    val here = when (mode) { Mode.Counsel -> w.counsel?.label; Mode.Portal -> w.portal?.label; Mode.Unknown -> null }
     com.legumlex.client.ui.components.LexCard(title = "Workspaces") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val body = androidx.compose.material3.MaterialTheme.typography.bodyMedium
             val ink = com.legumlex.client.ui.theme.Lex.colors.foreground
             val soft = com.legumlex.client.ui.theme.Lex.colors.mutedForeground
-            if (here != null && w.choose) Text("You are in your $here workspace.", style = body, color = ink)
             if (counsel != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Counsel: " + counsel.statusText, style = body, color = ink)
@@ -199,7 +197,8 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
                 if (counsel.note.isNotBlank()) Text(counsel.note, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = soft)
             }
             if (error.isNotBlank()) Text(error, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = com.legumlex.client.ui.theme.Lex.colors.danger.softText)
-            if (w.choose) androidx.compose.material3.OutlinedButton(onClick = onSwitch, shape = RoundedCornerShape(8.dp)) { Text("Switch Workspace", color = ink) }
+            otherSide(w, mode)?.let { to -> androidx.compose.material3.TextButton(onClick = { onSwitch(to) },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 8.dp)) { Text(otherSideLabel(to), color = ink) } }
             if (counsel != null && counsel.canAdd) androidx.compose.material3.OutlinedButton(onClick = onAdd, shape = RoundedCornerShape(8.dp)) {
                 Text(if (counsel.status == "rejected") "Fix And Resubmit" else "Add Counsel Workspace", color = ink)
             }
@@ -213,7 +212,7 @@ fun WorkspaceCard(onSwitch: () -> Unit, onAdd: () -> Unit, onRemoved: (String) -
     if (confirm) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("Remove Counsel Workspace?") },
-        text = { Text("Your Counsel workspace and its Daily Board are closed on this account. Your Client Portal stays as it is.") },
+        text = { Text("Your Counsel workspace and its Daily Board are closed on this account. Your Client Area stays as it is.") },
         confirmButton = {
             androidx.compose.material3.TextButton({
                 confirm = false; busy = true; error = ""

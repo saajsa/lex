@@ -68,6 +68,8 @@ class ClientFcmService : MessagingService() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
+        // REQ-183: an alert names its side.
+        com.legumlex.client.feature.workspace.alertSide(data["workspace"], title)?.let { builder.setSubText(it) }
 
         // AHC-funnel-specific embellishments. The server's push_helper sends
         // route=ahc with kind=progress|ready|advocate_question for the three

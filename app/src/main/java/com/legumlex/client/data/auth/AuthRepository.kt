@@ -1,6 +1,7 @@
 package com.legumlex.client.data.auth
 
 import com.legumlex.client.data.api.ApiService
+import com.legumlex.client.feature.workspace.side
 import com.legumlex.client.push.PushSetup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,8 +25,9 @@ class AuthRepository(
     /** The app's cacheDir: the documents opened while signed in are kept there. */
     private val cacheDir: File? = null,
 ) {
-    suspend fun signInWithGoogle(idToken: String): Result<LoginResult> =
-        runAuth { api.loginWithGoogle(idToken) }
+    // REQ-183: [door] is the side of the sign-in page used (client | counsel).
+    suspend fun signInWithGoogle(idToken: String, door: String? = null): Result<LoginResult> =
+        runAuth(door = door) { api.loginWithGoogle(idToken, door = door) }
 
     /** REQ-116 A2, DEBUG BUILDS ONLY: a new test lead from a dev host, continued exactly as after a Google lead sign-in. */
     suspend fun signInDevLead(email: String, name: String): Result<LoginResult> {
@@ -33,9 +35,9 @@ class AuthRepository(
         return runAuth { api.devLeadSession(email.trim(), name.trim()) }
     }
 
-    suspend fun signInWithEmail(email: String, password: String): Result<LoginResult> =
-        runAuth(typedEmail = email) {
-            api.login(email = email.trim(), password = password)
+    suspend fun signInWithEmail(email: String, password: String, door: String? = null): Result<LoginResult> =
+        runAuth(typedEmail = email, door = door) {
+            api.login(email = email.trim(), password = password, door = door)
         }
 
     /** Sends a sign-in code to the mobile number; WhatsApp first. */
@@ -63,11 +65,11 @@ class AuthRepository(
         api.otpSms(ref)["message"] as? String ?: "The code has been sent by SMS."
     }
 
-    suspend fun signInWithCode(ref: String, code: String): Result<LoginResult> =
-        runAuth { api.otpVerify(ref, code) }
+    suspend fun signInWithCode(ref: String, code: String, door: String? = null): Result<LoginResult> =
+        runAuth(door = door) { api.otpVerify(ref, code, door = door) }
 
     /** REQ-177 D1: the side chosen by somebody who is both; no second code. */
-    suspend fun choose(ticket: String, to: String): Result<LoginResult> = runAuth { api.choose(ticket, to) }.map { it.copy(chosen = true) }
+    suspend fun choose(ticket: String, to: String, door: String? = null): Result<LoginResult> = runAuth(door = door) { api.choose(ticket, to, door) }.map { it.copy(chosen = true) }
 
     /**
      * A lead's standing with the firm, asked at each launch: still a lead, a
@@ -162,25 +164,26 @@ class AuthRepository(
     // /authentication/google) doesn't echo the email back in the response.
     private suspend fun runAuth(
         typedEmail: String? = null,
+        door: String? = null,
         call: suspend () -> Map<String, Any?>,
     ): Result<LoginResult> = runCatching {
         val response = call()
         val data = response["data"] as? Map<*, *>
             ?: error("Server returned no data block")
-        val door = parseDoor(data)
+        val kind = parseDoor(data)
         // Nothing is stored before the side is chosen.
-        if (door is Door.Choose) return@runCatching LoginResult("", "", null, door)
+        if (kind is Door.Choose) return@runCatching LoginResult("", "", null, kind)
         val jwt = data["token"] as? String
             ?: error("Server returned no token")
-        if (door is Door.Associate) {
+        if (kind is Door.Associate) {
             @Suppress("UNCHECKED_CAST")
             replacing(former = { forget() }) { tokens.saveAssociate(data as Map<String, Any?>) }
-            return@runCatching LoginResult("", "", null, door)
+            return@runCatching LoginResult("", "", null, kind)
         }
 
         // A lead (no open client account) has no contact: role "lead".
-        val role      = if (door == Door.Lead) "lead" else "client"
-        // A fresh sign-in asks where to go again: nothing from an earlier run carries over.
+        val role      = if (kind == Door.Lead) "lead" else "client"
+        // A fresh sign-in: nothing from an earlier run carries over.
         com.legumlex.client.feature.workspace.WorkspaceSession.clear()
         @Suppress("UNCHECKED_CAST")
         if (role == "client") com.legumlex.client.feature.workspace.WorkspaceSession.signInData = data as? Map<String, Any?>
@@ -192,6 +195,11 @@ class AuthRepository(
             role      = role,
             status    = (data["status"] as? String).orEmpty(),
         )
+        // REQ-183: the side the door decides is kept on this device until sign-out.
+        @Suppress("UNCHECKED_CAST")
+        if (role == "client") tokens.keepSide(com.legumlex.client.feature.workspace.sideAtSignIn(
+            door, data["open"] as? String, (data["workspaces"] as? Map<String, Any?>)?.let { com.legumlex.client.feature.workspace.parseWorkspaceList(it) },
+        )?.side)
         // REQ-055: the demo host marks its sign-ins; the banner, Send Feedback and the error reporter follow it.
         val demo = data["demo"] == true
         tokens.saveDemo(demo, data["demo_note"] as? String)
@@ -203,12 +211,15 @@ class AuthRepository(
         if (role == "client") contactId?.toIntOrNull()?.let { PushSetup.registerContact(it) }
         else SessionRole.name.value = (data["name"] as? String).orEmpty()
 
+        @Suppress("UNCHECKED_CAST")
         LoginResult(
             email   = (data["email"] as? String).orEmpty().ifBlank { typedEmail.orEmpty() },
             name    = data["name"]    as? String ?: "",
             picture = data["picture"] as? String,
-            door    = door,
+            door    = kind,
             status  = (data["status"] as? String).orEmpty(),
+            noneYet = data["open"] == "none_yet",
+            canAdd = (data["workspaces"] as? Map<String, Any?>)?.let { com.legumlex.client.feature.workspace.parseWorkspaceList(it).counsel?.canAdd } == true,
         )
     }.recoverCatching { throw it.toSignInException() }
 
@@ -237,6 +248,10 @@ data class LoginResult(
     val status: String = "",
     /** Came from the client-or-workspace choice: they have said where to go. */
     val chosen: Boolean = false,
+    /** REQ-183: a client at the Counsel door with no workspace yet (`open: none_yet`). */
+    val noneYet: Boolean = false,
+    /** The server lets this account open a Counsel workspace of its own. */
+    val canAdd: Boolean = false,
 ) {
     /** Signed in as a lead: no client account, or one awaiting approval. */
     val lead: Boolean get() = door == Door.Lead

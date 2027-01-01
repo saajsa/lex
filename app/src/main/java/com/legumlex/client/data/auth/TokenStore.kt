@@ -22,6 +22,14 @@ class TokenStore(private val context: Context) {
     // REQ-055: the server marked this sign-in as the demo's ("1"), with its banner line.
     private val demoKey      = stringPreferencesKey("demo")
     private val demoNoteKey  = stringPreferencesKey("demo_note")
+    // REQ-183: the side this sign-in opens on (client | counsel); goes with the rest at sign-out.
+    private val sideKey      = stringPreferencesKey("side")
+
+    suspend fun keptSide(): String? = context.dataStore.data.first()[sideKey]
+
+    suspend fun keepSide(side: String?) {
+        context.dataStore.edit { if (side == null) it.remove(sideKey) else it[sideKey] = side }
+    }
 
     val token: Flow<String?> = context.dataStore.data.map { it[tokenKey] }
 

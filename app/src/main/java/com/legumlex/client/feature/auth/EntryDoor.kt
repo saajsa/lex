@@ -48,10 +48,12 @@ private fun Room(title: String, modifier: Modifier, content: @Composable ColumnS
 }
 
 @Composable
-internal fun EntryOffer(openOwn: () -> Unit, join: () -> Unit, back: () -> Unit, modifier: Modifier = Modifier) = Room("Next Step", modifier) {
-    BigButton("Open Your Own Workspace", true, google = false, onClick = openOwn)
-    BigButton("Join A Counsel", true, google = false, onClick = join)
-    Link("Back", onClick = back)
+internal fun EntryOffer(openOwn: (() -> Unit)?, join: (() -> Unit)?, back: () -> Unit, clientArea: (() -> Unit)?, modifier: Modifier = Modifier) =
+    Room(if (clientArea != null) "No Counsel Workspace Yet" else "Next Step", modifier) {
+    // REQ-183: a signed-in client with no workspace gets the Client Area beside the two.
+    if (openOwn != null) BigButton("Open Your Own Workspace", true, google = false, onClick = openOwn)
+    if (join != null) BigButton("Join A Counsel", true, google = false, onClick = join)
+    if (clientArea != null) BigButton("Client Area", true, google = false, onClick = clientArea) else Link("Back", onClick = back)
 }
 
 /** The same two, quietly, under the server's sentence for a mobile number with no sign-in. */

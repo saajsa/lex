@@ -181,7 +181,7 @@ class ClientSignUp(app: Application, private val saved: SavedStateHandle) : Andr
     var elsewhere by mutableStateOf<LoginResult?>(null)
 
     fun onGoogle(token: String) = run {
-        auth.signInWithGoogle(token).onSuccess { r ->
+        auth.signInWithGoogle(token, "client").onSuccess { r ->
             if (r.door is Door.Associate || r.door is Door.Choose) elsewhere = r
             else if (r.lead) { mine = true; check() } else screen = ClientScreen.Existing
         }.onFailure { error = it.message.orEmpty() }

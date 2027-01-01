@@ -68,6 +68,9 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     /** REQ-177 D1: both a client and a junior or clerk; held in memory only (the ticket lasts 10 minutes). */
     var choice by mutableStateOf<Door.Choose?>(null)
         private set
+    /** REQ-183: the side of the window, sent with every sign-in. */
+    var door = "client"
+
     /** The mobile asked for has no account to sign in to (the server's `unverified`). */
     var unknownNumber by mutableStateOf(false)
         private set
@@ -77,7 +80,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (_state.value is LoginState.Loading) return
         viewModelScope.launch {
             _state.value = LoginState.Loading
-            repo.choose(ticket, to).onFailure {
+            repo.choose(ticket, to, door).onFailure {
                 val say = signInAgain(it) ?: return@onFailure
                 // The code behind this ticket is used: not back to its boxes.
                 choice = null; changeNumber(); forgetTyped(); startAgain = true
@@ -154,7 +157,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
         viewModelScope.launch {
             _state.value = LoginState.Loading
-            repo.signInWithCode(ref, code)
+            repo.signInWithCode(ref, code, door)
                 .onSuccess { stopWatch() }
                 .onFailure { e ->
                     if ((e as? SignInException)?.error in setOf<String?>("locked", "expired", "used")) changeNumber()
@@ -219,7 +222,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun onIdTokenReceived(idToken: String) {
         viewModelScope.launch {
             _state.value = LoginState.Loading
-            repo.signInWithGoogle(idToken).handleResult()
+            repo.signInWithGoogle(idToken, door).handleResult()
         }
     }
 
@@ -244,7 +247,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
         viewModelScope.launch {
             _state.value = LoginState.Loading
-            repo.signInWithEmail(email, password).handleResult()
+            repo.signInWithEmail(email, password, door).handleResult()
         }
     }
 

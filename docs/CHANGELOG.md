@@ -13,6 +13,10 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 Carries everything in 0.9.7, which was not uploaded.
 
+- The side you sign in on, Client or Counsel, is the side that opens, and it is kept until you sign out; "Where To Today?" is no longer asked at every opening (REQ-183).
+- The workspace switch left the header; Profile has one row, "Open Client Area" or "Open Counsel Workspace", for somebody who holds both (REQ-183).
+- The top of the screen names the side: "Client Area", and "Counsel Workspace" on counsel pages off Home; messages say "Client Area" too, not "Client Portal" (REQ-183).
+- A client who signs in on Counsel without a workspace is offered to open one, join a counsel or go to the Client Area; a notification names its side (REQ-183).
 - Juniors and clerks: their screens look like the rest of the team screens (yellow main button, labelled fields, hearing cards, Last Day as a field).
 - For juniors and clerks (REQ-177): one sign-in for everybody (Google or mobile, on either side), and applying from a join link (pasted, scanned or opened) with photo, Bar Council card and CV.
 - Your Workspaces, and the counsel's diary view only for a junior or clerk: home, calendar, cases, one case, cause list and alerts, with tabs by the permissions the counsel gives (REQ-177).

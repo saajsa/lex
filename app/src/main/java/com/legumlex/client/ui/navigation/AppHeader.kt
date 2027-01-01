@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Videocam
@@ -67,7 +66,7 @@ fun AppHeader(
     onProfile: () -> Unit = {},
     /** A lead has no notifications: the bell is the client's. */
     showBell: Boolean = true,
-    subtitle: String = "Client Portal",
+    subtitle: String = "Client Area",
     /** The Counsel workspace's mark: the subtitle is spaced capitals ("COUNSEL"). */
     spacedSubtitle: Boolean = false,
     /** The Counsel header (REQ-107): no mark, no credits, no right-hand avatar; [cardName] shows a profile card on the left. */
@@ -76,10 +75,6 @@ fun AppHeader(
     cardName: String? = null,
     /** The Counsel workspace's Sign Out symbol button, beside the profile circle. */
     onSignOut: (() -> Unit)? = null,
-    /** Switch Workspace beside Sign Out, for a person who holds both workspaces. */
-    onSwitchWorkspace: (() -> Unit)? = null,
-    /** Where the switch goes ("Counsel Workspace" or "Client Portal"): its name on a long press and to a screen reader. */
-    switchLabel: String = "",
     /** The account switch, beside the bell (shown only to a person with more than one account). */
     accountSwitch: (@Composable () -> Unit)? = null,
 ) {
@@ -89,7 +84,7 @@ fun AppHeader(
             // REQ-085 A7: on a narrow phone with every symbol present the row must not clip. The words give way first (they
             // ellipsise to nothing), then the symbol buttons shrink from 48 to 40 dp.
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val symbols = listOf(showBack, onOffice != null, accountSwitch != null, showBell, onSwitchWorkspace != null, onSignOut != null).count { it }
+            val symbols = listOf(showBack, onOffice != null, accountSwitch != null, showBell, onSignOut != null).count { it }
             val rowWidth = maxWidth
             val btn = headerButtonSize(rowWidth.value, symbols, false, initials != null && !counsel).dp
             Row(
@@ -157,7 +152,6 @@ fun AppHeader(
                         }
                     }
                 }
-                if (onSwitchWorkspace != null) SwitchButton(switchLabel.ifBlank { "Switch Workspace" }, btn, onSwitchWorkspace)
                 if (initials != null && !counsel) {
                     Spacer(Modifier.width(4.dp))
                     Box(
@@ -192,7 +186,6 @@ fun AppHeader(
 /** REQ-107 A1: round avatar 40 dp (photo, else initials) and a two-line greeting over the short name; no pill; opens Profile. */
 @Composable
 private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onClick: () -> Unit) {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     Row(Modifier.height(48.dp).widthIn(max = 220.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(com.legumlex.client.feature.auth.DeskYellow), contentAlignment = Alignment.Center) {
             Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.Black)
@@ -203,7 +196,7 @@ private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onCl
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(greeting(hour), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = Lex.colors.mutedForeground, maxLines = 1)
+            Text(CARD_LINE, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = Lex.colors.mutedForeground, maxLines = 1)
             // REQ-116: the Verified mark follows the name once the firm has checked the certificate.
             val verified = com.legumlex.client.feature.board.BoardHub.notice.collectAsState().value.isVerified()
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -214,12 +207,10 @@ private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onCl
     }
 }
 
-/** The greeting for a local hour of day (0 to 23). */
-internal fun greeting(hour: Int): String = when {
-    hour < 12 -> "Good Morning"
-    hour < 17 -> "Good Afternoon"
-    else -> "Good Evening"
-}
+/** REQ-183: the side's name stays visible at the top: the line under the mark, and off Home in Counsel the line over the name. */
+internal const val CARD_LINE = "Counsel Workspace"
+internal fun headerSubtitle(lead: Boolean, counsel: Boolean, waiting: Boolean): String =
+    if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Area"
 
 /** The card's short name: the first name, or "Adv. X" when the name starts with a title. */
 internal fun shortName(name: String): String {
@@ -244,21 +235,6 @@ private fun CountBadge(count: Int, bg: androidx.compose.ui.graphics.Color, fg: a
         contentAlignment = Alignment.Center,
     ) {
         Text(if (count > 9) "9+" else count.toString(), fontWeight = FontWeight.Bold, fontSize = 9.5.sp, color = fg)
-    }
-}
-
-/** Sign Out as a symbol button; a long press names it. The confirm dialog is the caller's. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun SwitchButton(label: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    androidx.compose.material3.TooltipBox(
-        positionProvider = com.legumlex.client.feature.board.OnScreenTooltip,
-        tooltip = { PlainTooltip { Text(label) } },
-        state = androidx.compose.material3.rememberTooltipState(),
-    ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(size)) {
-            Icon(Icons.Outlined.SwapHoriz, contentDescription = label, tint = Lex.colors.secondaryForeground)
-        }
     }
 }
 

@@ -70,7 +70,7 @@ class WorkspaceRepository(private val context: Context) {
         val settled = settledAfterAdd(submitted, fresh)
         if (com.legumlex.client.BuildConfig.DEBUG) android.util.Log.d("LexWorkspace",
             "afterAdd submitted(choose=${submitted.choose} counsel=${submitted.counsel?.status}/${submitted.counsel?.enter} portal=${submitted.portal?.enter}) " +
-                "fresh=${if (fresh == null) "none" else "choose=${fresh.choose} counsel=${fresh.counsel?.status}/${fresh.counsel?.enter} portal=${fresh.portal?.enter}"} decision=${afterAddDecision(settled)}")
+                "fresh=${if (fresh == null) "none" else "choose=${fresh.choose} counsel=${fresh.counsel?.status}/${fresh.counsel?.enter} portal=${fresh.portal?.enter}"}")
         settled to r["message"].s()
     }.recoverCatching { throw it.counselRefusal("Your Counsel workspace could not be added. Please try again.") }
 
@@ -101,6 +101,3 @@ internal fun removedStanding(r: Map<String, Any?>): CounselStanding =
 
 /** The list to act on after Add Counsel: the fresh one when it could be read, else the submit's own. */
 fun settledAfterAdd(submitted: Workspaces, fresh: Workspaces?): Workspaces = fresh ?: submitted
-
-/** After Add Counsel the account holds both workspaces: the decision is to ask where to go (Choose), never to fall into the Portal. */
-fun afterAddDecision(ws: Workspaces): OpenAs = openAs(ws)

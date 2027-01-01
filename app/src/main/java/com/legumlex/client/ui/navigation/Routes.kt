@@ -45,7 +45,7 @@ sealed class Route(val path: String) {
         const val ARG_LINK = "link"
         fun build(link: String? = null) = if (link == null) "associate" else "associate?link=" + android.net.Uri.encode(link)
     }
-    /** Where to today? (REQ-010, 10a): at every opening for a person with both workspaces. */
+    /** Where to today? (REQ-010, 10a). REQ-183: once, for a sign-in from before it that holds both workspaces. */
     data object Choose   : Route("choose")
     /** Debug builds only, from Sign In's Debug chip: the desk's sample conversation. */
     data object DeskSample : Route("debug/desk-sample")

@@ -8,6 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.legumlex.client.feature.workspace.LinkHold
+import com.legumlex.client.feature.workspace.linkHold
 import org.junit.Test
 
 class WorkspacesTest {
@@ -120,17 +122,18 @@ class WorkspacesTest {
         assertTrue(workspaceChange(parseWorkspaceList(both), odd, Mode.Portal) is WorkspaceChange.CounselGone)
     }
 
-    @Test fun the_header_switch_goes_to_the_other_workspace_only_for_an_account_holding_both() {
+    @Test fun the_profile_row_goes_to_the_other_side_only_for_an_account_holding_both() {
         val ws = parseWorkspaceList(both)
-        assertEquals(Mode.Counsel, headerSwitchTarget(ws, inCounsel = false))
-        assertEquals(Mode.Portal, headerSwitchTarget(ws, inCounsel = true))
-        assertEquals("Counsel Workspace", headerSwitchLabel(Mode.Counsel)); assertEquals("Client Portal", headerSwitchLabel(Mode.Portal))
-        // Counsel-only, client-only and paused accounts: the server's choose is false, so no switch.
-        assertNull(headerSwitchTarget(ws.copy(choose = false), inCounsel = false))
-        assertNull(headerSwitchTarget(ws.copy(choose = false), inCounsel = true))
-        assertNull(headerSwitchTarget(null, inCounsel = false))
+        assertEquals(Mode.Counsel, otherSide(ws, Mode.Portal))
+        assertEquals(Mode.Portal, otherSide(ws, Mode.Counsel))
+        assertEquals("Open Counsel Workspace", otherSideLabel(Mode.Counsel)); assertEquals("Open Client Area", otherSideLabel(Mode.Portal))
+        // Counsel-only, client-only and paused accounts: the server's choose is false, so no row.
+        assertNull(otherSide(ws.copy(choose = false), Mode.Portal))
+        assertNull(otherSide(ws.copy(choose = false), Mode.Counsel))
+        assertNull(otherSide(null, Mode.Portal))
+        assertNull(otherSide(ws, Mode.Unknown))
         // A counsel item the app cannot enter: no way into it from the Portal.
-        assertNull(headerSwitchTarget(Workspaces(listOf(one("archived", null, true), ws.portal!!), choose = true, counselOnly = false), inCounsel = false))
+        assertNull(otherSide(Workspaces(listOf(one("archived", null, true), ws.portal!!), choose = true, counselOnly = false), Mode.Portal))
     }
 }
 
@@ -184,7 +187,7 @@ class StatsTest {
 class OpenDecisionTest {
     private fun ws(choose: Boolean, counselOnly: Boolean = false) = Workspaces(emptyList(), choose, counselOnly)
 
-    @Test fun a_person_with_both_workspaces_is_asked_at_every_sign_in() {
+    @Test fun with_no_side_kept_a_person_with_both_is_asked() {
         assertEquals(OpenAs.Choose, openAs(ws(choose = true)))
     }
 
@@ -215,17 +218,12 @@ class AfterAddCounselTest {
     private fun counsel(enter: Boolean) = WorkspaceItem("counsel", "Counsel", "pending", enter, "", false, enter)
     private val portal = WorkspaceItem("portal", "Client Portal", "active", true, "", false, false)
 
-    @Test fun after_add_counsel_with_both_workspaces_the_decision_is_choose() {
-        val fresh = Workspaces(listOf(counsel(true), portal), choose = true, counselOnly = false)
-        assertEquals(OpenAs.Choose, afterAddDecision(settledAfterAdd(fresh, fresh)))
-    }
-
     @Test fun a_stale_submit_answer_does_not_decide_when_a_fresh_list_could_be_read() {
         // Worked out inside the request that granted the workspace: still the old account (Portal only).
         val stale = Workspaces(listOf(counsel(false), portal), choose = false, counselOnly = false)
         val fresh = Workspaces(listOf(counsel(true), portal), choose = true, counselOnly = false)
         assertEquals(fresh, settledAfterAdd(stale, fresh))
-        assertEquals(OpenAs.Choose, afterAddDecision(settledAfterAdd(stale, fresh)))
+        assertEquals(fresh, settledAfterAdd(stale, fresh))
     }
 
     @Test fun when_the_second_ask_fails_the_submits_own_list_is_used() {
@@ -250,5 +248,111 @@ class DoorNextTest {
         assertEquals(DoorNext.Open, doorClientNext(null, null))
         // A blank next counts as absent.
         assertEquals(DoorNext.AddCounsel, doorClientNext(ws(true), ""))
+    }
+}
+
+/** REQ-183: the door decides the side. */
+class DoorDecidesTest {
+    private fun item(kind: String, enter: Boolean, status: String = "active", note: String = "") = WorkspaceItem(kind, kind, status, enter, note, false, false)
+    private val both = Workspaces(listOf(item("counsel", true), item("portal", true)), choose = true, counselOnly = false)
+    private val client = Workspaces(listOf(item("counsel", false, "none"), item("portal", true)), choose = false, counselOnly = false)
+    private val counsel = Workspaces(listOf(item("counsel", true)), choose = false, counselOnly = true)
+
+    @Test fun the_servers_open_decides_the_sign_in() {
+        assertEquals(Mode.Counsel, sideAtSignIn("client", "counsel", counsel))
+        assertEquals(Mode.Portal, sideAtSignIn("client", "portal", both))
+        assertEquals(Mode.Portal, sideAtSignIn("counsel", "none_yet", client))
+    }
+
+    @Test fun a_server_without_open_goes_by_the_door_and_the_list() {
+        assertEquals(Mode.Portal, sideAtSignIn("client", null, both))
+        assertEquals(Mode.Counsel, sideAtSignIn("counsel", null, both))
+        assertEquals(Mode.Counsel, sideAtSignIn("client", null, counsel))
+        assertEquals(Mode.Portal, sideAtSignIn("counsel", null, client))
+        assertNull(sideAtSignIn("counsel", null, null))
+        assertNull(sideAtSignIn(null, null, both))
+    }
+
+    @Test fun the_kept_side_opens_without_asking() {
+        assertEquals(Opening(OpenAs.Counsel), opening(both, Mode.Counsel))
+        assertEquals(Opening(OpenAs.Portal), opening(both, Mode.Portal))
+    }
+
+    @Test fun an_upgrade_with_no_kept_side_asks_only_who_holds_both() {
+        assertEquals(Opening(OpenAs.Choose), opening(both, null))
+        assertEquals(Opening(OpenAs.Counsel), opening(counsel, null))
+        assertEquals(Opening(OpenAs.Portal), opening(client, null))
+    }
+
+    @Test fun a_kept_side_that_cannot_be_entered_goes_to_the_other_with_a_note() {
+        val gone = Workspaces(listOf(item("counsel", false, "removed"), item("portal", true)), false, false)
+        assertEquals(Opening(OpenAs.Portal, GONE_NOTE), opening(gone, Mode.Counsel))
+        assertEquals(Opening(OpenAs.Portal), opening(client, Mode.Counsel))
+        assertEquals(Opening(OpenAs.Counsel), opening(counsel, Mode.Portal))
+        // Paused with nothing else to enter: stays with the counsel-only rule (the paused screen).
+        assertEquals(Opening(OpenAs.Counsel), opening(Workspaces(listOf(item("counsel", false, "suspended")), false, true), Mode.Counsel))
+    }
+
+    @Test fun the_kept_word_reads_back_and_an_alert_names_its_side() {
+        for (m in listOf(Mode.Counsel, Mode.Portal)) assertEquals(m, modeOfSide(m.side))
+        assertNull(modeOfSide(null)); assertNull(Mode.Unknown.side)
+        assertEquals("Counsel Workspace", alertSide("counsel", "Listed today"))
+        assertEquals("Client Area", alertSide("client", "Invoice due"))
+        assertNull(alertSide("client", "Your Client Area"))
+        assertNull(alertSide("associate", "Applied")); assertNull(alertSide(null, "x"))
+    }
+
+    @Test fun without_the_list_the_push_or_the_kept_side_decides() {
+        assertEquals(Mode.Portal, sideWithoutList(null, Mode.Portal))
+        assertEquals(Mode.Counsel, sideWithoutList("counsel", Mode.Portal))
+        assertEquals(Mode.Counsel, sideWithoutList("associate", Mode.Counsel))
+        assertEquals(Mode.Unknown, sideWithoutList(null, null))
+        // The board is not asked before the side is settled on a device kept on the Client Area.
+        assertFalse(com.legumlex.client.feature.board.mayAskBoard(Mode.Unknown, "client"))
+        assertTrue(com.legumlex.client.feature.board.mayAskBoard(Mode.Unknown, "counsel"))
+        assertTrue(com.legumlex.client.feature.board.mayAskBoard(Mode.Unknown, null))
+        assertTrue(com.legumlex.client.feature.board.mayAskBoard(Mode.Counsel, "client"))
+    }
+
+    @Test fun the_kept_side_is_written_only_first_or_with_a_note() {
+        assertEquals("client", sideToKeep(null, opening(client, null)))
+        assertNull(sideToKeep(null, opening(both, null)))
+        // Switched to an account without that side: it opens the other and leaves the kept one for the way back.
+        assertNull(sideToKeep(Mode.Counsel, opening(client, Mode.Counsel)))
+        val gone = Workspaces(listOf(item("counsel", false, "removed"), item("portal", true)), false, false)
+        assertEquals("client", sideToKeep(Mode.Counsel, opening(gone, Mode.Counsel)))
+    }
+
+    @Test fun a_signed_in_persons_alert_waits_on_the_sign_in_route() {
+        val login = com.legumlex.client.ui.navigation.Route.Login.path
+        assertEquals(LinkHold.Wait, linkHold(login, Mode.Unknown, account = "client-12"))
+        assertEquals(LinkHold.Drop, linkHold(login, Mode.Unknown, account = "guest"))
+    }
+
+    @Test fun the_header_names_the_side() {
+        assertEquals("Client Area", com.legumlex.client.ui.navigation.headerSubtitle(lead = false, counsel = false, waiting = false))
+        assertEquals("COUNSEL", com.legumlex.client.ui.navigation.headerSubtitle(lead = false, counsel = true, waiting = false))
+        assertEquals("Counsel Workspace", com.legumlex.client.ui.navigation.CARD_LINE)
+    }
+
+    @Test fun a_counsel_alert_changes_the_side_set_without_the_list() {
+        WorkspaceSession.clear()
+        WorkspaceSession.set(Mode.Portal)
+        takePush("counsel")
+        assertEquals(Mode.Counsel, WorkspaceSession.mode.value)
+        assertNull(WorkspaceSession.pushHint)
+        WorkspaceSession.clear()
+        takePush("counsel")
+        assertEquals(Mode.Unknown, WorkspaceSession.mode.value)
+        assertEquals("counsel", WorkspaceSession.pushHint)
+        WorkspaceSession.clear()
+    }
+
+    @Test fun the_late_ask_runs_once_at_a_time_and_again_after_a_failure() {
+        assertTrue(lateAskDue(lead = false, asking = false, mode = Mode.Unknown, signedInScreen = true))
+        assertFalse(lateAskDue(lead = false, asking = true, mode = Mode.Unknown, signedInScreen = true))
+        assertFalse(lateAskDue(lead = false, asking = false, mode = Mode.Portal, signedInScreen = true))
+        assertFalse(lateAskDue(lead = true, asking = false, mode = Mode.Unknown, signedInScreen = true))
+        assertFalse(lateAskDue(lead = false, asking = false, mode = Mode.Unknown, signedInScreen = false))
     }
 }
