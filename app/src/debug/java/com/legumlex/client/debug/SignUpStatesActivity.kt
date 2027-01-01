@@ -72,7 +72,7 @@ class SignUpStatesActivity : ComponentActivity() {
                         strip = { if (vm.screen == CounselScreen.Verify) StripLink("Not now? ", "Later") {} else StripLink("Registered? ", "Sign in") {} },
                     ) { metrics ->
                         if (vm.screen == CounselScreen.Intro) CounselIntroPage(vm, metrics, true, closed = state == "closed", lead = false, waiting = false,
-                            extra = null, onGoogle = {}, onSignIn = {}, onClientAccount = {})
+                            extra = null, onGoogle = {}, onSignIn = {}, onClientAccount = {}, onJoin = null)
                         else CounselRoom(vm, onBack = { vm.back() }, onSignIn = {}, onClientAccount = {})
                     }
                 }

@@ -86,6 +86,8 @@ internal fun EntrySignIn(
     onLogos: () -> Unit,
     still: Boolean,
     modifier: Modifier = Modifier,
+    /** Under the error: what else may be done. */
+    below: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints(modifier) {
         Column(
@@ -127,6 +129,7 @@ internal fun EntrySignIn(
                 Spacer(Modifier.height(16.dp))
                 Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = entryBody.copy(color = Entry.Error), textAlign = TextAlign.Center)
             }
+            below()
         }
     }
 }

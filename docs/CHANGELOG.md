@@ -14,11 +14,14 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 Carries everything in 0.9.7, which was not uploaded.
 
 - Juniors and clerks: their screens look like the rest of the team screens (yellow main button, labelled fields, hearing cards, Last Day as a field).
-- For juniors and clerks (REQ-177): "I Work With A Counsel" on the sign-in page, their own sign-in by mobile, Google or email, and applying from a join link (pasted, scanned or opened) with photo, Bar Council card and CV.
+- For juniors and clerks (REQ-177): one sign-in for everybody (Google or mobile, on either side), and applying from a join link (pasted, scanned or opened) with photo, Bar Council card and CV.
 - Your Workspaces, and the counsel's diary view only for a junior or clerk: home, calendar, cases, one case, cause list and alerts, with tabs by the permissions the counsel gives (REQ-177).
 - My Profile for a junior or clerk: photo, CV, short profile, mobile by code, resigning in three steps, record of service and asking the office to delete the account (REQ-177).
 - Signing out no longer says "Your session has ended" when a request was still running.
-- Team in the app, version 0.9.8: the connection to the server for counsel and associates, and a second, separate sign-in for juniors and clerks (REQ-177).
+- Team in the app, version 0.9.8: the connection to the server for counsel and associates, and juniors and clerks signing in with everybody else (REQ-177).
+- One sign-in door: where a person lands follows from who they are; somebody who is both a client and a junior or clerk is asked; an unknown account on the Counsel side is offered its own workspace or joining a counsel, and the Counsel sign up has "Joining a counsel? Open their link" (REQ-177).
+- Joining needs the mobile confirmed by its code; there is no Later (REQ-177).
+- A counsel who assists sees the list as "Seniors You Assist" (REQ-177).
 - Team for counsel: a Team button in the counsel navigation with the count waiting; people, join link with QR code, applications with profile and CV, accepting, permissions and resignations; Hide From Juniors And Clerks on a case (REQ-177).
 - While the team is on, Team takes the place of Upgrade in the counsel navigation (REQ-177).
 - Counsel can change their own photo on Profile, as seen on the join link (REQ-177).

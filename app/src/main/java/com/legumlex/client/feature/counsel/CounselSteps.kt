@@ -67,7 +67,7 @@ private val SlipShape = RoundedCornerShape(16.dp)
 @Composable
 internal fun CounselIntroPage(
     vm: CounselSignUp, metrics: EntryMetrics, still: Boolean, closed: Boolean, lead: Boolean, waiting: Boolean, extra: String?,
-    onGoogle: () -> Unit, onSignIn: () -> Unit, onClientAccount: () -> Unit,
+    onGoogle: () -> Unit, onSignIn: () -> Unit, onClientAccount: () -> Unit, onJoin: (() -> Unit)?,
 ) {
     // Only a short or narrow screen draws the list closer.
     val screen = LocalConfiguration.current
@@ -78,6 +78,8 @@ internal fun CounselIntroPage(
         Spacer(Modifier.height(if (tight) 24.dp else 60.dp))
         Box(Modifier.padding(horizontal = metrics.gutter)) { CounselIntro(vm, closed, lead, waiting, tight, onGoogle, onSignIn, onClientAccount) }
         if (extra != null) Said(extra, Entry.Error, Modifier.padding(horizontal = metrics.gutter, vertical = 12.dp))
+        // A lead joins after signing out (the join link asks).
+        if (!lead && onJoin != null) com.legumlex.client.feature.auth.Link("Joining a counsel? Open their link", modifier = Modifier.fillMaxWidth(), onClick = onJoin)
     }
 }
 

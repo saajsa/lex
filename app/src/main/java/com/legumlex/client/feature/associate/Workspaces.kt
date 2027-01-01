@@ -39,6 +39,7 @@ private val Soft = Color(0xFFC9C7C0)
 /** Mock 32: every team with its state; the room is dark in either theme. */
 @Composable
 fun AssocWorkspaces(
+    heading: String,
     said: String,
     enter: (Workspace) -> Unit,
     closed: (Workspace) -> Unit,
@@ -65,14 +66,14 @@ fun AssocWorkspaces(
         onPauseOrDispose {}
     }
     val m = me
-    // `ask_mobile`: asked once after a sign-in; they may go on without it.
+    // `ask_mobile`: asked once on arriving.
     LaunchedEffect(m) { if (m?.person?.askMobile == true && !asked) { asked = true; askMobile() } }
 
     Column(
         Modifier.fillMaxSize().background(Room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Your Workspaces", fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 34.sp, color = Color.White)
+        Text(heading, fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 34.sp, color = Color.White)
         m?.person?.let { Text(it.name, style = MaterialTheme.typography.bodyMedium, color = Soft) }
         // Not said twice: the row of the workspace carries the same sentence.
         if (note.isNotBlank() && m?.workspaces?.none { it.say == note } != false) Text(note, style = MaterialTheme.typography.bodyMedium, color = Gold)
@@ -82,13 +83,15 @@ fun AssocWorkspaces(
             Row_(title = "Try Again", sub = "", onClick = { load() })
         }
         if (m != null) {
-            if (m.workspaces.isNotEmpty()) Text("TEAMS", style = MaterialTheme.typography.labelSmall, color = Soft)
-            else if (m.say.isBlank()) Text("You serve in no team at the moment.", style = MaterialTheme.typography.bodyMedium, color = Soft)
+            if (m.workspaces.isNotEmpty() && signOut != null) Text("TEAMS", style = MaterialTheme.typography.labelSmall, color = Soft)
+            else if (m.workspaces.isEmpty() && m.say.isBlank()) Text("You serve in no team at the moment.", style = MaterialTheme.typography.bodyMedium, color = Soft)
             m.workspaces.forEach { w ->
                 val photo = rememberPhoto("counsel:${w.clientId}".takeIf { w.photo }) { api.counselPhoto(w.clientId) }
                 Row_(w.counsel, workspaceLine(w), photo = photo, name = w.counsel, dim = !w.open && w.state != "applied", onClick = {
                     when {
                         w.state == "applied" -> applied = w
+                        // `ask_mobile`: no workspace opens before the mobile is confirmed.
+                        w.open && m.person?.askMobile == true -> askMobile()
                         w.open -> enter(w)
                         else -> closed(w)
                     }

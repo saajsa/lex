@@ -121,7 +121,13 @@ IMPLEMENTED [CODE K/feature/profile/Accounts.kt]:
 - Should a 403 ever end the session? Today it never does centrally, but some screens tell the user their session expired. An owner decision on wording and behaviour is pending.
 - Should the token be moved to encrypted storage (security-crypto is already declared)? No owner decision found.
 
-## The associate's sign-in (REQ-177)
+## Juniors and clerks: one sign-in door (REQ-177 D1, 2027-01-01)
 
+Replaces the associates' own sign-in page (removed).
+
+- `authentication/otp/verify` and `authentication/google` send `allow_associate=1`. `data.role` decides (`parseDoor`): absent and `lead` as before; `associate` stores the associate's token (`TokenStore.saveAssociate`, after `forget()`: one phone, one person) and lands by `landing`; `choose` shows `DoorChoiceScreen`, then `authentication/choose` with the ticket (10 minutes, once; 409 back to sign-in).
+- Only while `authentication/google_config` carries `team: true` (missing: off): the choices, the links and the quiet line below.
+- Counsel side, a Google lead with `status` `lead`: Open Your Own Workspace or Join A Counsel (`EntryDoor.kt`); the same links under the server's `unverified` for a mobile.
 - A second token in its own DataStore `associate`; `bearerFor` sends it only to `associate...` and `board...?w=`. A contact sign-in removes it. A counsel who serves elsewhere uses the contact token.
-- 401 with it: forget (token, Beams, cached board, photos) and the associates' sign-in. Photos are held in memory only.
+- Sign-out, 401 and a team push with nobody signed in lead to the entry window. Photos are held in memory only.
+- `confirm_mobile`: no workspace opens until the code; Continue Without It only when the server says `may_wait`.

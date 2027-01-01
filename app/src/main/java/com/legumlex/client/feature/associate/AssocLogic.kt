@@ -29,6 +29,9 @@ fun lostRight(was: Sees?, now: Sees): Boolean = was != null && ((was.cases && !n
 /** Whether a failed reading of a workspace's summary puts the person back on the list. */
 fun leavesOnFailure(http: Int?, opening: Boolean): Boolean = opening || http == 403 || http == 404
 
+/** Continue Without It: only at `confirm_mobile`, and only when the server says the code may wait (it could not be sent). */
+fun mayGoWithout(askMobile: Boolean, code: com.legumlex.client.data.team.Code?): Boolean = askMobile && code?.mayWait == true
+
 /** The tabs of a workspace's bar, from the server's `team.sees`: home and profile always. */
 enum class Tab { Home, Calendar, Alerts, Profile }
 

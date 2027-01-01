@@ -31,7 +31,7 @@ object TeamSession {
     fun enter(clientId: Int) { w = clientId; _entered.value = clientId }
     fun leave() { w = null; _entered.value = null }
 
-    /** The server refused the associate's token: the shell forgets it and goes to the associates' sign-in. */
+    /** The server refused the associate's token: the shell forgets it and goes to the entry page. */
     private val _ended = MutableStateFlow(0)
     val ended: StateFlow<Int> = _ended
     fun end() { _ended.value += 1 }

@@ -35,13 +35,7 @@ interface TeamApi {
     /** [on] 1 | 0; answers {hidden_from_team}. */
     @FormUrlEncoded @POST("board/cases/{id}/hide") suspend fun hideCase(@Path("id") id: Int, @Field("on") on: Int): Map<String, Any?>
 
-    // --- Signing in (no token) ---
-    @Headers("X-Skip-Auth: 1") @GET("associate/config") suspend fun config(): Map<String, Any?>
-    @Headers("X-Skip-Auth: 1") @FormUrlEncoded @POST("associate/sign_in/mobile") suspend fun signInMobile(@Field("mobile") mobile: String, @Field("state") state: String?): Map<String, Any?>
-    @Headers("X-Skip-Auth: 1") @FormUrlEncoded @POST("associate/sign_in/email") suspend fun signInEmail(@Field("email") email: String, @Field("state") state: String?): Map<String, Any?>
-    @Headers("X-Skip-Auth: 1") @FormUrlEncoded @POST("associate/sign_in/sms") suspend fun signInSms(@Field("state") state: String?): Map<String, Any?>
-    @Headers("X-Skip-Auth: 1") @FormUrlEncoded @POST("associate/sign_in/verify") suspend fun signInVerify(@Field("state") state: String?, @Field("code") code: String): Map<String, Any?>
-    @Headers("X-Skip-Auth: 1") @FormUrlEncoded @POST("associate/sign_in/google") suspend fun signInGoogle(@Field("id_token") idToken: String): Map<String, Any?>
+    // --- Signing out (signing in is the app's own: authentication/…) ---
     @POST("associate/sign_out") suspend fun signOut(): Map<String, Any?>
 
     // --- Workspaces and profile ---

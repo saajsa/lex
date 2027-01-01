@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.auth
 
 import android.content.Context
+import com.legumlex.client.data.auth.Door
 
 // REQ-158: the entry window's decisions, with no screen in them.
 
@@ -76,7 +77,7 @@ fun signInWays(side: Side, demo: Boolean): List<Way> = when {
 }
 
 /** Where the window is. The code boxes are Mobile with a code already sent. SignUp and Counsel are the two sign ups, whose screens are their own (ClientScreen, CounselScreen). */
-enum class EntryStep { Landing, Ways, Mobile, Email, SignUp, Counsel }
+enum class EntryStep { Landing, Ways, Mobile, Email, SignUp, Counsel, Offer, Join }
 
 /** One step back; null on the landing page (Back then leaves the app). [codeSent]: the code goes back to the number first. */
 fun entryBack(step: EntryStep, codeSent: Boolean, ways: List<Way>): EntryStep? = when (step) {
@@ -84,6 +85,7 @@ fun entryBack(step: EntryStep, codeSent: Boolean, ways: List<Way>): EntryStep? =
     EntryStep.Mobile -> if (codeSent) EntryStep.Mobile else EntryStep.Ways
     EntryStep.Email -> if (ways.size > 1) EntryStep.Ways else EntryStep.Landing
     EntryStep.Ways, EntryStep.SignUp, EntryStep.Counsel -> EntryStep.Landing
+    EntryStep.Offer, EntryStep.Join -> openSignIn(ways)
 }
 
 /** The step shown once the side or the offered ways change: a way the new side lacks goes back to the logos. */
@@ -92,7 +94,20 @@ fun entryStepFor(step: EntryStep, ways: List<Way>): EntryStep = when (step) {
     EntryStep.SignUp, EntryStep.Counsel -> EntryStep.Landing
     EntryStep.Mobile -> if (Way.Mobile in ways) step else openSignIn(ways)
     EntryStep.Email -> if (Way.Email in ways) step else openSignIn(ways)
-    EntryStep.Ways -> openSignIn(ways)
+    EntryStep.Ways, EntryStep.Offer, EntryStep.Join -> openSignIn(ways)
+}
+
+/** The team is on only when google_config says so. */
+fun teamOpen(config: Map<String, Any?>?): Boolean = config?.get("team") == true
+
+/** REQ-177 D1: what the window does with a sign-in. */
+enum class AfterSignIn { App, Associate, Offer }
+
+/** An account nobody knows on the Counsel side (a Google lead with nothing yet) is offered a workspace of its own or a counsel's team. */
+fun afterSignIn(door: Door, status: String, side: Side, teamOn: Boolean, chosen: Boolean = false): AfterSignIn = when {
+    door is Door.Associate -> AfterSignIn.Associate
+    teamOn && !chosen && door == Door.Lead && status == "lead" && side == Side.Counsel -> AfterSignIn.Offer
+    else -> AfterSignIn.App
 }
 
 /** Sign In opens on the logos; with only one way, on that way. */
@@ -111,6 +126,10 @@ object EntryHandOver {
     /** A lead's Register As Counsel: the window opens on the counsel sign up. */
     fun wantCounsel() { counsel = true }
     fun takeCounsel(): Boolean = counsel.also { counsel = false }
+    @Volatile private var join: String? = null
+    /** A join link's "Sign In With It": sign in on the Counsel side, then back to the link. */
+    fun wantJoin(key: String) { join = key }
+    fun takeJoin(): String? = join.also { join = null }
     @Volatile private var client = false
     /** A lead's Onboard Now (or Fix And Resubmit): the window opens on the client sign up. */
     fun wantClient() { client = true }

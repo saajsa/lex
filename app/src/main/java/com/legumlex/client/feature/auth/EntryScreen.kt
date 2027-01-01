@@ -36,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.legumlex.client.BuildConfig
 import com.legumlex.client.ahc.theme.Inter
 import com.legumlex.client.data.api.ApiClient
+import com.legumlex.client.data.auth.Door
 import com.legumlex.client.data.auth.SessionRole
 import com.legumlex.client.feature.counsel.CounselIntroPage
 import com.legumlex.client.feature.counsel.CounselRoom
@@ -57,7 +58,8 @@ val entryDarkBars = mutableStateOf(false)
 /** REQ-158: the one entry window: the landing page, Sign In and both sign ups, in one place. */
 @Composable
 fun EntryScreen(
-    onSignedIn: () -> Unit,
+    /** Signed in as a client, counsel or lead; [join] a join link to go on to. */
+    onSignedIn: (join: String?) -> Unit,
     /** "Ask us a question": the guest desk. */
     onAsk: () -> Unit,
     /** The counsel sign up is over, signed in: home, or Add Counsel Workspace for an existing client. */
@@ -68,12 +70,10 @@ fun EntryScreen(
     onLeave: () -> Unit,
     /** Debug builds only: the desk's sample conversation. */
     onDeskSample: () -> Unit = {},
-    /** REQ-177: "I Work With A Counsel", the juniors' and clerks' own sign-in; shown only while the server has the team on. */
-    onAssociate: () -> Unit = {},
+    /** REQ-177: the team's pages: a junior or clerk signed in, or a join link opened ([fresh]: nothing of this window stays behind). */
+    onTeam: (link: String?, fresh: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    var teamOn by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { com.legumlex.client.data.team.teamCall { ApiClient.team(context).config() }.onSuccess { teamOn = it["on"] == true } }
     val activity = context.requireActivity()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -90,14 +90,20 @@ fun EntryScreen(
     val toCounsel = rememberSaveable { EntryHandOver.takeCounsel() }
     val toClient = rememberSaveable { EntryHandOver.takeClient() }
     val fromLead = toCounsel || toClient
-    var side by rememberSaveable { mutableStateOf(if (toCounsel) Side.Counsel else if (toClient) Side.Client else openingSide(flag)) }
+    val join = rememberSaveable { EntryHandOver.takeJoin().orEmpty() }.ifEmpty { null }
+    var side by rememberSaveable { mutableStateOf(if (toCounsel || join != null) Side.Counsel else if (toClient) Side.Client else openingSide(flag)) }
     val counsel: CounselSignUp = viewModel()
     val client: ClientSignUp = viewModel()
     var demo by rememberSaveable { mutableStateOf(BuildConfig.TARGET == "demo") }
     val ways = signInWays(side, demo)
     // A session the server ended, and another screen's Sign In link, open on Sign In.
     var step by rememberSaveable { mutableStateOf(if (toCounsel) EntryStep.Counsel else if (toClient) EntryStep.SignUp else if (EntryHandOver.takeSignIn() || error != null) openSignIn(ways) else EntryStep.Landing) }
+    // A Google sign-in behind the two choices, not yet taken: leaving them puts it away.
+    var offered by rememberSaveable { mutableStateOf(false) }
+    fun putAway() { if (offered) { offered = false; vm.forgetSignIn() } }
     var closed by remember { mutableStateOf(false) }
+    // REQ-177 D1: google_config's `team`; off or missing, the window is as it was before the team.
+    var teamOn by rememberSaveable { mutableStateOf(false) }
     var google by remember { mutableStateOf(false) }
     var at by rememberSaveable(side) { mutableStateOf(0) }
 
@@ -105,12 +111,38 @@ fun EntryScreen(
         val config = runCatching { ApiClient.get(context).googleConfig() }.getOrNull()
         closed = config?.get("sign_up") == false
         client.closed = closed
+        teamOn = teamOpen(config)
         if (demoSignIn(config, BuildConfig.TARGET)) { demo = true; step = entryStepFor(step, signInWays(side, true)) }
     }
-    LaunchedEffect(state) { if (state is LoginState.Success) onSignedIn() }
+    LaunchedEffect(state) {
+        val r = (state as? LoginState.Success)?.result ?: return@LaunchedEffect
+        // A lead who chose their own area from a sign up goes on with it, as a lead's Google does there.
+        if (r.chosen && r.lead && step == EntryStep.SignUp) { vm.used(); client.adopt(); client.carryOn() }
+        else if (r.chosen && r.lead && step == EntryStep.Counsel) { vm.used(); counsel.adopt(); counsel.carryOn() }
+        else when (afterSignIn(r.door, r.status, side, teamOn, r.chosen)) {
+            AfterSignIn.App -> onSignedIn(join)
+            AfterSignIn.Associate -> {
+                if (join == null) (r.door as Door.Associate).workspace?.let(com.legumlex.client.feature.associate.AssocLanding::set)
+                onTeam(join, true)
+            }
+            AfterSignIn.Offer -> { vm.used(); google = false; offered = true; step = EntryStep.Offer }
+        }
+    }
+    LaunchedEffect(counsel.elsewhere) { counsel.elsewhere?.let { counsel.elsewhere = null; vm.arrived(it) } }
+    LaunchedEffect(client.elsewhere) { client.elsewhere?.let { client.elsewhere = null; vm.arrived(it) } }
+
+    /** A join link from this window. A lead's sign-in goes first: the link is for a junior or clerk. */
+    fun openLink(key: String) {
+        val lead = SessionRole.isLead
+        scope.launch {
+            if (lead) com.legumlex.client.data.auth.AuthRepository(ApiClient.get(context), com.legumlex.client.data.auth.TokenStore(context.applicationContext), context.cacheDir).forget()
+            onTeam(key, lead)
+        }
+    }
 
     fun go(to: EntryStep) {
         if (busy) return
+        if (to != EntryStep.Join && to != EntryStep.Offer) putAway()
         focus.clearFocus()
         vm.clearError()
         vm.changeNumber()
@@ -147,6 +179,12 @@ fun EntryScreen(
     }
     // A lead who came from their app goes straight to where the registration stands.
     LaunchedEffect(Unit) { if (toClient && client.screen == ClientScreen.Intro) client.carryOn() }
+    fun toJoin() { if (join != null) openLink(join) else go(EntryStep.Join) }
+    fun openOwn() {
+        counsel.reset(); vm.clearError(); step = EntryStep.Counsel
+        if (offered) { offered = false; counsel.adopt() }
+        if (SessionRole.isLead) counsel.carryOn()
+    }
     fun openClient() { side = Side.Client; flag.set(side); client.reset(); step = EntryStep.SignUp; if (SessionRole.isLead) client.carryOn() }
     fun signUpBack() = if (step == EntryStep.Counsel) counselBackOne() else clientBackOne()
     val signingUp = step == EntryStep.Counsel || step == EntryStep.SignUp
@@ -166,6 +204,9 @@ fun EntryScreen(
         }
     }
     LaunchedEffect(state) { if (state is LoginState.Error) google = false }
+    LaunchedEffect(vm.startAgain) { if (vm.startAgain) { vm.startAgain = false; step = openSignIn(ways) } }
+    // Backed out of the choice, Google can be asked again.
+    LaunchedEffect(vm.choice) { if (vm.choice != null) google = false }
 
     BackHandler(enabled = step != EntryStep.Landing) {
         if (signingUp) signUpBack()
@@ -205,6 +246,7 @@ fun EntryScreen(
             side = side,
             onSide = { s ->
                 if (s != side && !busy && !counsel.busy && !client.busy) {
+                    putAway()
                     side = s; flag.set(s)
                     if (step == EntryStep.Counsel) { leaveCounsel(); return@EntryShell }
                     if (step == EntryStep.SignUp) { leaveClient(); return@EntryShell }
@@ -247,7 +289,7 @@ fun EntryScreen(
                 counsel, metrics, still, closed, lead = SessionRole.isLead, waiting = google, extra = error,
                 onGoogle = { if (SessionRole.isLead) counsel.carryOn() else googleSignIn(counsel::onGoogle) },
                 onSignIn = { leaveCounsel(openSignIn(ways)) },
-                onClientAccount = ::openClient,
+                onClientAccount = ::openClient, onJoin = { leaveCounsel(EntryStep.Join) }.takeIf { teamOn },
             )
             else if (step == EntryStep.Counsel) CounselRoom(counsel, onBack = ::counselBackOne, onSignIn = { leaveCounsel(openSignIn(ways)) }, onClientAccount = ::openClient)
             if (step == EntryStep.SignUp && client.screen == ClientScreen.Intro) ClientIntroPage(
@@ -255,10 +297,14 @@ fun EntryScreen(
                 onGoogle = { if (SessionRole.isLead) client.carryOn() else googleSignIn(client::onGoogle) },
             )
             else if (step == EntryStep.SignUp) ClientRoom(client, onBack = ::clientBackOne)
-            if (signing && !signingUp) {
+            if (signing && !signingUp && (step == EntryStep.Offer || step == EntryStep.Join)) {
+                if (step == EntryStep.Offer) EntryOffer(::openOwn, ::toJoin, { go(openSignIn(ways)) }, Modifier.fillMaxSize().padding(top = 70.dp))
+                else EntryJoin(::openLink, { go(openSignIn(ways)) }, Modifier.fillMaxSize().padding(top = 70.dp))
+            }
+            else if (signing && !signingUp) {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 // The mockup centres down to 16dp from the room's foot; a short screen keeps clear of the "Ask us" line.
-                val foot = (if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 760) 16.dp else 80.dp) + if (teamOn) 96.dp else 0.dp
+                val foot = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 760) 16.dp else 80.dp
                 EntrySignIn(
                     step, side, ways, vm, mobile, busy, error, google,
                     onWay = { w ->
@@ -270,8 +316,9 @@ fun EntryScreen(
                     },
                     onLogos = { go(EntryStep.Ways) }, still = still,
                     modifier = Modifier.fillMaxSize().padding(top = if (keyboard) 64.dp else 70.dp, bottom = if (keyboard) 0.dp else foot),
-                )
-                if (!keyboard && !demo && teamOn) com.legumlex.client.feature.associate.AssociateLine(onAssociate, Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 86.dp))
+                ) {
+                    if (teamOn && side == Side.Counsel && step == EntryStep.Mobile && mobile.ref == null && vm.unknownNumber) OfferLinks(::openOwn, ::toJoin)
+                }
                 if (!keyboard && !demo) Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).heightIn(min = 48.dp).clickable(enabled = !busy, onClick = onAsk),
                     verticalAlignment = Alignment.CenterVertically,
@@ -282,6 +329,8 @@ fun EntryScreen(
             }
             if (!signingUp) if (BuildConfig.DEBUG) DebugSignIns(vm, busy, onDeskSample, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp).graphicsLayer { alpha = rise.value })
         }
+
+        vm.choice?.let { c -> DoorChoiceScreen(c.choices, busy, error, vm::choose, vm::dropChoice) }
 
         // The splash still on the screen: its dark ground fading off the paper, and its mark on the way to the corner.
         if (glide.value < 1f) {

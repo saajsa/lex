@@ -9,6 +9,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.data.auth.AuthRepository
+import com.legumlex.client.data.auth.Door
+import com.legumlex.client.data.auth.signInAgain
 import com.legumlex.client.data.auth.LoginResult
 import com.legumlex.client.data.auth.SessionEvents
 import com.legumlex.client.data.auth.SignInException
@@ -63,6 +65,39 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private var watch: Job? = null
 
+    /** REQ-177 D1: both a client and a junior or clerk; held in memory only (the ticket lasts 10 minutes). */
+    var choice by mutableStateOf<Door.Choose?>(null)
+        private set
+    /** The mobile asked for has no account to sign in to (the server's `unverified`). */
+    var unknownNumber by mutableStateOf(false)
+        private set
+
+    fun choose(to: String) {
+        val ticket = choice?.ticket ?: return
+        if (_state.value is LoginState.Loading) return
+        viewModelScope.launch {
+            _state.value = LoginState.Loading
+            repo.choose(ticket, to).onFailure {
+                val say = signInAgain(it) ?: return@onFailure
+                // The code behind this ticket is used: not back to its boxes.
+                choice = null; changeNumber(); forgetTyped(); startAgain = true
+                _state.value = LoginState.Error(say)
+                return@launch
+            }.handleResult()
+        }
+    }
+
+    /** The window goes to the page with the ways to sign in, keeping the sentence. */
+    var startAgain by mutableStateOf(false)
+
+    fun dropChoice() { choice = null; clearError() }
+
+    /** The success has been acted on. */
+    fun used() { _state.value = LoginState.Idle }
+
+    /** A Google sign-in that made a lead on the Counsel side, given up. */
+    fun forgetSignIn() { viewModelScope.launch { repo.forget() } }
+
     // Typed secrets: held in memory only (they survive rotation), never written to saved state.
     var email by mutableStateOf("")
     var password by mutableStateOf("")
@@ -103,7 +138,10 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
                     }
                     startWatch(sent.ref)
                 }
-                .onFailure { e -> _state.value = LoginState.Error(e.message ?: "The code could not be sent.") }
+                .onFailure { e ->
+                    unknownNumber = (e as? SignInException)?.error == "unverified"
+                    _state.value = LoginState.Error(e.message ?: "The code could not be sent.")
+                }
         }
     }
 
@@ -195,6 +233,9 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
     }
 
+    /** A sign-up's Google that turned out to be a junior's or clerk's sign-in, or both. */
+    fun arrived(result: LoginResult) = Result.success(result).handleResult()
+
     /** Called by EntryScreen when the user submits the email/password form. */
     fun onEmailLogin(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
@@ -208,7 +249,11 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
     private fun Result<LoginResult>.handleResult() {
-        onSuccess { _state.value = LoginState.Success(it) }
+        onSuccess {
+            val door = it.door
+            if (door is Door.Choose) { choice = door; _state.value = LoginState.Idle }
+            else { choice = null; _state.value = LoginState.Success(it) }
+        }
         onFailure { e ->
             val raw = (e as? SignInException)?.message ?: e.message
             // The core's wording speaks of a "username"; clients sign in by email.
@@ -232,6 +277,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
     fun clearError() {
+        unknownNumber = false
         if (_state.value is LoginState.Error) _state.value = LoginState.Idle
     }
 }

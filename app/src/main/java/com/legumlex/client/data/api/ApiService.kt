@@ -43,7 +43,15 @@ interface ApiService {
         @Field("id_token") idToken: String,
         // Someone with no client account signs in as a lead (owner, 2026-10-20).
         @Field("allow_lead") allowLead: String = "1",
+        // REQ-177 D1: one door for juniors and clerks too; the answer's `role` says which.
+        @Field("allow_associate") allowAssociate: String = "1",
     ): Map<String, Any?>
+
+    /** REQ-177 D1: both a client and an associate: [to] client | workspace. The ticket works once, for 10 minutes. */
+    @FormUrlEncoded
+    @Headers("X-Skip-Auth: 1")
+    @POST("authentication/choose")
+    suspend fun choose(@Field("ticket") ticket: String, @Field("to") to: String): Map<String, Any?>
 
     /** REQ-116 A2, DEBUG BUILDS ONLY (called only behind BuildConfig.DEBUG): a dev host's stand-in for the Google lead sign-in; 404 anywhere else. */
     @FormUrlEncoded
@@ -82,6 +90,7 @@ interface ApiService {
     suspend fun otpVerify(
         @Field("ref") ref: String,
         @Field("code") code: String,
+        @Field("allow_associate") allowAssociate: String = "1",
     ): Map<String, Any?>
 
     // --- Workspaces, profile, registry (as Mylex shows them) ---

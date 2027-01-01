@@ -13,6 +13,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.legumlex.client.data.api.ApiClient
 import com.legumlex.client.data.auth.AuthRepository
+import com.legumlex.client.data.auth.Door
+import com.legumlex.client.data.auth.LoginResult
 import com.legumlex.client.data.auth.SessionRole
 import com.legumlex.client.data.auth.TokenStore
 import com.legumlex.client.feature.counsel.CounselRefused
@@ -169,12 +171,19 @@ class ClientSignUp(app: Application, private val saved: SavedStateHandle) : Andr
 
     // ── the first screen ──
 
+    /** The sign-in was made by the window for this sign up: leaving puts it away. */
+    fun adopt() { mine = true }
+
     /** A lead already signed in: straight to where their registration stands. */
     fun carryOn() = run { check() }
 
+    /** REQ-177 D1: the Google account is a junior's or clerk's: the window takes them on. */
+    var elsewhere by mutableStateOf<LoginResult?>(null)
+
     fun onGoogle(token: String) = run {
         auth.signInWithGoogle(token).onSuccess { r ->
-            if (r.lead) { mine = true; check() } else screen = ClientScreen.Existing
+            if (r.door is Door.Associate || r.door is Door.Choose) elsewhere = r
+            else if (r.lead) { mine = true; check() } else screen = ClientScreen.Existing
         }.onFailure { error = it.message.orEmpty() }
     }
 

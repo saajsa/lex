@@ -12,6 +12,13 @@ import com.legumlex.client.push.PushSetup
 import java.io.File
 import okhttp3.MultipartBody
 
+/** The one workspace a sign-in lands in: set by the entry window, taken once by the team's pages. */
+object AssocLanding {
+    @Volatile private var workspace: Int? = null
+    fun set(clientId: Int) { workspace = clientId }
+    fun take(): Int? = workspace.also { workspace = null }
+}
+
 /** What signing in and out does to this phone. */
 object AssocSession {
     /** Any answer may carry a new `data.token` (a sign-in, a changed mobile): it replaces the one before, and push follows it. */

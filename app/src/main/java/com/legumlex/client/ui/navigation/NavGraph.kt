@@ -154,12 +154,14 @@ fun LegumNavGraph(navController: NavHostController) {
             val loginContext = LocalContext.current
             val loginScope = rememberCoroutineScope()
             EntryScreen(
-                onSignedIn = {
+                onSignedIn = { join ->
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
                         val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext))
                         val home = when { lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         navController.navigate(home) { popUpTo(0) { inclusive = true } }
+                        // A lead's sign-in stays theirs; the link is for somebody with an account or none.
+                        if (join != null && !lead) navController.navigate(Route.Associate.build(join))
                     }
                 },
                 onAsk = { navController.navigate(Route.NewConsultation.build()) },
@@ -170,7 +172,7 @@ fun LegumNavGraph(navController: NavHostController) {
                 },
                 onLeave = { navController.popBackStack() },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
-                onAssociate = { navController.navigate(Route.Associate.build()) },
+                onTeam = { link, fresh -> navController.navigate(Route.Associate.build(link)) { if (fresh) popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Route.Associate.path, arguments = listOf(navArgument(Route.Associate.ARG_LINK) { type = NavType.StringType; nullable = true })) { e ->

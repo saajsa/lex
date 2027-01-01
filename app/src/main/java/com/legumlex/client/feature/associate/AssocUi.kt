@@ -1,5 +1,8 @@
 package com.legumlex.client.feature.associate
 
+import com.legumlex.client.ui.components.DigitBoxes
+import com.legumlex.client.data.team.Code
+import kotlinx.coroutines.delay
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -294,4 +297,26 @@ private fun Stage(label: String, number: String, done: Boolean) {
         }
         Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
     }
+}
+
+/** Seconds counted down from [start]; null stays null. Restarts when [key] changes. */
+@Composable
+fun rememberCountdown(start: Int?, key: Any?): Int? {
+    var left by remember(key) { mutableStateOf(start) }
+    LaunchedEffect(key) { while ((left ?: 0) > 0) { delay(1000); left = (left ?: 1) - 1 } }
+    return left
+}
+
+/** The code's boxes, the SMS after its wait, a new code, and the server's sentences. */
+@Composable
+fun CodeEntry(said: String, code: Code?, sent: Int, typed: String, onTyped: (String) -> Unit, run: Runner, onVerify: () -> Unit, onSms: () -> Unit, onNew: () -> Unit, onBack: () -> Unit, withoutIt: (() -> Unit)? = null) {
+    val wait = rememberCountdown(code?.smsIn, sent)
+    Says(said)
+    DigitBoxes(typed, 6, onTyped, enabled = !run.busy)
+    Refusal(run.error)
+    AssocPrimary("Continue", onVerify, enabled = !run.busy && typed.length == 6)
+    if (wait != null) AssocSecondary(if (wait > 0) "Send It By SMS, In $wait Seconds" else "Send It By SMS", onSms, enabled = !run.busy && wait == 0)
+    AssocSecondary("Send A New Code", onNew, enabled = !run.busy)
+    withoutIt?.let { AssocSecondary("Continue Without It", it, enabled = !run.busy) }
+    AssocSecondary("Back", onBack)
 }

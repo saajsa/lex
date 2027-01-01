@@ -66,6 +66,9 @@ class AuthRepository(
     suspend fun signInWithCode(ref: String, code: String): Result<LoginResult> =
         runAuth { api.otpVerify(ref, code) }
 
+    /** REQ-177 D1: the side chosen by somebody who is both; no second code. */
+    suspend fun choose(ticket: String, to: String): Result<LoginResult> = runAuth { api.choose(ticket, to) }.map { it.copy(chosen = true) }
+
     /**
      * A lead's standing with the firm, asked at each launch: still a lead, a
      * registration with the firm for approval, or opened, in which case the
@@ -164,11 +167,19 @@ class AuthRepository(
         val response = call()
         val data = response["data"] as? Map<*, *>
             ?: error("Server returned no data block")
+        val door = parseDoor(data)
+        // Nothing is stored before the side is chosen.
+        if (door is Door.Choose) return@runCatching LoginResult("", "", null, door)
         val jwt = data["token"] as? String
             ?: error("Server returned no token")
+        if (door is Door.Associate) {
+            @Suppress("UNCHECKED_CAST")
+            replacing(former = { forget() }) { tokens.saveAssociate(data as Map<String, Any?>) }
+            return@runCatching LoginResult("", "", null, door)
+        }
 
         // A lead (no open client account) has no contact: role "lead".
-        val role      = if (data["role"] == "lead") "lead" else "client"
+        val role      = if (door == Door.Lead) "lead" else "client"
         // A fresh sign-in asks where to go again: nothing from an earlier run carries over.
         com.legumlex.client.feature.workspace.WorkspaceSession.clear()
         @Suppress("UNCHECKED_CAST")
@@ -196,7 +207,8 @@ class AuthRepository(
             email   = (data["email"] as? String).orEmpty().ifBlank { typedEmail.orEmpty() },
             name    = data["name"]    as? String ?: "",
             picture = data["picture"] as? String,
-            lead    = role == "lead",
+            door    = door,
+            status  = (data["status"] as? String).orEmpty(),
         )
     }.recoverCatching { throw it.toSignInException() }
 
@@ -220,9 +232,50 @@ data class LoginResult(
     val email: String,
     val name: String,
     val picture: String?,
+    val door: Door = Door.Client,
+    /** A lead's `status`. */
+    val status: String = "",
+    /** Came from the client-or-workspace choice: they have said where to go. */
+    val chosen: Boolean = false,
+) {
     /** Signed in as a lead: no client account, or one awaiting approval. */
-    val lead: Boolean = false,
-)
+    val lead: Boolean get() = door == Door.Lead
+}
+
+/** Where a sign-in's answer leads (`data.role`, reports/req177-api.md section 4). */
+sealed interface Door {
+    data object Client : Door
+    data object Lead : Door
+    /** A junior or clerk; [workspace] the one open workspace to land in, null for Your Workspaces. */
+    data class Associate(val workspace: Int?) : Door
+    data class Choose(val ticket: String, val choices: List<DoorChoice>) : Door
+}
+
+/** [person] and [role] say whose card it is (two people may share a phone); each may be empty. */
+data class DoorChoice(val to: String, val name: String, val say: String, val person: String = "", val role: String = "")
+
+fun parseDoor(data: Map<*, *>): Door = when (data["role"]) {
+    "lead" -> Door.Lead
+    "associate" -> (data["landing"] as? Map<*, *>).let { l -> Door.Associate((l?.get("client_id") as? Number)?.toInt()?.takeIf { l["to"] == "workspace" }) }
+    "choose" -> Door.Choose(
+        data["ticket"] as? String ?: "",
+        (data["choices"] as? List<*>).orEmpty().mapNotNull { c -> (c as? Map<*, *>)?.let { DoorChoice(it["to"] as? String ?: return@mapNotNull null, it["name"] as? String ?: "", it["say"] as? String ?: "", it["person"] as? String ?: "", it["role"] as? String ?: "") } },
+    )
+    else -> Door.Client
+}
+
+/** One phone is one person: the former one is forgotten first, so a kill between the two leaves nobody signed in. */
+suspend fun replacing(former: suspend () -> Unit, store: suspend () -> Unit) { former(); store() }
+
+/**
+ * A failed `choose`: the sentence to sign in again with (the ticket is used or old, or the answer carried no token), or null when the
+ * server was not reached and the card may be tapped again.
+ */
+fun signInAgain(e: Throwable): String? = when {
+    e.cause is java.io.IOException -> null
+    (e as? SignInException)?.code != null -> e.message
+    else -> "Please sign in again."
+}
 
 data class CodeSent(
     val ref: String,

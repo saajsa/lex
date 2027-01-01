@@ -58,14 +58,14 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
     var said by remember { mutableStateOf("") }
     var closedWhy by remember { mutableStateOf<Pair<String, String>?>(null) }
     var associate by remember { mutableStateOf(false) }
+    // A counsel who assists: the list has its own name.
+    var counsel by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         associate = !AssociateStore(context).read().isNullOrBlank()
-        val contact = !TokenStore(context).read().isNullOrBlank()
-        if (start == null) start = when {
-            link != null -> "join/$link"
-            associate || contact -> "workspaces"
-            else -> "signin"
+        counsel = !TokenStore(context).read().isNullOrBlank()
+        if (start == null) {
+            if (link == null && !associate && !counsel) toSignIn() else start = if (link != null) "join/$link" else "workspaces"
         }
     }
     val first = start ?: return Spinner()
@@ -77,8 +77,10 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
     }
     fun signedOut(message: String) {
         scope.launch {
-            AssocSession.forget(context); associate = false; team = null; said = message
-            nav.navigate("signin") { popUpTo(0) { inclusive = true } }
+            AssocSession.forget(context)
+            // The common entry page; a refused sign-in opens on Sign In with its sentence.
+            if (message.isNotBlank()) com.legumlex.client.data.auth.SessionEvents.notice.value = message
+            toSignIn()
         }
     }
 
@@ -128,13 +130,17 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
     LaunchedEffect(inWorkspace, team) { if (inWorkspace && TeamSession.w == null) { if (AssociateStore(context).read().isNullOrBlank()) exit() else toWorkspaces() } }
     DisposableEffect(Unit) { onDispose { AssocSession.leaveIfReading() } }
 
+    // REQ-177 D1: a sign-in that lands in its one open workspace.
+    LaunchedEffect(Unit) { AssocLanding.take()?.let { AssocSession.enter(it); summary { go("home") } } }
+
+    val listName = if (counsel) "Seniors You Assist" else "Your Workspaces"
     val t = team
     val tabs = tabsFor(t?.sees)
     val counselPhoto = rememberPhoto(t?.takeIf { it.photo }?.let { "counsel:${it.clientId}" }) { ApiClient.team(context).counselPhoto(t!!.clientId) }
     val bar = inWorkspace && here != "order/{case}/{order}?title={title}" && here != "sheet/{date}"
     val head: @Composable () -> Unit = {
         TopHead("View Only Workspace Of", t?.counsel.orEmpty(), counselPhoto, trailing = {
-            IconButton({ toWorkspaces() }) { Icon(Icons.Outlined.SwapHoriz, "Your Workspaces", tint = com.legumlex.client.ui.theme.Lex.colors.foreground) }
+            IconButton({ toWorkspaces() }) { Icon(Icons.Outlined.SwapHoriz, listName, tint = com.legumlex.client.ui.theme.Lex.colors.foreground) }
         })
     }
     val backHead: @Composable () -> Unit = { TopHead("View Only Workspace Of", t?.counsel.orEmpty(), counselPhoto, onBack = { nav.popBackStack() }) }
@@ -144,16 +150,17 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 NavHost(nav, startDestination = first) {
-                    composable("signin") { AssocSignIn(signedIn = { associate = true; said = ""; toWorkspaces() }, openJoin = { go("join/$it") }, back = toSignIn) }
                     composable("join/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
                         val leave = { if (!nav.popBackStack()) exit() }
-                        AssocJoin(e.arguments?.getString("key").orEmpty(), exit = leave, signIn = toSignIn,
+                        val key = e.arguments?.getString("key").orEmpty()
+                        AssocJoin(key, exit = leave, signIn = toSignIn,
+                            withAccount = { com.legumlex.client.feature.auth.EntryHandOver.wantJoin(key); com.legumlex.client.feature.auth.EntryHandOver.wantSignIn(); toSignIn() },
                             profile = { go("profile") }, workspaces = { toWorkspaces() })
                     }
                     composable("workspaces") {
                         // Read again: an application made here signed the person in.
                         LaunchedEffect(Unit) { associate = TokenStore(context).read().isNullOrBlank() && !AssociateStore(context).read().isNullOrBlank() }
-                        AssocWorkspaces(said, enter = { said = ""; enter(it) }, closed = { closedWhy = it.counsel to it.say.ifBlank { it.why }; go("closed") },
+                        AssocWorkspaces(listName, said, enter = { said = ""; enter(it) }, closed = { closedWhy = it.counsel to it.say.ifBlank { it.why }; go("closed") },
                             profile = { go("profile") }, askMobile = { go("details?ask=true") },
                             signOut = { scope.launch { AssocSession.signOut(context); signedOut("") } ; Unit }.takeIf { associate }, exit = exit)
                     }
@@ -161,7 +168,7 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
                         Page(head = { TopHead("Workspace Of", closedWhy?.first.orEmpty(), showPhoto = false, onBack = { nav.popBackStack() }) }) {
                             Title("Not Open At The Moment")
                             Note("", closedWhy?.second.orEmpty())
-                            AssocSecondary("Your Workspaces", { nav.popBackStack() })
+                            AssocSecondary(listName, { nav.popBackStack() })
                         }
                     }
                     composable("home") { t?.let { AssocHome(it, head, { id -> go("case/$id") }, { go("cases") }, { go("alerts") }) } ?: Spinner() }

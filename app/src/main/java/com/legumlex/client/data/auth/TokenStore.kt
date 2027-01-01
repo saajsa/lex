@@ -41,6 +41,13 @@ class TokenStore(private val context: Context) {
         SessionRole.set(role, status)
     }
 
+    /** REQ-177: a junior's or clerk's sign-in (their own store). A former associate goes first, as does a contact's token. */
+    suspend fun saveAssociate(data: Map<String, Any?>) {
+        com.legumlex.client.feature.associate.AssocSession.forget(context)
+        clear()
+        com.legumlex.client.feature.associate.AssocSession.keep(context, data)
+    }
+
     /** Puts the stored role into SessionRole; the splash calls it before routing. */
     suspend fun loadRole() {
         val p = context.dataStore.data.first()

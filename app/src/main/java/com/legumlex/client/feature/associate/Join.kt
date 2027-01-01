@@ -70,7 +70,7 @@ fun rememberPickers(onPicked: (Uri) -> Unit): Triple<() -> Unit, () -> Unit, () 
 
 /** Applying from a join link (mocks 19 to 31): the step, and the steps drawn as dashes, are the server's. */
 @Composable
-fun AssocJoin(key: String, exit: () -> Unit, signIn: () -> Unit, profile: () -> Unit, workspaces: () -> Unit) {
+fun AssocJoin(key: String, exit: () -> Unit, signIn: () -> Unit, withAccount: () -> Unit, profile: () -> Unit, workspaces: () -> Unit) {
     val context = LocalContext.current
     val api = remember { ApiClient.team(context) }
     val run = rememberRunner()
@@ -154,7 +154,7 @@ fun AssocJoin(key: String, exit: () -> Unit, signIn: () -> Unit, profile: () -> 
                 f["roles"].list().forEach { r -> WizardChoice(r["name"].str(), pick == r["role"], r["say"].str()) { pick = r["role"].str() } }
                 Refusal(run.error)
                 AssocPrimary("Continue", { send("role", mapOf("role" to pick)) }, enabled = !run.busy && pick.isNotBlank())
-                if (v.withCounselAccount) Says("") else Link("Have a Counsel account?", "Sign In With It", signIn)
+                if (v.withCounselAccount) Says("") else Link("Have a Counsel account?", "Sign In With It", withAccount)
             }
             "email" -> {
                 var email by rememberSaveable { mutableStateOf("") }
@@ -170,7 +170,7 @@ fun AssocJoin(key: String, exit: () -> Unit, signIn: () -> Unit, profile: () -> 
                     }
                 }, enabled = !run.busy)
                 Says(said)
-                Link("Have a Counsel account?", "Sign In With It", signIn)
+                Link("Have a Counsel account?", "Sign In With It", withAccount)
             }
             "code" -> {
                 var code by rememberSaveable { mutableStateOf("") }
@@ -231,10 +231,13 @@ fun AssocJoin(key: String, exit: () -> Unit, signIn: () -> Unit, profile: () -> 
                     AssocPrimary("Continue", { send("mobile", mapOf("do" to "verify", "code" to code)) }, enabled = !run.busy && code.length == 6)
                     if (wait != null) AssocSecondary(if (wait > 0) "Send It By SMS, In $wait Seconds" else "Send It By SMS", { send("mobile", mapOf("do" to "sms")) }, enabled = !run.busy && wait == 0)
                 } else {
+                    // No code can be sent just now: the server's sentence, and the application waits here.
+                    val cannot = f["can_send"] == false
+                    if (cannot) Says(f["say"].str())
                     Refusal(run.error)
-                    AssocPrimary("Send Me A Code", { send("mobile", mapOf("do" to "code")) }, enabled = !run.busy)
+                    AssocPrimary(if (cannot || run.error != null) "Try Again" else "Send Me A Code", { send("mobile", mapOf("do" to "code")) }, enabled = !run.busy)
                 }
-                if (f["may_wait"] == true) AssocSecondary("Later", { send("mobile", mapOf("do" to "later")) }, enabled = !run.busy)
+                AssocSecondary("Back", back)
                 Says("You can sign in with this number too.")
             }
             "cv" -> {
