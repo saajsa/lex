@@ -58,9 +58,11 @@ sealed class Route(val path: String) {
 
     // The advocate's Daily Board (REQ-008): reached from Home and More, only
     // for an account the server gives the board.
-    data object BoardCase     : Route("board/cases/{caseId}") {
+    data object BoardCase     : Route("board/cases/{caseId}?order={order}") {
         const val ARG = "caseId"
-        fun build(id: Int) = "board/cases/$id"
+        /** REQ-178: the order to show and mark; 0 for none. */
+        const val ARG_ORDER = "order"
+        fun build(id: Int, order: Int = 0) = "board/cases/$id" + (if (order > 0) "?order=$order" else "")
     }
     data object BoardCredits  : Route("board/credits")
     /** REQ-118: the Counsel plan, reached from Credits (See Plans). */

@@ -115,6 +115,8 @@ class ClientFcmService : MessagingService() {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_OTHER_ACCOUNT, "1")
+            // REQ-178: kept so the alert opens once its own account is signed in. No data URI here: it would open in this session.
+            m.data.forEach { (k, v) -> putExtra(k, v) }
         }
         val pi = PendingIntent.getActivity(applicationContext, notificationId(m), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(applicationContext, PushSetup.channelFor(m.data))
@@ -129,8 +131,9 @@ class ClientFcmService : MessagingService() {
      * the existing navDeepLink registrations.
      */
     private fun buildDeepLinkUri(data: Map<String, String>): Uri? {
-        // A counsel push carries a board route ("board" or "board/cases/{id}").
-        if (data["workspace"] == "counsel") return Uri.parse(com.legumlex.client.feature.board.counselDeepLink(data["route"]))
+        // REQ-178: a counsel tap carries no URI: MainActivity builds it from the extras and opens it once. A URI here is also followed by
+        // NavHost itself, which restarts the task for a notification's intent, and the alert was then handled twice.
+        if (data["workspace"] == "counsel") return null
         return when (data["route"]) {
             "consultation" -> data["consultation_id"]
                 ?.takeIf { it.isNotBlank() }

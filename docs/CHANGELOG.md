@@ -14,6 +14,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 Prepared as 0.9.6 on 28 December, which was never uploaded; everything below goes out in 0.9.7.
 
 - Orders are shown only with their hearings (and under Orders On The File), no longer in a case's Docket. In Documents they are in a group of their own (REQ-159).
+- A New Order alert (the phone's notification or the Alerts list) opens the case at that order, marked, with its price; nothing is charged before a press. A tapped alert also waits for the sign-in or for its own account, and reads itself, so the bell goes down (REQ-178).
+- An order the platform already holds asks "Open This Order?" with the button "Open" (REQ-178).
+- Fetch Again From Court is not offered on a kept order that has nothing to charge for, as on the website (REQ-178).
 
 ### Changed
 - In the Cases list one tap opens the case; the card no longer unfolds and the Open Case button is gone (REQ-164).

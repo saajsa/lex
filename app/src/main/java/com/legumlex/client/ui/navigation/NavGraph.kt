@@ -444,7 +444,7 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.board.BoardAlertsScreen(startOnEye = com.legumlex.client.feature.board.isEyeTab(entry.arguments?.getString("tab")), onOpen = { t ->
                 when (t) {
                     com.legumlex.client.feature.board.AlertTarget.Today -> navController.navigateTab(Route.CounselCalendar.path)
-                    is com.legumlex.client.feature.board.AlertTarget.Case -> navController.navigate(Route.BoardCase.build(t.id))
+                    is com.legumlex.client.feature.board.AlertTarget.Case -> navController.navigate(Route.BoardCase.build(t.id, t.order))
                     com.legumlex.client.feature.board.AlertTarget.Credits -> navController.navigateTab(Route.BoardCredits.path)
                     com.legumlex.client.feature.board.AlertTarget.Profile -> navController.navigate(Route.Profile.path) { launchSingleTop = true }
                 }
@@ -466,12 +466,16 @@ fun LegumNavGraph(navController: NavHostController) {
         composable(Route.Upgrade.path) { com.legumlex.client.feature.board.UpgradeScreen() }
         composable(
             Route.BoardCase.path,
-            arguments = listOf(navArgument(Route.BoardCase.ARG) { type = NavType.IntType }),
-            deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/case/{${Route.BoardCase.ARG}}" }),
+            arguments = listOf(
+                navArgument(Route.BoardCase.ARG) { type = NavType.IntType },
+                navArgument(Route.BoardCase.ARG_ORDER) { type = NavType.IntType; defaultValue = 0 },
+            ),
+            deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/case/{${Route.BoardCase.ARG}}?order={${Route.BoardCase.ARG_ORDER}}" }),
         ) { entry ->
             val caseId = entry.arguments?.getInt(Route.BoardCase.ARG) ?: 0
             com.legumlex.client.feature.board.BoardCaseScreen(
                 caseId    = caseId,
+                targetOrder = entry.arguments?.getInt(Route.BoardCase.ARG_ORDER) ?: 0,
                 onBack    = { navController.popBackStack() },
                 onCredits = { navController.navigate(Route.BoardCredits.path) },
                 onOpenOrder = { oid, title -> navController.navigate(Route.BoardOrder.build(caseId, oid, title)) },

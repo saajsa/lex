@@ -102,6 +102,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // intent's data URI against composables' registered deepLinks.
     var handledKey by remember { mutableStateOf<Int?>(null) }
     var workspaceKey by remember { mutableStateOf<Int?>(null) }
+    var switchKey by remember { mutableStateOf<Int?>(null) }
+    val readScope = androidx.compose.runtime.rememberCoroutineScope()
+    val appContextForPush = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val pushMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
     LaunchedEffect(deepLinkIntent, currentRoute, pushMode) {
         if (deepLinkIntent == null) return@LaunchedEffect
@@ -109,10 +112,22 @@ private fun AppShell(deepLinkIntent: Intent?) {
         if (k == handledKey) return@LaunchedEffect
         // A push says which workspace it is for: open it there through the same rules as the chooser, never a silent swap.
         // REQ-087 A4: a push for another account of this phone opens the account switcher, never this session.
-        if (deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null) {
-            handledKey = k
-            com.legumlex.client.push.AccountSwitchRequest.ask()
-            return@LaunchedEffect
+        // REQ-178: a counsel alert is kept until its own account is the signed-in one (after a switch, or a sign-in), then opened.
+        val counselPush = deepLinkIntent.getStringExtra("workspace") == "counsel"
+        val to = deepLinkIntent.getStringExtra("contact_id")
+        val other = deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null
+        if (other || counselPush) {
+            val account = com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey()
+            // Without a named contact there is nothing to wait for.
+            if (other && (!counselPush || to.isNullOrBlank())) {
+                handledKey = k
+                com.legumlex.client.push.AccountSwitchRequest.ask()
+                return@LaunchedEffect
+            }
+            if (!com.legumlex.client.feature.workspace.alertForAccount(to, account)) {
+                if (switchKey != k && account != "guest") { switchKey = k; com.legumlex.client.push.AccountSwitchRequest.ask() }
+                return@LaunchedEffect
+            }
         }
         if (k != workspaceKey) {
             workspaceKey = k
@@ -133,9 +148,20 @@ private fun AppShell(deepLinkIntent: Intent?) {
             }
         }
         // REQ-087 A5: the link itself waits until Splash has settled the workspace.
-        when (com.legumlex.client.feature.workspace.linkHold(currentRoute, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value)) {
+        when (com.legumlex.client.feature.workspace.linkHold(currentRoute, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value, keep = counselPush && !to.isNullOrBlank())) {
             com.legumlex.client.feature.workspace.LinkHold.Wait -> return@LaunchedEffect
-            com.legumlex.client.feature.workspace.LinkHold.Go -> if (deepLinkIntent.data != null) navController.handleDeepLink(deepLinkIntent)
+            com.legumlex.client.feature.workspace.LinkHold.Go -> {
+                // REQ-178: a counsel tap is followed here only, by a bare intent: the notification's own flags would restart the task.
+                val uri = deepLinkIntent.data ?: if (counselPush) android.net.Uri.parse(com.legumlex.client.feature.board.counselDeepLink(
+                    deepLinkIntent.getStringExtra("route"), deepLinkIntent.getStringExtra("order_id"))) else null
+                if (uri != null) navController.handleDeepLink(if (counselPush) Intent().setData(uri) else deepLinkIntent)
+                // REQ-178: opening the alert reads it; the server's answer sets the bell.
+                val row = deepLinkIntent.getStringExtra(com.legumlex.client.feature.board.PUSH_ALERT_ROW)?.toIntOrNull() ?: 0
+                if (counselPush && row > 0) {
+                    val hub = com.legumlex.client.feature.board.BoardHub
+                    readScope.launch { com.legumlex.client.feature.board.BoardRepository(appContextForPush).markAlertsRead(listOf(row)).onSuccess { hub.setAlertsUnread(it) } }
+                }
+            }
             com.legumlex.client.feature.workspace.LinkHold.Drop -> Unit
         }
         handledKey = k

@@ -35,6 +35,13 @@ class RefetchOrderTest {
         listOf(refetchLine(9), refetchQuestion(9)).forEach { assertFalse(it.contains("—")); assertFalse(it.contains("ertified")) }
     }
 
+    @Test fun notOfferedWhereItsPriceIsNothing() {
+        val free = mapOf("included" to true, "credits" to 0.0, "label" to "No Charge")
+        assertFalse(offerAgain(parseCourtOrder(kept + ("price" to free))))
+        assertTrue(offerAgain(parseCourtOrder(kept))) // an older server, no price
+        assertTrue(offerAgain(parseCourtOrder(kept + ("price" to mapOf("credits" to 9.0, "label" to "9 Credits")))))
+    }
+
     @Test fun theLegendSaysHowToFetchAgain() {
         assertTrue(LEGEND.single { it == Sym.OrderKept }.line.endsWith("Press and hold a kept order to fetch it again from the court."))
     }

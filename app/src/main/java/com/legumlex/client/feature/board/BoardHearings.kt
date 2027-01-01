@@ -1,5 +1,16 @@
 package com.legumlex.client.feature.board
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -168,6 +179,16 @@ internal fun fetchAsk(o: BoardOrder, orderCost: Int?): Int? {
     return o.cost.takeIf { it > 0 } ?: orderCost?.takeIf { it > 0 }
 }
 
+/** REQ-178: the confirm's title and button: a held order is opened, not fetched from the court. */
+internal fun orderQuestion(o: BoardOrder): Pair<String, String> = if (o.held) "Open This Order?" to "Open" else "Fetch This Order?" to "Fetch"
+
+/** The price an alert's order shows on its card ("Included", "9 Credits"); null once it is paid for, or with no price to say. */
+internal fun orderPriceLine(o: BoardOrder, orderCost: Int?): String? =
+    if (o.fetched) null else o.price?.label?.takeIf { it.isNotBlank() } ?: fetchAsk(o, orderCost)?.let(::creditsTitle)
+
+/** Fetch Again is offered on a kept copy, and not where its price is nothing (the web's rule: it would bring nothing new). */
+internal fun offerAgain(o: BoardOrder): Boolean = o.fetched && o.price?.credits != 0
+
 private val SPOKEN_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 /** What a screen reader says for a card: date, bold line, status. */
@@ -187,6 +208,7 @@ internal fun HearingsSection(
     r: CaseRecord, hc: HighCourtCase?, hasCnr: Boolean, readLabel: String, onRead: (() -> Unit)?, enabled: Boolean,
     onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, onAgain: (BoardOrder) -> Unit, fetchingId: Int? = null,
     nextDate: String? = null, mark: Sym? = null, moved: Boolean = false, disposed: Boolean = false,
+    target: Int = 0, orderCost: Int? = null,
 ) {
     val rows = hearingRows(r, hc, nextDate, BoardDates.today(), moved)
     val pending = awaitingApproval()
@@ -204,7 +226,7 @@ internal fun HearingsSection(
         ) {
             rows.forEach { row ->
                 row.badge?.let { JudgeBadge(it) }
-                HearingCard(row, mark, enabled, fetchingId, pending, onOpen, onGet, onAgain)
+                HearingCard(row, mark, enabled, fetchingId, pending, onOpen, onGet, onAgain, row.orders.firstOrNull { it.id == target }, orderCost)
             }
         }
     }
@@ -233,13 +255,29 @@ private fun JudgeBadge(judge: String) {
 }
 
 /** One hearing, drawn as the diary's card: the status edge, the date column, a rule, the words, and the orders plain at the right. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun HearingCard(
     row: HearingRow, mark: Sym?, enabled: Boolean, fetchingId: Int?, pending: Boolean,
     onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, onAgain: (BoardOrder) -> Unit,
+    /** REQ-178: the alert's order, when it is one of this card's: scrolled to, marked for a moment, its price said. */
+    target: BoardOrder? = null, orderCost: Int? = null,
 ) {
     val lit = row.lit
+    val view = remember { BringIntoViewRequester() }
+    // Saved, so coming back from the viewer does not scroll or mark again.
+    var shownOnce by rememberSaveable { mutableStateOf(false) }
+    var marked by remember { mutableStateOf(false) }
+    LaunchedEffect(target?.id) {
+        if (target == null || shownOnce) return@LaunchedEffect
+        marked = true
+        delay(100) // the card is placed first, else there is nothing to scroll to
+        view.bringIntoView()
+        delay(2_500)
+        marked = false
+        shownOnce = true
+    }
+    val markColor = Lex.colors.foreground
     val ink = if (lit) Lex.colors.foreground else Lex.colors.mutedForeground
     val statusColor = when (row.tone) {
         HearingTone.Green -> Lex.colors.success.solid
@@ -249,7 +287,8 @@ private fun HearingCard(
     val edge = edgeColor(row.edge)
     val rule = Lex.colors.border
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(8.dp))
+            .border(2.dp, if (marked) markColor else Color.Transparent, RoundedCornerShape(8.dp))
             .background(if (lit) Lex.colors.card else lerp(Lex.colors.card, Lex.colors.background, 0.6f))
             .drawBehind {
                 drawRect(edge, size = Size(EDGE_W.toPx(), size.height))
@@ -270,6 +309,9 @@ private fun HearingCard(
             }
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 4.dp)) {
                 Text(row.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                target?.let { orderPriceLine(it, orderCost) }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
+                }
                 row.status?.let { status ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val line = buildAnnotatedString {
@@ -305,7 +347,7 @@ private fun OrderIcon(
         else -> Icons.Outlined.FileDownload
     }
     val tint = if (orderMark(o) == Sym.OrderKept) Lex.colors.success.solid else Lex.colors.foreground
-    val again = o.fetched && enabled
+    val again = offerAgain(o) && enabled
     Box(
         Modifier.size(48.dp).combinedClickable(
             enabled = !busy && (enabled || o.fetched), role = Role.Button,

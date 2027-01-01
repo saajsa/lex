@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOpenOrder: (Int, String) -> Unit = { _, _ -> }, onNextCase: (Int) -> Unit = {}) {
+fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOpenOrder: (Int, String) -> Unit = { _, _ -> }, onNextCase: (Int) -> Unit = {}, targetOrder: Int = 0) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val scope = rememberCoroutineScope()
@@ -212,7 +212,8 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                         val credits = fetchAsk(o, orderCost)
                         if (credits == null) fetchOrder(caseId, o) else asking = o to credits
                     },
-                    onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } })
+                    onAgain = { o -> if (live && !busy && !getter.fetching) { refusal = null; refetching = o } },
+                    target = targetOrder, orderCost = orderCost)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -232,9 +233,9 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
     asking?.let { (o, credits) ->
         AlertDialog(
             onDismissRequest = { asking = null },
-            title = { Text("Fetch This Order?") },
+            title = { Text(orderQuestion(o).first) },
             text = { Text("This costs ${creditsLabel(credits)}.") },
-            confirmButton = { TextButton({ asking = null; fetchOrder(caseId, o) }) { Text("Fetch", color = Lex.colors.foreground) } },
+            confirmButton = { TextButton({ asking = null; fetchOrder(caseId, o) }) { Text(orderQuestion(o).second, color = Lex.colors.foreground) } },
             dismissButton = { TextButton({ asking = null }) { Text("Cancel", color = Lex.colors.foreground) } },
             containerColor = Lex.colors.card,
         )

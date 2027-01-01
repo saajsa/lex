@@ -45,27 +45,28 @@ import com.legumlex.client.ui.theme.Lex
 
 // REQ-038 038.1: counsel alerts (the morning digest, a moved date), as pushes and as the Alerts list (GET board/alerts).
 
-data class BoardAlert(val id: Int, val kind: String, val ref: String, val title: String, val body: String, val route: String, val at: String, val read: Boolean = true)
+data class BoardAlert(val id: Int, val kind: String, val ref: String, val title: String, val body: String, val route: String, val at: String, val read: Boolean = true, val orderId: Int = 0)
 
 internal fun parseAlerts(d: Map<String, Any?>): List<BoardAlert> = d["items"].list().map {
-    BoardAlert(it["id"].int(), it["kind"].str(), it["ref"].str(), it["title"].str(), it["body"].str(), it["data"].map()["route"].str().ifBlank { "board" }, it["at"].str(), it["read"] != false)
+    BoardAlert(it["id"].int(), it["kind"].str(), it["ref"].str(), it["title"].str(), it["body"].str(), it["data"].map()["route"].str().ifBlank { "board" }, it["at"].str(), it["read"] != false, it["data"].map()["order_id"].int())
 }
 
 /** Where an alert's route leads in the app: the board's Today, or one case. */
 sealed interface AlertTarget {
     data object Today : AlertTarget
-    data class Case(val id: Int) : AlertTarget
+    /** REQ-178: [order] is the new order the alert is about; 0 for the case alone. */
+    data class Case(val id: Int, val order: Int = 0) : AlertTarget
     /** REQ-087 A8: a credits alert opens Credits; a rejected registration opens Profile. */
     data object Credits : AlertTarget
     data object Profile : AlertTarget
 }
 
 /** "board" is Today; "board/cases/{id}" is that case; anything else is Today (the board is still the right place). */
-internal fun alertTarget(route: String?): AlertTarget {
+internal fun alertTarget(route: String?, order: Int = 0): AlertTarget {
     val r = route?.trim()?.removePrefix("/")
     val id = r?.let { Regex("^board/cases/(\\d+)$").find(it)?.groupValues?.get(1)?.toIntOrNull() }
     return when {
-        id != null && id > 0 -> AlertTarget.Case(id)
+        id != null && id > 0 -> AlertTarget.Case(id, order.coerceAtLeast(0))
         r == "board/credits" -> AlertTarget.Credits
         r == "profile" -> AlertTarget.Profile
         else -> AlertTarget.Today
@@ -73,12 +74,15 @@ internal fun alertTarget(route: String?): AlertTarget {
 }
 
 /** The deep link a counsel push opens (matched by the NavGraph's counsel deep links). */
-internal fun counselDeepLink(route: String?): String = when (val t = alertTarget(route)) {
+internal fun counselDeepLink(route: String?, order: String? = null): String = when (val t = alertTarget(route, order?.toIntOrNull() ?: 0)) {
     AlertTarget.Today -> "legumlex://counsel/today"
-    is AlertTarget.Case -> "legumlex://counsel/case/${t.id}"
+    is AlertTarget.Case -> "legumlex://counsel/case/${t.id}" + (if (t.order > 0) "?order=${t.order}" else "")
     AlertTarget.Credits -> "legumlex://counsel/credits"
     AlertTarget.Profile -> "legumlex://profile"
 }
+
+/** REQ-178: the push's key for the alert's row id, the one board/alerts/read takes. */
+const val PUSH_ALERT_ROW = "alert_row_id"
 
 /** REQ-087 A6: the server's unread count of the alerts (GET board/alerts, data.unread). */
 internal fun parseUnread(d: Map<String, Any?>): Int = d["unread"].int().coerceAtLeast(0)
@@ -161,7 +165,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
             list == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground) } }
             list.isEmpty() -> item { Text("No Alerts", Modifier.fillMaxWidth().padding(24.dp), style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             else -> uniqueItems(list, { it.id }) { a ->
-                LexCard(onClick = { onOpen(alertTarget(a.route)) }) {
+                LexCard(onClick = { onOpen(alertTarget(a.route, a.orderId)) }) {
                   androidx.compose.foundation.layout.Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     androidx.compose.material3.Icon(alertIcon(a.kind), contentDescription = null, tint = Lex.colors.mutedForeground)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -83,6 +83,8 @@ data class BoardOrder(
     val pages: Int?, val size: Int?, val fetchedAt: String?,
     /** REQ-144, additive: the price while plans are on; a file the court doesn't show; one file for two orders. */
     val price: Price? = null, val courtHides: Boolean = false, val oneFile: Boolean = false, val copyId: Int? = null,
+    /** REQ-178: the platform has the file although this counsel has not opened it. */
+    val held: Boolean = false,
 ) {
     /** Kept on the platform: free to open. */
     /** The order whose kept copy is opened: another one's when the court gives one file for both. */
@@ -107,6 +109,7 @@ internal fun parseCourtOrder(m: Map<String, Any?>) = BoardOrder(
     state = m["state"].str().takeIf { it in setOf("available", "on_file", "signed", "encrypted") } ?: "available",
     cost = m["cost"].int(), pages = m["pages"].intOrNull(), size = m["size"].intOrNull(), fetchedAt = m["fetched_at"].strOrNull(),
     price = parsePrice(m["price"]), courtHides = m["court_hides"] == true, oneFile = m["one_file"] == true, copyId = m["copy_id"].intOrNull(),
+    held = m["held"] == true,
 )
 
 /** A second order of the same file takes the kept state of the one that holds the copy, as the web does. */
