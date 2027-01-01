@@ -417,3 +417,6 @@ Supersedes the year labels and order numbers of REQ-163 B and the Watch switch o
 - Connected cases (`BoardConnected.kt`): `high_court.connected` [type, number, year, cnr, last_order_on, case_id, application (optional, else type starting CM)]; none for held or names-hidden. Arrow opens the counsel's case; plus opens Add By Case Number (High Court) with the number filled in, price before the find. Tests: `HearingsTest`, `CaseHeadTest`.
 - Court text (purpose, next purpose, High Court list + " List", stage, category) is shown through `partyName()`, the same rule as the server's. REQ-165: the workspace names "the court", never eCourts or a website; CNR, myCases.txt and add-by-hand instructions keep the name.
 - New Order alerts (REQ-178, 2027-01-01): `order_id` opens the case at that order (`?order=` on the case route), marked, with its price. A counsel push waits for the sign-in or its own account, and marks itself read by `PUSH_ALERT_ROW`. `held` orders ask "Open This Order?". Tests: `AlertOrderTest`.
+
+## Team, counsel (REQ-177, 0.9.8)
+feature/team/counsel: Team tab (only while board/summary has `team.on`, in place of Upgrade), person pages, CV viewer, Hide From Juniors And Clerks on the case page. API and models in data/team. Photos in memory, CV in cache/board.

@@ -186,6 +186,24 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
                         answering = NeedsEye(x.id, x.cnr, x.caseNo, x.title, x.ecourtsDate, x.nextDate) to DateAnswer.EcourtsRight
                     }
                 }
+                // REQ-177: the holder keeps this case from juniors and clerks (the field is there only while the team is on).
+                x.hiddenFromTeam?.let { hidden ->
+                    LexCard {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Hide From Juniors And Clerks", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Lex.colors.foreground)
+                            LexToggle(hidden, live && !busy, "Hide From Juniors And Clerks") {
+                                busy = true; refusal = null
+                                scope.launch {
+                                    com.legumlex.client.data.team.teamCall { com.legumlex.client.data.api.ApiClient.team(context).hideCase(x.id, if (hidden) 0 else 1) }
+                                        .onSuccess { d -> c = x.copy(hiddenFromTeam = d["hidden_from_team"] == true) }
+                                        .onFailure { refusal = com.legumlex.client.data.team.teamError(it).say }
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
+                    if (hidden) NoteLine("While this is on, your juniors and clerks don't see this case anywhere.")
+                }
                 // The quick actions (owner, 20 Dec 2026) as symbols; Update and Details are in the card's cutout (REQ-164).
                 val hc = x.highCourt
                 CaseQuickActions(listOfNotNull(
@@ -444,6 +462,7 @@ internal val CASES_START = CaseQuery(filter = "ongoing")
 @Composable
 fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     val context = LocalContext.current
+    val viewOnly = LocalViewOnly.current
     val repo = remember { BoardRepository(context) }
     // Kept across opening a case and coming back: the search, segment, filters, page and the scroll.
     val m: CasesListModel = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -479,9 +498,11 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     ) {
         // Owner, 23 Nov 2026: one +, and the rest in ⋮.
         item {
-            PageHeader(eyebrow = "Your Diary", title = "Cases", actions = {
+            PageHeader(eyebrow = if (viewOnly) "View Only" else "Your Diary", title = "Cases", actions = if (viewOnly) null else {
+                {
                 PlainIcon(Icons.Outlined.Add, "Add By Case Number") { byNumber = true }
                 OverflowMenu(listOf("Folders And Tags" to { managing = true }, "What The Symbols Mean" to { legend = true }))
+                }
             })
         }
         item {

@@ -123,7 +123,13 @@ object BoardHub {
     val eye: StateFlow<Int> = _eye.asStateFlow()
     fun setEye(n: Int) { _eye.value = n.coerceAtLeast(0) }
 
-    fun clear() { _alertsUnread.value = 0; _eye.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _wallFlag.value = false; _chosen.value = null; seenToday = null }
+    /** REQ-177: the Team button's count follows the Team as last read. */
+    fun setTeamWaiting(n: Int) {
+        val yes = _access.value as? BoardAccess.Yes ?: return
+        if (yes.summary.teamWaiting != null) _access.value = BoardAccess.Yes(yes.summary.copy(teamWaiting = n))
+    }
+
+    fun clear() { com.legumlex.client.feature.team.counsel.TeamPhotos.clear(); _alertsUnread.value = 0; _eye.value = 0; _paused.value = false; _pausedMessage.value = null; _unreachable.value = false; _access.value = BoardAccess.Unknown; _chip.value = null; _notice.value = null; _view.value = CreditView.UNKNOWN; _wallFlag.value = false; _chosen.value = null; seenToday = null }
 
     fun set(summary: BoardSummary) { _unreachable.value = false; _access.value = BoardAccess.Yes(summary); _notice.value = summary.account; setView(summary.creditView) }
 

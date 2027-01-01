@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,7 +43,9 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 // (owner, 2026-10-20). The current tab is its filled glyph with a dot under it.
 @Composable
 fun LegumBottomBar(navController: NavHostController, lead: Boolean = false, counsel: Boolean = false) {
-    val tabs = if (lead) leadTabs else if (counsel) counselTabs else bottomTabs
+    // REQ-177: null (the team is off) keeps Upgrade in the fourth place.
+    val teamWaiting = (com.legumlex.client.feature.board.BoardHub.access.collectAsState().value as? com.legumlex.client.feature.board.BoardAccess.Yes)?.summary?.teamWaiting
+    val tabs = if (lead) leadTabs else if (!counsel) bottomTabs else if (teamWaiting == null) counselTabs else counselTabs.dropLast(1) + teamTab
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     // The tab a screen belongs to is the last tab root on the back stack (a
@@ -65,6 +68,7 @@ fun LegumBottomBar(navController: NavHostController, lead: Boolean = false, coun
                 navController.navigate(Route.BoardSheet.build(com.legumlex.client.feature.board.BoardHub.chosen.value ?: com.legumlex.client.feature.board.BoardDates.api(com.legumlex.client.feature.board.BoardDates.today()), Route.BoardSheet.OWN, "Cause List"))
             },
             tabOf = { r -> tab(r) },
+            teamWaiting = teamWaiting,
         )
         return
     }
@@ -272,8 +276,35 @@ private val CounselBarShape = object : androidx.compose.ui.graphics.Shape {
     }
 }
 
+/** REQ-177: the bar of a workspace read by a junior or clerk: the counsel's shape, with the tabs the server allows. */
 @Composable
-private fun CounselBar(isOn: (Route) -> Boolean, onTab: (Route) -> Unit, onPrint: () -> Unit, tabOf: (Route) -> BottomTab) {
+fun AssociateBar(left: List<Triple<ImageVector, String, Boolean>>, right: List<Triple<ImageVector, String, Boolean>>, onTab: (String) -> Unit, onPrint: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().padding(start = CounselBarMargin, end = CounselBarMargin, bottom = CounselBarMargin).height(CounselBarHeight + CounselOverhang)) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(CounselBarHeight).background(CounselBarColor, CounselBarShape).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                @Composable fun RowScope.glyphs(items: List<Triple<ImageVector, String, Boolean>>) = items.forEach { (icon, name, on) ->
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable { onTab(name) }, contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = name, tint = if (on) DeskYellow else Color.White.copy(alpha = 0.78f), modifier = Modifier.size(24.dp))
+                    }
+                }
+                Row(Modifier.weight(1f).fillMaxHeight()) { glyphs(left) }
+                Spacer(Modifier.width(NotchHalf * 2 - 16.dp))
+                Row(Modifier.weight(1f).fillMaxHeight()) { glyphs(right) }
+            }
+            if (onPrint != null) Surface(
+                onClick = onPrint, shape = RoundedCornerShape(18.dp), color = DeskYellow, shadowElevation = 6.dp,
+                modifier = Modifier.align(Alignment.TopCenter).size(CounselFabSize).semantics { contentDescription = "Cause List" },
+            ) { PrintGlyph() }
+        }
+        Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(androidx.compose.foundation.layout.WindowInsets.navigationBars))
+    }
+}
+
+@Composable
+private fun CounselBar(isOn: (Route) -> Boolean, onTab: (Route) -> Unit, onPrint: () -> Unit, tabOf: (Route) -> BottomTab, teamWaiting: Int?) {
     Column(Modifier.fillMaxWidth()) {
     Box(
         Modifier.fillMaxWidth()
@@ -292,7 +323,8 @@ private fun CounselBar(isOn: (Route) -> Boolean, onTab: (Route) -> Unit, onPrint
             Spacer(Modifier.width(NotchHalf * 2 - 16.dp))
             Row(Modifier.weight(1f).fillMaxHeight()) {
                 CounselGlyph(tabOf(Route.BoardCredits), isOn(Route.BoardCredits), Modifier.weight(1f)) { onTab(Route.BoardCredits) }
-                CounselGlyph(tabOf(Route.Upgrade), isOn(Route.Upgrade), Modifier.weight(1f)) { onTab(Route.Upgrade) }
+                if (teamWaiting == null) CounselGlyph(tabOf(Route.Upgrade), isOn(Route.Upgrade), Modifier.weight(1f)) { onTab(Route.Upgrade) }
+                else CounselGlyph(tabOf(Route.Team), isOn(Route.Team), Modifier.weight(1f), teamWaiting) { onTab(Route.Team) }
             }
         }
         // Cause List: a solid gold rounded square, half above the bar, in the dip.
@@ -314,7 +346,7 @@ private fun CounselBar(isOn: (Route) -> Boolean, onTab: (Route) -> Unit, onPrint
 }
 
 @Composable
-private fun CounselGlyph(tab: BottomTab, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun CounselGlyph(tab: BottomTab, selected: Boolean, modifier: Modifier = Modifier, badge: Int = 0, onClick: () -> Unit) {
     val fg by animateColorAsState(
         targetValue = if (selected) DeskYellow else Color.White.copy(alpha = 0.78f),
         animationSpec = tween(durationMillis = 200), label = "counselNavFg",
@@ -323,6 +355,10 @@ private fun CounselGlyph(tab: BottomTab, selected: Boolean, modifier: Modifier =
         Icon(
             imageVector = if (selected) tab.iconActive else tab.iconInactive,
             contentDescription = stringResource(tab.labelRes), tint = fg, modifier = Modifier.size(if (tab.route == Route.Home) 27.dp else 24.dp).tourTarget(com.legumlex.client.tour.TourKeys.tab(tab.route)),
+        )
+        if (badge > 0) Text(
+            "$badge", color = Color.White, fontSize = 10.sp,
+            modifier = Modifier.offset(x = 12.dp, y = (-11).dp).clip(CircleShape).background(Color(0xFFA9483F)).padding(horizontal = 5.dp),
         )
     }
 }

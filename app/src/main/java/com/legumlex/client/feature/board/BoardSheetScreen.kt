@@ -142,7 +142,7 @@ fun BoardSheetScreen(date: String, label: String, onBack: () -> Unit, onDaysAhea
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White) } },
                 actions = {
                     // REQ-038 038.4: the days from this one, as the web's "The 7 Days From Here".
-                    IconButton(onClick = { onDaysAhead(day) }) { Icon(Icons.Outlined.DateRange, "Days Ahead", tint = Color.White) }
+                    if (!LocalViewOnly.current) IconButton(onClick = { onDaysAhead(day) }) { Icon(Icons.Outlined.DateRange, "Days Ahead", tint = Color.White) }
                     (state as? SheetState.Ready)?.let { r ->
                         IconButton(onClick = { printSheet(context, r.file, BoardDates.parse(day)?.let { BoardDates.long(it) } ?: day) }) { Icon(Icons.Outlined.Print, "Print", tint = Color.White) }
                         IconButton(onClick = { shareSheet(context, r.file, label) }) { Icon(Icons.Outlined.Share, "Share Cause List", tint = Color.White) }

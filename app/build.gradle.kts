@@ -64,12 +64,16 @@ android {
     namespace = "com.legumlex.client"
     compileSdk = 36
 
+    useLibrary("android.test.runner")
+    useLibrary("android.test.base")
+
     defaultConfig {
+        testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         applicationId = "com.legumlex.client"
         minSdk = 28
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.9.7"
+        versionCode = 22
+        versionName = "0.9.8"
 
         vectorDrawables { useSupportLibrary = true }
 
@@ -241,6 +245,9 @@ dependencies {
     implementation("com.android.billingclient:billing:9.2.1")
     // Google's code scanner: reads a QR (the CNR) with no camera permission of ours (REQ-008).
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // REQ-177: the join link's QR code, drawn in the app (literal, as Razorpay: libs.versions.toml is the owner's).
+    implementation("com.google.zxing:core:3.5.3")
 
     // Firebase Messaging + Pusher Beams. Beams uses FCM under the hood; we
     // subscribe to `contact-{id}` interests after login and the server fires

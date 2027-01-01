@@ -3,4 +3,5 @@
     <!-- Never back up auth tokens or biometric prefs. -->
     <exclude domain="sharedpref" path="auth_prefs.xml" />
     <exclude domain="file" path="datastore/auth.preferences_pb" />
+    <exclude domain="file" path="datastore/associate.preferences_pb" />
 </full-backup-content>

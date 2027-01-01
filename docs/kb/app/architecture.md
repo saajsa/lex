@@ -169,3 +169,9 @@ Screen --(collect StateFlow)--> ViewModel --suspend--> Repository --> ApiService
 
 - Whether the second token system (`ahc/theme`) should be folded into `ui/theme`; no owner decision recorded [ASSUMPTION].
 - Whether the unused calendar/biometric permissions draw Play review questions (not checked).
+
+## Team in the app (REQ-177, 0.9.8)
+
+- `data/team/`: `TeamApi` (`ApiClient.team`), `teamCall`/`TeamError` (envelope `code`, `message`, `data.state`), models, `AssociateStore` and `TeamSession` (the workspace being read, `?w=` on every `board/` call).
+- `feature/associate/`: the junior's and clerk's pages with their own NavHost inside the app route `associate` (its own head and bar). The board screens are reused under `LocalViewOnly`; `AuthInterceptor` reports 403 `no_right` / `not_open` to the shell. The board cache of a workspace is `cache/board/w{id}`.
+- `feature/team/counsel`: the counsel's Team screens.

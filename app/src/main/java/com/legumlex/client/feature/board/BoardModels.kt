@@ -82,6 +82,8 @@ data class BoardCase(
     val record: CaseRecord = CaseRecord(false, emptyList(), emptyList()),
     /** The day eCourts' check last moved the next date (list items; null when it never did). */
     val dateMovedOn: String? = null,
+    /** REQ-177: the holder's case page while the team is on; null otherwise. */
+    val hiddenFromTeam: Boolean? = null,
     /** When the case was last read from the court (Update From Court, Add By CNR, a full read); null when never. */
     val readAt: String? = null,
     /** eCourts gives a decision date or a disposal (the server's DISPOSED rule). */
@@ -155,6 +157,10 @@ data class BoardSummary(
     val account: AccountNotice? = null,
     /** REQ-101: the header's credit state, the trial left and the paywall cards, as the server sends them (UNKNOWN when it does not). */
     val creditView: CreditView = CreditView.UNKNOWN,
+    /** REQ-177: applications and resignations waiting, while the team is on; null: no Team button. */
+    val teamWaiting: Int? = null,
+    /** REQ-177: on `?w=` only: whose workspace is being read, and what is shown. */
+    val team: com.legumlex.client.data.team.BoardTeam? = null,
 )
 
 data class ImportRowError(val row: Int, val message: String)
@@ -298,6 +304,7 @@ internal fun parseCase(m: Map<String, Any?>): BoardCase {
         bench = m["bench"].str(),
         judge = m["judge"].str(),
         ecourtsDate = m["ecourts_date"].strOrNull(),
+        hiddenFromTeam = m["hidden_from_team"] as? Boolean,
         needsEye = m["needs_eye"] == true,
         hasCnr = m["has_cnr"] != false && !(m.containsKey("cnr") && m["cnr"].str().isBlank()),
         history = m["history"].list().map { DateHistoryRow(it["date"].str(), it["source"].str(), it["label"].str(), it["at"].strOrNull(), it["superseded"] == true) },
@@ -355,6 +362,8 @@ internal fun parseSummary(d: Map<String, Any?>) = BoardSummary(
     counsel = d["counsel"] == true,
     account = parseAccountNotice(d["account"].map()),
     creditView = parseCreditView(d["credit_view"]),
+    teamWaiting = com.legumlex.client.data.team.parseTeamWaiting(d["team"]),
+    team = com.legumlex.client.data.team.parseBoardTeam(d["team"]),
 )
 
 internal fun parsePreview(d: Map<String, Any?>) = ImportPreview(

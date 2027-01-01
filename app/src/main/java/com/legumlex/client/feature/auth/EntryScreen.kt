@@ -68,8 +68,12 @@ fun EntryScreen(
     onLeave: () -> Unit,
     /** Debug builds only: the desk's sample conversation. */
     onDeskSample: () -> Unit = {},
+    /** REQ-177: "I Work With A Counsel", the juniors' and clerks' own sign-in; shown only while the server has the team on. */
+    onAssociate: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    var teamOn by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { com.legumlex.client.data.team.teamCall { ApiClient.team(context).config() }.onSuccess { teamOn = it["on"] == true } }
     val activity = context.requireActivity()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -254,7 +258,7 @@ fun EntryScreen(
             if (signing && !signingUp) {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 // The mockup centres down to 16dp from the room's foot; a short screen keeps clear of the "Ask us" line.
-                val foot = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 760) 16.dp else 80.dp
+                val foot = (if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 760) 16.dp else 80.dp) + if (teamOn) 96.dp else 0.dp
                 EntrySignIn(
                     step, side, ways, vm, mobile, busy, error, google,
                     onWay = { w ->
@@ -267,6 +271,7 @@ fun EntryScreen(
                     onLogos = { go(EntryStep.Ways) }, still = still,
                     modifier = Modifier.fillMaxSize().padding(top = if (keyboard) 64.dp else 70.dp, bottom = if (keyboard) 0.dp else foot),
                 )
+                if (!keyboard && !demo && teamOn) com.legumlex.client.feature.associate.AssociateLine(onAssociate, Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 86.dp))
                 if (!keyboard && !demo) Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).heightIn(min = 48.dp).clickable(enabled = !busy, onClick = onAsk),
                     verticalAlignment = Alignment.CenterVertically,

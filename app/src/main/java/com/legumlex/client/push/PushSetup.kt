@@ -82,6 +82,28 @@ object PushSetup {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             val key = com.legumlex.client.data.auth.TokenStore(context.applicationContext).accountKey()
             if (key.startsWith("client-")) key.removePrefix("client-").toIntOrNull()?.let { registerContact(it) }
+            if (key == "guest" && !com.legumlex.client.data.team.AssociateStore(context.applicationContext).read().isNullOrBlank()) registerAssociate()
+        }
+    }
+
+    /** REQ-177: an associate's device. The Beams user changes with every end of their sessions, so the old state goes first. */
+    fun registerAssociate() {
+        if (!started) return
+        val context = appContext ?: return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            val api = com.legumlex.client.data.api.ApiClient.team(context)
+            val store = com.legumlex.client.data.team.AssociateStore(context)
+            val asked = store.read() ?: return@launch
+            val user = runCatching { api.pushToken().let { (it["user_id"] ?: (it["data"] as? Map<*, *>)?.get("user_id")) as? String } }.getOrNull() ?: return@launch
+            // A late answer must not clear the next person's push sign-in.
+            if (store.read() != asked || !com.legumlex.client.data.auth.TokenStore(context).read().isNullOrBlank()) return@launch
+            runCatching {
+                PushNotifications.clearAllState()
+                PushNotifications.setUserId(user, ApiTokenProvider { api.pushToken() }, object : com.pusher.pushnotifications.BeamsCallback<Void, com.pusher.pushnotifications.PusherCallbackError> {
+                    override fun onSuccess(vararg values: Void) = Unit
+                    override fun onFailure(error: com.pusher.pushnotifications.PusherCallbackError) { Log.w(TAG, "Beams sign-in not made: ${error.message}") }
+                })
+            }.onFailure { Log.e(TAG, "setUserId failed", it) }
         }
     }
 

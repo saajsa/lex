@@ -88,3 +88,6 @@ fun NoteLine(text: String, danger: Boolean = false, modifier: Modifier = Modifie
         modifier = modifier.fillMaxWidth(),
     )
 }
+
+/** REQ-177: an associate reads this workspace; nothing that writes, and nothing about credits, is shown. */
+val LocalViewOnly = androidx.compose.runtime.staticCompositionLocalOf { false }

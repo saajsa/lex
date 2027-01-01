@@ -120,3 +120,8 @@ IMPLEMENTED [CODE K/feature/profile/Accounts.kt]:
 - Has e3027f0 been deployed to production yet, i.e. has the one-time forced sign-in already happened? (backend_contract open question 8.)
 - Should a 403 ever end the session? Today it never does centrally, but some screens tell the user their session expired. An owner decision on wording and behaviour is pending.
 - Should the token be moved to encrypted storage (security-crypto is already declared)? No owner decision found.
+
+## The associate's sign-in (REQ-177)
+
+- A second token in its own DataStore `associate`; `bearerFor` sends it only to `associate...` and `board...?w=`. A contact sign-in removes it. A counsel who serves elsewhere uses the contact token.
+- 401 with it: forget (token, Beams, cached board, photos) and the associates' sign-in. Photos are held in memory only.

@@ -20,6 +20,13 @@ object SessionEvents {
 
     fun endedSince(t0: Long) = endedAt >= t0
 
+    // The sign-in being signed out here. The server revokes it before the phone drops it, and a request still
+    // running is refused in between: that refusal is not "your session has ended".
+    @Volatile var leaving: String? = null
+
+    /** Whether a 401 for the token [sent] ends a session: only the stored one, and not one this phone is signing out. */
+    fun ends(sent: String, stored: String?): Boolean = sent == stored && sent != leaving
+
     fun end() {
         endedAt = System.currentTimeMillis()
         notice.value = "Your session has ended. Please sign in again."

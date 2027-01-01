@@ -94,7 +94,9 @@ class BoardRepository(private val api: ApiService, private val cacheRoot: File?)
 
     // ---- weak signal --------------------------------------------------------
 
-    private fun dir(): File? = cacheRoot?.let { File(it, "board").apply { mkdirs() } }
+    // REQ-177: what was read of another's workspace is kept apart from one's own. Fixed when the repository is made, so a late answer is not filed under the next one.
+    private val folder = com.legumlex.client.data.team.TeamSession.w?.let { "board/w$it" } ?: "board"
+    private fun dir(): File? = cacheRoot?.let { File(it, folder).apply { mkdirs() } }
     private fun dayFile(date: String): File? = dir()?.let { File(it, "day_$date.json") }
 
     private suspend fun saveDay(date: String, raw: Map<String, Any?>) = withContext(Dispatchers.IO) {

@@ -13,6 +13,14 @@ import java.util.concurrent.TimeUnit
 
 object ApiClient {
     @Volatile private var service: ApiService? = null
+    @Volatile private var teamService: com.legumlex.client.data.team.TeamApi? = null
+    @Volatile private var retrofit: Retrofit? = null
+
+    /** The team's routes (REQ-177), on the same client. */
+    fun team(context: Context): com.legumlex.client.data.team.TeamApi = teamService ?: synchronized(this) {
+        get(context)
+        teamService ?: retrofit!!.create(com.legumlex.client.data.team.TeamApi::class.java).also { teamService = it }
+    }
 
     fun get(context: Context): ApiService = service ?: synchronized(this) {
         service ?: build(context.applicationContext).also { service = it }
@@ -59,7 +67,7 @@ object ApiClient {
                 if (!res.isSuccessful) com.legumlex.client.feature.reports.Reports.failed(chain.request().url.encodedPath, res.code)
                 res
             }
-            .addInterceptor(AuthInterceptor(TokenStore(appContext)))
+            .addInterceptor(AuthInterceptor(TokenStore(appContext), com.legumlex.client.data.team.AssociateStore(appContext)))
             .addInterceptor(logging)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -70,6 +78,7 @@ object ApiClient {
             .client(http)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
+            .also { retrofit = it }
             .create(ApiService::class.java)
     }
 }

@@ -212,6 +212,7 @@ fun CounselCalendarScreen(onCredits: () -> Unit, onOpenCase: (Int) -> Unit, onAl
 @Composable
 private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -> Unit, onOpenCase: (Int) -> Unit, onAlerts: () -> Unit) {
     val context = LocalContext.current
+    val viewOnly = LocalViewOnly.current
     // "Today" can change under an open screen (midnight in India, or the app opened again the next day).
     var today by remember { mutableStateOf(BoardDates.today()) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -261,15 +262,18 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
     }
     val more = { tick++ }
 
-    if (t.empty) {
+    if (t.empty && viewOnly) {
+        Box(Modifier.fillMaxSize().background(Lex.colors.background).padding(16.dp), contentAlignment = Alignment.Center) { LexCard { LexEmpty("No Cases Yet", "The cases of this workspace appear here.") } }
+    } else if (t.empty) {
         LazyColumn(Modifier.fillMaxSize().background(Lex.colors.background), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // REQ-112 A6: the same Start Your Diary cards as Home (REQ-111), not the old three-step Welcome.
             item { FirstStepsBlock(FirstSteps(true, 0, t.credits.balance, 0, false), onRefresh = { tick++; onRefresh() }, onCredits = onCredits, onOpenCase = onOpenCase) }
         }
     } else Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            t.short?.let { sh -> ShortBanner(sh) }
-            if (t.short == null) lowCreditsText(t.credits)?.let { LowBanner(it) }
+            val (short, low) = creditBanners(t.short, t.credits, viewOnly)
+            short?.let { ShortBanner(it) }
+            low?.let { LowBanner(it) }
             // Owner, 24 Nov 2026: no tracked-cases and days-of-checks line above the calendar (days left stay on Credits and in the banners).
             MonthsRow(selected, onPick = { picking = true }, onJump = { selectedIso = BoardDates.api(it) })
             WeekRow(
@@ -320,7 +324,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
                             decorationBox = { inner -> Box { if (q.isEmpty()) Text("Search any case", color = Color(0xFFA3A19A), fontSize = 14.sp); inner() } },
                         )
                     }
-                    Box {
+                    if (!viewOnly) Box {
                         IconAction(Icons.Outlined.Add, "Add a case", { addMenu = true }, look = ActionLook.OnDark, size = 48.dp)
                         androidx.compose.material3.DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Add By CNR") }, onClick = { addMenu = false; byCnr = true })
@@ -455,6 +459,13 @@ internal fun shortTitle(s: CheckShort) = "Court Check read only ${s.checked} of 
 
 internal fun shortInfo(s: CheckShort) =
     "You had ${creditsLabel(s.creditsHad)}, so we checked the ${s.checked} ${plural(s.checked, "case", "cases")} listed soonest. The other ${s.unchecked} keep their last known dates and are marked Not Checked."
+
+/** The two credit banners of the calendar, the short check before the low balance. A junior or clerk is told nothing of credits. */
+internal fun creditBanners(short: CheckShort?, credits: TodayCredits, viewOnly: Boolean): Pair<CheckShort?, String?> = when {
+    viewOnly -> null to null
+    short != null -> short to null
+    else -> null to lowCreditsText(credits)
+}
 
 /** The low-credit banner's words (null when credits are not low), as the web's Home words them. */
 internal fun lowCreditsText(c: TodayCredits): String? = when {

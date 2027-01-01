@@ -139,7 +139,9 @@ fun LegumNavGraph(navController: NavHostController) {
                         val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context))
                         // A401 met while opening: the sign-in is over, go to sign-in (the shell skips Splash).
                         val over = signedIn && com.legumlex.client.data.auth.SessionEvents.endedSince(t0)
-                        val to = when { over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        // REQ-177: no client or counsel sign-in, but a junior's or clerk's.
+                        val associate = !signedIn && !com.legumlex.client.data.team.AssociateStore(context).read().isNullOrBlank()
+                        val to = when { associate -> Route.Associate.build(); over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
                         if (to == Route.Login.path) { EntryHandOver.fromSplash(); com.legumlex.client.feature.auth.entryDarkBars.value = true }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
@@ -168,6 +170,14 @@ fun LegumNavGraph(navController: NavHostController) {
                 },
                 onLeave = { navController.popBackStack() },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
+                onAssociate = { navController.navigate(Route.Associate.build()) },
+            )
+        }
+        composable(Route.Associate.path, arguments = listOf(navArgument(Route.Associate.ARG_LINK) { type = NavType.StringType; nullable = true })) { e ->
+            com.legumlex.client.feature.associate.AssociateShell(
+                link = e.arguments?.getString(Route.Associate.ARG_LINK),
+                exit = { if (!navController.popBackStack()) navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
+                toSignIn = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Route.DeskSample.path) {
@@ -464,6 +474,18 @@ fun LegumNavGraph(navController: NavHostController) {
             )
         }
         composable(Route.Upgrade.path) { com.legumlex.client.feature.board.UpgradeScreen() }
+        composable(Route.Team.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/team" })) {
+            com.legumlex.client.feature.team.counsel.TeamScreen(onOpen = { kind, member -> navController.navigate(Route.TeamPerson.build(kind, member)) })
+        }
+        composable(Route.TeamPerson.path, arguments = listOf(navArgument("kind") { type = NavType.StringType }, navArgument("member") { type = NavType.IntType })) { entry ->
+            com.legumlex.client.feature.team.counsel.TeamPersonScreen(
+                kind = entry.arguments?.getString("kind").orEmpty(), member = entry.arguments?.getInt("member") ?: 0,
+                onBack = { navController.popBackStack() }, onCv = { p -> navController.navigate(Route.TeamCv.build(p)) },
+            )
+        }
+        composable(Route.TeamCv.path, arguments = listOf(navArgument("person") { type = NavType.IntType })) { entry ->
+            com.legumlex.client.feature.team.counsel.TeamCvScreen(entry.arguments?.getInt("person") ?: 0)
+        }
         composable(
             Route.BoardCase.path,
             arguments = listOf(
@@ -529,6 +551,8 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.profile.ProfileScreen(
                 onSwitchWorkspace = { navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } } },
                 onAddCounsel = { navController.navigate(Route.AddCounsel.path) },
+                onTeams = { navController.navigate(Route.Associate.build()) },
+                onUpgrade = { navController.navigate(Route.Upgrade.path) },
                 // The Counsel workspace is gone: a person who was in it moves to the Client Portal, with a note.
                 onCounselRemoved = { msg ->
                     com.legumlex.client.feature.workspace.WorkspaceSession.say(msg)

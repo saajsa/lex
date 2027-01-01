@@ -1,5 +1,7 @@
 package com.legumlex.client.ui.navigation
 
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
@@ -38,6 +40,11 @@ sealed class Route(val path: String) {
     /** REQ-158: the entry window (landing, Sign In, the doors to Sign Up). */
     data object Login    : Route("login")
     data object Register : Route("register")
+    /** REQ-177: a junior's or clerk's app (its own pages, head and bar); [link] is a join link's key. */
+    data object Associate : Route("associate?link={link}") {
+        const val ARG_LINK = "link"
+        fun build(link: String? = null) = if (link == null) "associate" else "associate?link=" + android.net.Uri.encode(link)
+    }
     /** Where to today? (REQ-010, 10a): at every opening for a person with both workspaces. */
     data object Choose   : Route("choose")
     /** Debug builds only, from Sign In's Debug chip: the desk's sample conversation. */
@@ -81,6 +88,10 @@ sealed class Route(val path: String) {
     data object CounselCalendar : Route("counsel/calendar")
     data object BoardCases : Route("counsel/cases")
     data object Upgrade : Route("counsel/upgrade")
+    /** REQ-177: the counsel's Team, one person of it, and a CV. */
+    data object Team : Route("counsel/team")
+    data object TeamPerson : Route("counsel/team-person/{kind}/{member}") { fun build(kind: String, member: Int) = "counsel/team-person/$kind/$member" }
+    data object TeamCv : Route("counsel/team-cv/{person}") { fun build(person: Int) = "counsel/team-cv/$person" }
     /** REQ-038 038.4: the cause list for 7 or 14 days from a date (the web's Days Ahead). */
     data object BoardRange : Route("counsel/range?from={from}") {
         const val ARG_FROM = "from"
@@ -340,11 +351,11 @@ private val headerHiddenBases = setOf(
     // its own dark door
     Route.Choose.path,
     Route.Notifications.path,   // draws its own header (back · title · mark all read)
-) + immersiveBases + framedWizardBases
+) + immersiveBases + framedWizardBases + "associate"
 
 /** Auth + immersive + wizards hide the footer. Everything else — tabs, lists,
  *  detail screens, the Notices hub/detail, the Digital Office landing — shows it. */
-private val footerHiddenBases = authBases + immersiveBases + wizardBases
+private val footerHiddenBases = authBases + immersiveBases + wizardBases + "associate" + Route.TeamPerson.path + Route.TeamCv.path
 
 private fun routeBase(route: String?): String? = route?.substringBefore("?")
 
@@ -376,7 +387,7 @@ fun drawsOwnDarkStatusBar(route: String?): Boolean = !showAppHeader(route) && ro
 /** Back arrow shows on any non-tab screen that has somewhere to return to. */
 fun showHeaderBack(route: String?, canPop: Boolean): Boolean {
     val b = routeBase(route) ?: return false
-    return canPop && (bottomTabs + leadTabs + counselTabs).none { it.route.path == b }
+    return canPop && (bottomTabs + leadTabs + counselTabs + teamTab).none { it.route.path == b }
 }
 
 /** Footer nav shows on tabs + content screens, never on auth/funnels/modals. */
@@ -413,6 +424,9 @@ val counselTabs = listOf(
     BottomTab(Route.Upgrade,        R.string.nav_upgrade, Icons.Outlined.Handshake, Icons.Filled.Handshake),
 )
 
+/** REQ-177: while the team is on, Team stands where Upgrade did. */
+val teamTab = BottomTab(Route.Team, R.string.nav_team, Icons.Outlined.Group, Icons.Filled.Group)
+
 // A lead's bar: Home, their enquiries, Consult in the centre, More.
 val leadTabs = listOf(
     BottomTab(Route.LeadHome,      R.string.nav_home,      Icons.Outlined.GridView,  Icons.Rounded.GridView),
@@ -423,6 +437,6 @@ val leadTabs = listOf(
 /** The Counsel screens that scroll behind the raised Print button's zone (each keeps bottom room of its own). */
 fun counselRunsBehindBar(route: String?): Boolean {
     val b = routeBase(route) ?: return false
-    return listOf(Route.Home, Route.CounselCalendar, Route.BoardCredits, Route.BoardPlan, Route.Upgrade, Route.BoardCases, Route.BoardCase, Route.BoardRange, Route.BoardAlerts)
+    return listOf(Route.Home, Route.CounselCalendar, Route.BoardCredits, Route.BoardPlan, Route.Upgrade, Route.Team, Route.BoardCases, Route.BoardCase, Route.BoardRange, Route.BoardAlerts)
         .any { it.path.substringBefore("?") == b }
 }

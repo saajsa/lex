@@ -18,11 +18,16 @@ data class Profile(
     val mobile: Mobile,
     /** The billing State on record (Indian state or UT); null when none. */
     val state: String? = null,
+    /** REQ-177: null when the server cannot change photos (no Change Photo). */
+    val photo: OwnPhoto? = null,
 ) {
     /** "SA" for "Saaj Awal"; one letter for one name. */
     val initials: String get() = name.split(' ').filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercase() }.ifBlank { "?" }
 }
+
+/** [forTeam]: this photo is what those who apply on the join link see. */
+data class OwnPhoto(val version: String?, val forTeam: Boolean = false)
 
 /** The one mobile number on record, and whether it is verified for codes and case updates. */
 data class Mobile(
@@ -60,6 +65,7 @@ internal fun parseProfile(d: Map<String, Any?>): Profile {
         // A server before the one-number change sent only a verified number;
         // the record number (phone) stands in for it there.
         state           = s("state"),
+        photo           = (d["photo"] as? Map<*, *>)?.let { OwnPhoto((it["version"] as? String)?.takeIf(String::isNotBlank), it["for_team"] == true) },
         mobile          = parseMobile(m).let { if (it.number == null) it.copy(number = s("phone")) else it },
     )
 }

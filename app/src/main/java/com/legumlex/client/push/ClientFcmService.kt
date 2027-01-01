@@ -38,7 +38,7 @@ class ClientFcmService : MessagingService() {
         val signed = kotlinx.coroutines.runBlocking { com.legumlex.client.data.auth.TokenStore(applicationContext).accountKey() }.substringAfter('-', "")
         if (isForOtherAccount(data, signed)) { showForOtherAccount(remoteMessage, title); return }
         // A push for a workspace this person no longer holds is not shown (the server drops these too).
-        if (com.legumlex.client.feature.workspace.workspaceForPush(data["workspace"], com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.value,
+        if (data["route"] != "associate" && com.legumlex.client.feature.workspace.workspaceForPush(data["workspace"], com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.value,
                 com.legumlex.client.feature.workspace.WorkspaceSession.mode.value) == com.legumlex.client.feature.workspace.PushRoute.Drop) return
 
         Log.d(TAG, "show: $title | $body data=$data")

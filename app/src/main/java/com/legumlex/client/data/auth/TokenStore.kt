@@ -28,6 +28,9 @@ class TokenStore(private val context: Context) {
     suspend fun read(): String? = token.first()
 
     suspend fun save(jwt: String, clientId: String?, contactId: String?, role: String = "client", status: String = "") {
+        // REQ-177: one phone is one person. A junior's or clerk's sign-in, push sign-in, saved workspaces and photos go first:
+        // killed in between, the former person must not be left signed in beside the new one.
+        if (!com.legumlex.client.data.team.AssociateStore(context).read().isNullOrBlank()) com.legumlex.client.feature.associate.AssocSession.forget(context)
         context.dataStore.edit {
             it[tokenKey] = jwt
             clientId?.let  { v -> it[clientIdKey]  = v }

@@ -75,6 +75,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="legumlex" android:host="project" />
             </intent-filter>
+            <!-- REQ-177: a counsel's join link. Not verified (no assetlinks), so Android opens it here only where the person allows it;
+                 "Open Join Link" and the scanner on the associates' sign-in always work. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="www.legumlex.com" />
+                <data android:host="legumlex.com" />
+                <data android:pathPrefix="/team/member/join/" />
+            </intent-filter>
         </activity>
 
         <!-- Tell FCM which channel + icon to use for any payload that doesn't

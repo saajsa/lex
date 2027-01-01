@@ -98,6 +98,14 @@ interface ApiService {
     @GET("profile")
     suspend fun profile(): Map<String, Any?>
 
+    /** REQ-177: one's own photo (404 without one), and a new one. */
+    @GET("profile/photo")
+    suspend fun ownPhoto(): ResponseBody
+
+    @Multipart
+    @POST("profile/photo")
+    suspend fun ownPhotoSet(@Part file: MultipartBody.Part): Map<String, Any?>
+
     @FormUrlEncoded
     @POST("profile/state")
     suspend fun profileState(@Field("state") state: String): Map<String, Any?>

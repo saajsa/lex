@@ -74,7 +74,7 @@ internal fun alertTarget(route: String?, order: Int = 0): AlertTarget {
 }
 
 /** The deep link a counsel push opens (matched by the NavGraph's counsel deep links). */
-internal fun counselDeepLink(route: String?, order: String? = null): String = when (val t = alertTarget(route, order?.toIntOrNull() ?: 0)) {
+internal fun counselDeepLink(route: String?, order: String? = null): String = if (route == "team") "legumlex://counsel/team" else when (val t = alertTarget(route, order?.toIntOrNull() ?: 0)) {
     AlertTarget.Today -> "legumlex://counsel/today"
     is AlertTarget.Case -> "legumlex://counsel/case/${t.id}" + (if (t.order > 0) "?order=${t.order}" else "")
     AlertTarget.Credits -> "legumlex://counsel/credits"
@@ -108,6 +108,7 @@ internal fun isEyeTab(arg: String?): Boolean = arg == "eye"
 @Composable
 fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false) {
     val context = LocalContext.current
+    val viewOnly = LocalViewOnly.current
     val repo = remember { BoardRepository(context) }
     var items by remember { mutableStateOf<List<BoardAlert>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -116,7 +117,8 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
     var eye by remember { mutableStateOf<List<NeedsEye>>(emptyList()) }
     var answering by remember { mutableStateOf<Pair<NeedsEye, DateAnswer>?>(null) }
     // REQ-108: the dates eCourts shows differently, from the same call the Calendar makes.
-    LaunchedEffect(tick) { repo.today().onSuccess { eye = it.needsEye; BoardHub.setEye(it.needsEye.size) } }
+    // REQ-177: an associate has no date to accept.
+    LaunchedEffect(tick) { if (!viewOnly) repo.today().onSuccess { eye = it.needsEye; BoardHub.setEye(it.needsEye.size) } }
     LaunchedEffect(tick) {
         repo.alerts().onSuccess { items = it; error = null }.onFailure { error = it.boardMessage() }
     }
@@ -135,7 +137,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text("Alerts", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground) }
-        item {
+        if (!viewOnly) item {
             com.legumlex.client.ui.components.SegmentedToggle(
                 listOf(false to "Alerts", true to "Need Your Eye"), onEye, { onEye = it },
                 Modifier.fillMaxWidth(), fill = true, dotted = if (eye.isNotEmpty()) setOf(true) else emptySet(),

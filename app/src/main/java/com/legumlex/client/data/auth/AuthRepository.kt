@@ -93,6 +93,7 @@ class AuthRepository(
 
     /** Signs out here and on the server (which revokes the token). */
     suspend fun signOut() {
+        SessionEvents.leaving = tokens.read()
         // Best effort: offline, the token still goes from this device. A
         // lead's token is not a contact's: the server's logout is a client's.
         if (!SessionRole.isLead) withTimeoutOrNull(5_000) { runCatching { api.logout() } }

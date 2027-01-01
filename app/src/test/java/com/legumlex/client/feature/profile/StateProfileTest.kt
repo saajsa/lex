@@ -16,6 +16,11 @@ class StateProfileTest {
         assertNull(parseProfile(mapOf("name" to "A")).state)
     }
 
+    @Test fun joinLinkShowsOnlyWhenTheServerSaysForTeam() {
+        assertEquals(true, parseProfile(mapOf("name" to "A", "photo" to mapOf("for_team" to true))).photo?.forTeam)
+        assertEquals(false, parseProfile(mapOf("name" to "A", "photo" to mapOf("version" to "1"))).photo?.forTeam)
+    }
+
     @Test fun listHasTheServersThirtySixOnce() {
         assertEquals(36, INDIAN_STATES.size); assertEquals(36, INDIAN_STATES.toSet().size)
     }

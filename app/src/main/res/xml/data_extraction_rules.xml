@@ -3,9 +3,11 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="auth_prefs.xml" />
         <exclude domain="file" path="datastore/auth.preferences_pb" />
+        <exclude domain="file" path="datastore/associate.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="auth_prefs.xml" />
         <exclude domain="file" path="datastore/auth.preferences_pb" />
+        <exclude domain="file" path="datastore/associate.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

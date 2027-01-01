@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
 
 }
 
+private const val TEAM_HANDLED = "team_handled"
+
 @Composable
 private fun AppShell(deepLinkIntent: Intent?) {
     val navController = rememberNavController()
@@ -106,8 +108,48 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val readScope = androidx.compose.runtime.rememberCoroutineScope()
     val appContextForPush = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val pushMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    // REQ-177: a join link, and a push for a junior or clerk (or a counsel who serves elsewhere), open the associate's pages.
+    // A lead's join link waits for their word, as it signs them out.
+    var leadLink by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(deepLinkIntent, currentRoute, pushMode) {
+        val i = deepLinkIntent ?: return@LaunchedEffect
+        // Marked on the intent itself, which a rotation keeps: an old link does not open again.
+        if (currentRoute == Route.Splash.path || i.getBooleanExtra(TEAM_HANDLED, false)) return@LaunchedEffect
+        val link = com.legumlex.client.feature.associate.joinKey(i.data?.toString())
+        if (link == null && i.getStringExtra("route") != "associate") return@LaunchedEffect
+        if (com.legumlex.client.feature.associate.teamPushWaits(i.getStringExtra("contact_id"), i.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null,
+                com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey())) return@LaunchedEffect
+        i.putExtra(TEAM_HANDLED, true)
+        if (com.legumlex.client.data.auth.SessionRole.isLead) { leadLink = link; return@LaunchedEffect }
+        // A fresh set of pages each time, so a link is not lost on one already open.
+        navController.navigate(Route.Associate.build(link)) { popUpTo(Route.Associate.path) { inclusive = true } }
+    }
+    leadLink?.let { link ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { leadLink = null },
+            title = { androidx.compose.material3.Text("Sign Out To Join?") },
+            text = { androidx.compose.material3.Text("A join link is for a junior or clerk. You are signed out here first, and the link then opens.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    leadLink = null
+                    readScope.launch {
+                        com.legumlex.client.data.auth.AuthRepository(com.legumlex.client.data.api.ApiClient.get(appContextForPush),
+                            com.legumlex.client.data.auth.TokenStore(appContextForPush), appContextForPush.cacheDir).signOut()
+                        navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } }
+                        navController.navigate(Route.Associate.build(link))
+                    }
+                }) { androidx.compose.material3.Text("Sign Out", color = com.legumlex.client.ui.theme.Lex.colors.foreground) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ leadLink = null }) { androidx.compose.material3.Text("Not Now", color = com.legumlex.client.ui.theme.Lex.colors.mutedForeground) } },
+            containerColor = com.legumlex.client.ui.theme.Lex.colors.card,
+        )
+    }
     LaunchedEffect(deepLinkIntent, currentRoute, pushMode) {
         if (deepLinkIntent == null) return@LaunchedEffect
+        // Handled above: no workspace of this account is switched for it. One for another account goes on to the switcher.
+        val team = deepLinkIntent.getStringExtra("route") == "associate" || com.legumlex.client.feature.associate.joinKey(deepLinkIntent.data?.toString()) != null
+        if (team && !com.legumlex.client.feature.associate.teamPushWaits(deepLinkIntent.getStringExtra("contact_id"), deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null,
+                com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey())) return@LaunchedEffect
         val k = System.identityHashCode(deepLinkIntent)
         if (k == handledKey) return@LaunchedEffect
         // A push says which workspace it is for: open it there through the same rules as the chooser, never a silent swap.
@@ -154,6 +196,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 // REQ-178: a counsel tap is followed here only, by a bare intent: the notification's own flags would restart the task.
                 val uri = deepLinkIntent.data ?: if (counselPush) android.net.Uri.parse(com.legumlex.client.feature.board.counselDeepLink(
                     deepLinkIntent.getStringExtra("route"), deepLinkIntent.getStringExtra("order_id"))) else null
+                // One's own link while another's workspace is read: that workspace is left first, or the own page would ask with ?w=.
+                // Only here, once the link is really followed: a push for another account that is declined leaves the pages as they are.
+                if (uri != null) com.legumlex.client.feature.associate.AssocSession.leaveIfReading()
                 if (uri != null) navController.handleDeepLink(if (counselPush) Intent().setData(uri) else deepLinkIntent)
                 // REQ-178: opening the alert reads it; the server's answer sets the bell.
                 val row = deepLinkIntent.getStringExtra(com.legumlex.client.feature.board.PUSH_ALERT_ROW)?.toIntOrNull() ?: 0
@@ -453,7 +498,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
                 // REQ-085 A7: the web's notice on every counsel page while the firm has suspended paid actions.
                 if (counsel) com.legumlex.client.feature.board.AccountNoticeBanner()
                 // REQ-101: pending approval, trial left, low or empty credits, each from the server's own state.
-                if (counsel) com.legumlex.client.feature.board.CreditBanners()
+                // REQ-177: not on the Team screens, where beside "All places are in use" it would read as an offer to buy one.
+                if (counsel && currentRoute?.startsWith(com.legumlex.client.ui.navigation.Route.Team.path) != true) com.legumlex.client.feature.board.CreditBanners()
                 // REQ-101: the one paywall sheet, for every refusal that carries the contract.
                 com.legumlex.client.feature.counsel.VerifyHost()
                 com.legumlex.client.feature.board.PaywallHost(onCredits = { navController.navigateTab(Route.BoardCredits.path) })
