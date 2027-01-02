@@ -199,7 +199,7 @@ class AuthRepository(
         @Suppress("UNCHECKED_CAST")
         if (role == "client") tokens.keepSide(com.legumlex.client.feature.workspace.sideAtSignIn(
             door, data["open"] as? String, (data["workspaces"] as? Map<String, Any?>)?.let { com.legumlex.client.feature.workspace.parseWorkspaceList(it) },
-        )?.side)
+        ))
         // REQ-055: the demo host marks its sign-ins; the banner, Send Feedback and the error reporter follow it.
         val demo = data["demo"] == true
         tokens.saveDemo(demo, data["demo_note"] as? String)
@@ -218,8 +218,6 @@ class AuthRepository(
             picture = data["picture"] as? String,
             door    = kind,
             status  = (data["status"] as? String).orEmpty(),
-            noneYet = data["open"] == "none_yet",
-            canAdd = (data["workspaces"] as? Map<String, Any?>)?.let { com.legumlex.client.feature.workspace.parseWorkspaceList(it).counsel?.canAdd } == true,
         )
     }.recoverCatching { throw it.toSignInException() }
 
@@ -248,10 +246,6 @@ data class LoginResult(
     val status: String = "",
     /** Came from the client-or-workspace choice: they have said where to go. */
     val chosen: Boolean = false,
-    /** REQ-183: a client at the Counsel door with no workspace yet (`open: none_yet`). */
-    val noneYet: Boolean = false,
-    /** The server lets this account open a Counsel workspace of its own. */
-    val canAdd: Boolean = false,
 ) {
     /** Signed in as a lead: no client account, or one awaiting approval. */
     val lead: Boolean get() = door == Door.Lead
@@ -262,19 +256,24 @@ sealed interface Door {
     data object Client : Door
     data object Lead : Door
     /** A junior or clerk; [workspace] the one open workspace to land in, null for Your Workspaces. */
-    data class Associate(val workspace: Int?) : Door
+    data class Associate(val workspace: Int?, val confirmMobile: Boolean = false) : Door
     data class Choose(val ticket: String, val choices: List<DoorChoice>) : Door
 }
 
 /** [person] and [role] say whose card it is (two people may share a phone); each may be empty. */
-data class DoorChoice(val to: String, val name: String, val say: String, val person: String = "", val role: String = "")
+data class DoorChoice(
+    val to: String, val name: String, val say: String, val person: String = "", val role: String = "",
+    /** REQ-184: what the cards show: the counsel's own workspace (`to: client`), or the offices (`to: workspace`). */
+    val own: com.legumlex.client.data.team.Own? = null, val offices: List<com.legumlex.client.data.team.Workspace> = emptyList(),
+)
 
 fun parseDoor(data: Map<*, *>): Door = when (data["role"]) {
     "lead" -> Door.Lead
-    "associate" -> (data["landing"] as? Map<*, *>).let { l -> Door.Associate((l?.get("client_id") as? Number)?.toInt()?.takeIf { l["to"] == "workspace" }) }
+    "associate" -> (data["landing"] as? Map<*, *>).let { l -> Door.Associate((l?.get("client_id") as? Number)?.toInt()?.takeIf { l["to"] == "workspace" }, l?.get("to") == "confirm_mobile") }
     "choose" -> Door.Choose(
         data["ticket"] as? String ?: "",
-        (data["choices"] as? List<*>).orEmpty().mapNotNull { c -> (c as? Map<*, *>)?.let { DoorChoice(it["to"] as? String ?: return@mapNotNull null, it["name"] as? String ?: "", it["say"] as? String ?: "", it["person"] as? String ?: "", it["role"] as? String ?: "") } },
+        (data["choices"] as? List<*>).orEmpty().mapNotNull { c -> (c as? Map<*, *>)?.let { DoorChoice(it["to"] as? String ?: return@mapNotNull null, it["name"] as? String ?: "", it["say"] as? String ?: "", it["person"] as? String ?: "", it["role"] as? String ?: "",
+            com.legumlex.client.data.team.parseOwn(it["own"]), (it["offices"] as? List<*>).orEmpty().mapNotNull { o -> @Suppress("UNCHECKED_CAST") (o as? Map<String, Any?>)?.let { m -> com.legumlex.client.data.team.parseWorkspace(m) } }) } },
     )
     else -> Door.Client
 }

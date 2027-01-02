@@ -208,7 +208,7 @@ private fun ProfileCard(name: String, initials: String, avatarUrl: String?, onCl
 }
 
 /** REQ-183: the side's name stays visible at the top: the line under the mark, and off Home in Counsel the line over the name. */
-internal const val CARD_LINE = "Counsel Workspace"
+internal const val CARD_LINE = "Personal Workspace"
 internal fun headerSubtitle(lead: Boolean, counsel: Boolean, waiting: Boolean): String =
     if (lead) "Enquiries" else if (counsel) "COUNSEL" else if (waiting) "" else "Client Area"
 

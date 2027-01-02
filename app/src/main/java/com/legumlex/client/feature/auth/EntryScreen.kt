@@ -101,9 +101,6 @@ fun EntryScreen(
     // A Google sign-in behind the two choices, not yet taken: leaving them puts it away.
     var offered by rememberSaveable { mutableStateOf(false) }
     fun putAway() { if (offered) { offered = false; vm.forgetSignIn() } }
-    // REQ-183: signed in as a client at the Counsel door, with no workspace yet.
-    var noneYet by rememberSaveable { mutableStateOf(false) }
-    var canAdd by rememberSaveable { mutableStateOf(false) }
     SideEffect { vm.door = side.tag }
     var closed by remember { mutableStateOf(false) }
     // REQ-177 D1: google_config's `team`; off or missing, the window is as it was before the team.
@@ -123,13 +120,13 @@ fun EntryScreen(
         // A lead who chose their own area from a sign up goes on with it, as a lead's Google does there.
         if (r.chosen && r.lead && step == EntryStep.SignUp) { vm.used(); client.adopt(); client.carryOn() }
         else if (r.chosen && r.lead && step == EntryStep.Counsel) { vm.used(); counsel.adopt(); counsel.carryOn() }
-        else when (afterSignIn(r.door, r.status, side, teamOn, r.chosen, r.noneYet && join == null)) {
+        else when (afterSignIn(r.door, r.status, side, teamOn, r.chosen)) {
             AfterSignIn.App -> onSignedIn(join)
             AfterSignIn.Associate -> {
-                if (join == null) (r.door as Door.Associate).workspace?.let(com.legumlex.client.feature.associate.AssocLanding::set)
+                if (join == null) officeToLand(r.door as Door.Associate, vm.office.takeIf { r.chosen })?.let(com.legumlex.client.feature.associate.AssocLanding::set)
                 onTeam(join, true)
             }
-            AfterSignIn.Offer -> { vm.used(); google = false; noneYet = r.noneYet; canAdd = r.canAdd; offered = !r.noneYet; step = EntryStep.Offer }
+            AfterSignIn.Offer -> { vm.used(); google = false; offered = true; step = EntryStep.Offer }
         }
     }
     LaunchedEffect(counsel.elsewhere) { counsel.elsewhere?.let { counsel.elsewhere = null; vm.arrived(it) } }
@@ -185,8 +182,6 @@ fun EntryScreen(
     LaunchedEffect(Unit) { if (toClient && client.screen == ClientScreen.Intro) client.carryOn() }
     fun toJoin() { if (join != null) openLink(join) else go(EntryStep.Join) }
     fun openOwn() {
-        // A signed-in client adds the workspace to that account.
-        if (noneYet) { onCounselDone(com.legumlex.client.feature.counsel.CounselDone.AddCounsel); return }
         counsel.reset(); vm.clearError(); step = EntryStep.Counsel
         if (offered) { offered = false; counsel.adopt() }
         if (SessionRole.isLead) counsel.carryOn()
@@ -215,8 +210,7 @@ fun EntryScreen(
     LaunchedEffect(vm.choice) { if (vm.choice != null) google = false }
 
     BackHandler(enabled = step != EntryStep.Landing) {
-        if (noneYet) { if (step == EntryStep.Offer) onSignedIn(null) else step = EntryStep.Offer }
-        else if (signingUp) signUpBack()
+        if (signingUp) signUpBack()
         else if (step == EntryStep.Mobile && mobile.ref != null) vm.changeNumber()
         else entryBack(step, false, ways)?.let { go(it) }
     }
@@ -252,7 +246,7 @@ fun EntryScreen(
         EntryShell(
             side = side,
             onSide = { s ->
-                if (s != side && !busy && !noneYet && !counsel.busy && !client.busy) {
+                if (s != side && !busy && !counsel.busy && !client.busy) {
                     putAway()
                     side = s; flag.set(s)
                     if (step == EntryStep.Counsel) { leaveCounsel(); return@EntryShell }
@@ -263,7 +257,7 @@ fun EntryScreen(
             },
             header = { m ->
                 if (signing) {
-                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (noneYet) onSignedIn(null) else if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
+                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
                 } else {
                     EntryHeaderButton("Sign In", if (m.switchIcons) Lines.door(Entry.Paper) else null, filled = false, width = m.pillWidth) { go(openSignIn(ways)) }
                     if (!demo) EntryHeaderButton("Sign Up", if (m.switchIcons) Lines.plus(Entry.Ink) else null, filled = true, width = m.pillWidth) {
@@ -305,8 +299,7 @@ fun EntryScreen(
             )
             else if (step == EntryStep.SignUp) ClientRoom(client, onBack = ::clientBackOne)
             if (signing && !signingUp && (step == EntryStep.Offer || step == EntryStep.Join)) {
-                if (step == EntryStep.Offer) EntryOffer(::openOwn.takeIf { !noneYet || canAdd }, ::toJoin.takeIf { teamOn }, { go(openSignIn(ways)) }, { onSignedIn(null) }.takeIf { noneYet }, Modifier.fillMaxSize().padding(top = 70.dp))
-                else EntryJoin(::openLink, { go(if (noneYet) EntryStep.Offer else openSignIn(ways)) }, Modifier.fillMaxSize().padding(top = 70.dp))
+                if (step == EntryStep.Join) EntryJoin(::openLink, { go(openSignIn(ways)) }, Modifier.fillMaxSize().padding(top = 70.dp))
             }
             else if (signing && !signingUp) {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -337,7 +330,10 @@ fun EntryScreen(
             if (!signingUp) if (BuildConfig.DEBUG) DebugSignIns(vm, busy, onDeskSample, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp).graphicsLayer { alpha = rise.value })
         }
 
-        vm.choice?.let { c -> DoorChoiceScreen(c.choices, busy, error, vm::choose, vm::dropChoice) }
+        if (signing && !signingUp && step == EntryStep.Offer)
+            OfferPage(::openOwn, ::toJoin.takeIf { teamOn }, signedIn = false) { go(openSignIn(ways)) }
+
+        vm.choice?.let { c -> DoorChoiceScreen(c.choices, vm.door, busy, error, vm::choose, vm::dropChoice) }
 
         // The splash still on the screen: its dark ground fading off the paper, and its mark on the way to the corner.
         if (glide.value < 1f) {

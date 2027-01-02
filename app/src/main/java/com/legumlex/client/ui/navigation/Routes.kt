@@ -45,8 +45,8 @@ sealed class Route(val path: String) {
         const val ARG_LINK = "link"
         fun build(link: String? = null) = if (link == null) "associate" else "associate?link=" + android.net.Uri.encode(link)
     }
-    /** Where to today? (REQ-010, 10a). REQ-183: once, for a sign-in from before it that holds both workspaces. */
-    data object Choose   : Route("choose")
+    /** REQ-184: signed in at the Counsel door with no workspace. */
+    data object NoWorkspace : Route("counsel/none")
     /** Debug builds only, from Sign In's Debug chip: the desk's sample conversation. */
     data object DeskSample : Route("debug/desk-sample")
     /** Add Counsel Workspace from Profile (REQ-010, 10b). */
@@ -293,7 +293,7 @@ sealed class Route(val path: String) {
 
 /** Auth-flow routes — never show the nav footer. */
 private val authBases = setOf(
-    Route.Splash.path, Route.Login.path, Route.Register.path, Route.Choose.path,
+    Route.Splash.path, Route.Login.path, Route.Register.path, Route.NoWorkspace.path,
 )
 
 /**
@@ -348,9 +348,8 @@ private val headerHiddenBases = setOf(
     Route.Splash.path,
     Route.Login.path,           // nothing to notify of before sign-in
     Route.Register.path,
-    // its own dark door
-    Route.Choose.path,
     Route.Notifications.path,   // draws its own header (back · title · mark all read)
+    Route.NoWorkspace.path,     // REQ-184: nothing of any side above it
 ) + immersiveBases + framedWizardBases + "associate"
 
 /** Auth + immersive + wizards hide the footer. Everything else — tabs, lists,
@@ -379,7 +378,7 @@ private val selfInsetBases = setOf(
 )
 
 /** Where the header is hidden, the shell keeps the page clear of the status bar, except on screens that do it themselves. */
-fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases
+fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases && route != Route.NoWorkspace.path
 
 /** The self-insetting screens draw their own dark head under the status bar, so its icons are light (REQ-065). */
 fun drawsOwnDarkStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) in selfInsetBases

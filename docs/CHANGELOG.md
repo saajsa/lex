@@ -9,6 +9,15 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+### Changed
+- Every choice of a workspace, or of opening one, is one page: cards to swipe, one button each, Close at the top right (REQ-184).
+- A counsel's own side is "Personal Workspace"; an office they assist in is "Office Of" and the senior's name, also at the top of that office's screens (REQ-184).
+- The profile row "Seniors You Assist" is now "Your Workspaces" (REQ-184).
+- A junior's or clerk's Home looks like the counsel's Home: their own details, a ring for the next 30 days, the week's hearings, tiles and next hearings (REQ-184).
+
+### Removed
+- No way from the Counsel side to the Client Area, and none back, by a button: sign out and use the other door. "Where To Today?" is gone; somebody holding both, from before the side was kept, opens their Personal Workspace (REQ-184).
+
 ## 0.9.8 (22): 2027-01-01
 
 Carries everything in 0.9.7, which was not uploaded.

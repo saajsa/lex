@@ -165,29 +165,33 @@ private fun HomePage(h: CounselHome, onOpenCalendar: () -> Unit, onOpenCases: ()
         // REQ-119 A1: two panels; the light profile panel and its notch lie over the top of the dark panel.
         Column(Modifier.fillMaxWidth()) {
             ProfileCard(h.profile, h.specialty, picked, { picked = it }, Modifier.zIndex(1f))
-            if (steps == null) {
-                // Under the bump, the room below it for the tap target, and the bottom corners.
-                val pull = BumpDepth + BumpBelow + PanelRadius
-                Column(
-                    Modifier.fillMaxWidth().layout { m, c -> val px = pull.roundToPx(); val pl = m.measure(c); layout(pl.width, pl.height - px) { pl.place(0, -px) } }
-                        .background(PanelInk).padding(start = 16.dp, end = 16.dp, top = pull + 4.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
-                    // The tiles in a checkerboard: dark grey with white text, yellow with black text.
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases, gold = false)
-                        HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar, gold = true)
-                    }
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Found For You", Modifier.weight(1f).fillMaxHeight(), null, gold = true)
-                        HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null, gold = false)
-                    }
+            if (steps == null) DarkPanel {
+                h.week?.let { SaturationCard(it, BoardDates.api(BoardDates.today())) }
+                // The tiles in a checkerboard: dark grey with white text, yellow with black text.
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeTile("Diary", h.tiles.ongoing.toString(), "ongoing", diaryLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCases, gold = false)
+                    HomeTile("This Month", h.tiles.hearings.toString(), if (h.tiles.hearings == 1) "hearing" else "hearings", busiestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), onOpenCalendar, gold = true)
+                }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeTile("Dates Caught", h.tiles.datesCaught.toString(), if (h.tiles.datesCaught == 1) "change" else "changes", "Found For You", Modifier.weight(1f).fillMaxHeight(), null, gold = true)
+                    HomeTile("Disposed", h.tiles.disposedThisYear.toString(), "this year", oldestLine(h.tiles), Modifier.weight(1f).fillMaxHeight(), null, gold = false)
                 }
             }
         }
         if (steps != null) Box(Modifier.padding(horizontal = 16.dp)) { FirstStepsBlock(steps, onRefresh = onReload, onCredits = onOpenCredits, onOpenCase = onOpenCase, homeDistrict = h.profile.homeDistrict, districts = h.profile.districts) }
     }
+}
+
+/** The dark panel under the light panel's notch (REQ-119 A1); the associate's Home has the same. */
+@Composable
+internal fun DarkPanel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    // Under the bump, the room below it for the tap target, and the bottom corners.
+    val pull = BumpDepth + BumpBelow + PanelRadius
+    Column(
+        Modifier.fillMaxWidth().layout { m, c -> val px = pull.roundToPx(); val pl = m.measure(c); layout(pl.width, pl.height - px) { pl.place(0, -px) } }
+            .background(PanelInk).padding(start = 16.dp, end = 16.dp, top = pull + 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
+    )
 }
 
 // ---- the profile card (7f) -------------------------------------------------------------------
@@ -198,15 +202,10 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     val context = LocalContext.current
     // REQ-140 (owner, 25 Dec 2026): closed until the counsel opens it; then as they left it. Nothing is edited here (the website's profile page is).
     var open by remember { mutableStateOf(detailsPrefs(context).getBoolean("details_open", false)) }
-    // REQ-119 A2: square at the header and the screen edges; the bottom is one curve with the centre bump.
-    val shape = PanelShape
     // REQ-119 A1: the light panel (the card surface, ink text) in both themes; gold stays the one accent.
-    val surface = Lex.colors.card
     val onInk = Lex.colors.foreground
     val soft = onInk.copy(alpha = 0.7f)
-    Box(modifier.fillMaxWidth()) {
-    Column(Modifier.fillMaxWidth()) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(surface, shape).padding(bottom = BumpDepth)) {
+    NotchPanel(open, { open = !open; detailsPrefs(context).edit().putBoolean("details_open", open).apply() }, modifier) {
     // REQ-095: the ring joins the card (right edge, below the name row); a narrow card shrinks the ring and the number.
     val ring = ringSizeDp(maxWidth.value).dp
     val hasLean = sp.lean != null
@@ -258,34 +257,22 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
             }
         }
         enrolmentLine(p, BoardHub.notice.collectAsState().value?.state)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 12.dp)) }
-        // Owner, 20 Dec 2026 (from the mock-up): the details grow open over 550 ms; the rule draws from the left and the lines rise in, 70 ms apart.
-        val calm = rememberReducedMotion()
-        androidx.compose.animation.AnimatedVisibility(
-            open,
-            enter = if (calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(tween(550, easing = FoldEase), expandFrom = Alignment.Top),
-            exit = if (calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(tween(420, easing = FoldEase), shrinkTowards = Alignment.Top) +
-                androidx.compose.animation.fadeOut(tween(200)),
-        ) {
-            Column(
-                Modifier.padding(top = 12.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Owner, 20 Dec 2026: the details as plain lines, a quiet label over each value, no icons.
-                val rule = remember { Animatable(if (calm) 1f else 0f) }
-                LaunchedEffect(Unit) { if (!calm) { kotlinx.coroutines.delay(50); rule.animateTo(1f, tween(500, easing = FoldEase)) } }
-                androidx.compose.material3.HorizontalDivider(
-                    Modifier.graphicsLayer { scaleX = rule.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
-                    color = onInk.copy(alpha = 0.2f),
-                )
-                var i = 0
-                RiseIn(i++, calm) { DetailLine("Chambers", p.chambers, onInk) }
-                RiseIn(i++, calm) { DetailLine("Email", p.email, onInk) }
-                RiseIn(i++, calm) { DetailLine("Mobile", p.mobile, onInk) }
-                RiseIn(i, calm) { DetailLine("District", districtLine(p), onInk, last = true) }
-            }
-        }
+        Fold(open, onInk, listOf("Chambers" to p.chambers, "Email" to p.email, "Mobile" to p.mobile, "District" to districtLine(p)))
     }
     }
+}
+
+/** The light panel: the card surface, the notch on its foot, and the arrow in it that folds the details. [content] is given the panel's width. */
+@Composable
+internal fun NotchPanel(open: Boolean, toggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxWithConstraintsScope.() -> Unit) {
+    val context = LocalContext.current
+    // REQ-119 A2: square at the header and the screen edges; the bottom is one curve with the centre bump.
+    val shape = PanelShape
+    val surface = Lex.colors.card
+    val onInk = Lex.colors.foreground
+    Box(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(surface, shape).padding(bottom = BumpDepth), content = content)
     Spacer(Modifier.height(BumpBelow))
     }
     // The bump on the panel's bottom edge carries the arrow that folds the details; a 48 dp target over it.
@@ -307,9 +294,9 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
     Box(
         Modifier.align(Alignment.BottomCenter).width(BumpWidth).height(48.dp)
             .clickable(interactionSource = press, indication = null) {
-                open = !open
+                toggle()
                 if (!used) used = true
-                detailsPrefs(context).edit().putBoolean("details_open", open).putBoolean("details_used", true).apply()
+                detailsPrefs(context).edit().putBoolean("details_used", true).apply()
                 if (!calm) scope.launch { ring.snapTo(0f); ring.animateTo(1f, tween(550, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
             }
             .semantics { contentDescription = if (open) "Hide Details" else "Show Details" },
@@ -329,6 +316,30 @@ private fun ProfileCard(p: HomeProfile, sp: HomeSpecialty, picked: Int?, onPick:
             drawLine(onInk, Offset(size.width / 2, size.height - sw), Offset(size.width - sw, sw), sw, StrokeCap.Round)
         }
     }
+    }
+}
+
+/** REQ-119: the details under the card, growing open; each a quiet label over its value. */
+@Composable
+internal fun Fold(open: Boolean, onInk: Color, lines: List<Pair<String, String>>) {
+    // Owner, 20 Dec 2026 (from the mock-up): the details grow open over 550 ms; the rule draws from the left and the lines rise in, 70 ms apart.
+    val calm = rememberReducedMotion()
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = if (calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(tween(550, easing = FoldEase), expandFrom = Alignment.Top),
+        exit = if (calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(tween(420, easing = FoldEase), shrinkTowards = Alignment.Top) +
+            androidx.compose.animation.fadeOut(tween(200)),
+    ) {
+        Column(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Owner, 20 Dec 2026: the details as plain lines, a quiet label over each value, no icons.
+            val rule = remember { Animatable(if (calm) 1f else 0f) }
+            LaunchedEffect(Unit) { if (!calm) { kotlinx.coroutines.delay(50); rule.animateTo(1f, tween(500, easing = FoldEase)) } }
+            androidx.compose.material3.HorizontalDivider(
+                Modifier.graphicsLayer { scaleX = rule.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
+                color = onInk.copy(alpha = 0.2f),
+            )
+            lines.forEachIndexed { i, (name, value) -> RiseIn(i, calm) { DetailLine(name, value, onInk, last = i == lines.lastIndex) } }
+        }
     }
 }
 
@@ -398,7 +409,7 @@ internal const val MAX_YEAR_TICKS = 30
 
 /** The ticks rise in, 22 ms apart (at once under reduced motion); the last one is gold. */
 @Composable
-private fun YearTicks(n: Int, ink: Color) {
+internal fun YearTicks(n: Int, ink: Color) {
     val still = rememberReducedMotion()
     Row(Modifier.padding(top = 16.dp).height(12.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
         repeat(n) { i ->
@@ -410,9 +421,25 @@ private fun YearTicks(n: Int, ink: Color) {
     }
 }
 
+/** A gold badge: a number and two words beside it (a clerk's "Cases Open To You"). */
+@Composable
+internal fun CountBadge(n: Int, words: String) = GoldBadge(n, words, "$n ${words.replace("\n", " ")}", Modifier.padding(top = 12.dp))
+
+@Composable
+private fun GoldBadge(n: Int, words: String, says: String, modifier: Modifier) {
+    val ink = Color(0xFF17170F)
+    Row(
+        modifier.clip(RoundedCornerShape(8.dp)).background(CounselGold).padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp).clearAndSetSemantics { contentDescription = says },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(n.toString(), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 28.sp, color = ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 34.dp))
+        Text(words, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+    }
+}
+
 /** "14 Years At The Bar" as a gold badge; the number counts up from 0 (700 ms) when shown and each time [open] turns on, with a small pop. */
 @Composable
-private fun YearsBadge(years: Int, open: Boolean) {
+internal fun YearsBadge(years: Int, open: Boolean) {
     val still = rememberReducedMotion()
     val n = remember { Animatable(if (still) years.toFloat() else 0f) }
     val pop = remember { Animatable(1f) }
@@ -424,16 +451,7 @@ private fun YearsBadge(years: Int, open: Boolean) {
             launch { pop.snapTo(0.92f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
         }
     }
-    val ink = Color(0xFF17170F)
-    Row(
-        Modifier.padding(top = 12.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(RoundedCornerShape(8.dp)).background(CounselGold)
-            .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp).clearAndSetSemantics { contentDescription = yearsLine(years) },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Text(n.value.toInt().toString(), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 28.sp, color = ink,
-            textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 34.dp))
-        Text(if (years == 1) "Year\nAt The Bar" else "Years\nAt The Bar", fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
-    }
+    GoldBadge(n.value.toInt(), if (years == 1) "Year\nAt The Bar" else "Years\nAt The Bar", yearsLine(years), Modifier.padding(top = 12.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
 }
 
 
@@ -544,7 +562,7 @@ private fun RingSentence(sentence: String, onInk: Color) {
 }
 
 @Composable
-private fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?, gold: Boolean) {
+internal fun HomeTile(title: String, number: String, unit: String, line: String, modifier: Modifier, onClick: (() -> Unit)?, gold: Boolean) {
     val shape = RoundedCornerShape(12.dp)
     // REQ-119 A1: on the dark panel, dark grey with white text or yellow with black text.
     val fill = if (gold) CounselGold else Color(0xFF2E2E32)

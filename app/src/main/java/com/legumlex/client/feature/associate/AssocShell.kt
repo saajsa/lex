@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.associate
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
@@ -48,7 +49,7 @@ import kotlinx.coroutines.launch
  * [toSignIn] leaves for the app's sign-in page, [exit] goes back to where the person came from.
  */
 @Composable
-fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
+fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOwn: () -> Unit, register: () -> Unit) {
     val context = LocalContext.current
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -56,7 +57,6 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
     var start by rememberSaveable { mutableStateOf<String?>(null) }
     var team by remember { mutableStateOf<BoardTeam?>(null) }
     var said by remember { mutableStateOf("") }
-    var closedWhy by remember { mutableStateOf<Pair<String, String>?>(null) }
     var associate by remember { mutableStateOf(false) }
     // A counsel who assists: the list has its own name.
     var counsel by remember { mutableStateOf(false) }
@@ -133,17 +133,16 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
     // REQ-177 D1: a sign-in that lands in its one open workspace.
     LaunchedEffect(Unit) { AssocLanding.take()?.let { AssocSession.enter(it); summary { go("home") } } }
 
-    val listName = if (counsel) "Seniors You Assist" else "Your Workspaces"
     val t = team
     val tabs = tabsFor(t?.sees)
     val counselPhoto = rememberPhoto(t?.takeIf { it.photo }?.let { "counsel:${it.clientId}" }) { ApiClient.team(context).counselPhoto(t!!.clientId) }
     val bar = inWorkspace && here != "order/{case}/{order}?title={title}" && here != "sheet/{date}"
     val head: @Composable () -> Unit = {
-        TopHead("View Only Workspace Of", t?.counsel.orEmpty(), counselPhoto, trailing = {
-            IconButton({ toWorkspaces() }) { Icon(Icons.Outlined.SwapHoriz, listName, tint = com.legumlex.client.ui.theme.Lex.colors.foreground) }
+        TopHead("Office Of", t?.counsel.orEmpty(), counselPhoto, office = true, trailing = {
+            IconButton({ toWorkspaces() }) { Icon(Icons.Outlined.SwapHoriz, "Your Workspaces", tint = com.legumlex.client.ui.theme.Lex.colors.foreground) }
         })
     }
-    val backHead: @Composable () -> Unit = { TopHead("View Only Workspace Of", t?.counsel.orEmpty(), counselPhoto, onBack = { nav.popBackStack() }) }
+    val backHead: @Composable () -> Unit = { TopHead("Office Of", t?.counsel.orEmpty(), counselPhoto, office = true, onBack = { nav.popBackStack() }) }
     val profileHead: @Composable (String) -> Unit = { big -> TopHead("My Profile", big, showPhoto = false, onBack = { nav.popBackStack() }) }
 
     CompositionLocalProvider(LocalViewOnly provides true, LocalCounselClearance provides 16.dp) {
@@ -160,18 +159,32 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit) {
                     composable("workspaces") {
                         // Read again: an application made here signed the person in.
                         LaunchedEffect(Unit) { associate = TokenStore(context).read().isNullOrBlank() && !AssociateStore(context).read().isNullOrBlank() }
-                        AssocWorkspaces(listName, said, enter = { said = ""; enter(it) }, closed = { closedWhy = it.counsel to it.say.ifBlank { it.why }; go("closed") },
-                            profile = { go("profile") }, askMobile = { go("details?ask=true") },
-                            signOut = { scope.launch { AssocSession.signOut(context); signedOut("") } ; Unit }.takeIf { associate }, exit = exit)
+                        // The counsel's own workspace is a card only from their own side: a client is offered no way across.
+                        val own = openOwn.takeIf { counsel && com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState().value != com.legumlex.client.feature.workspace.Mode.Portal }
+                        AssocWorkspaces(counsel, own, said, enter = { said = ""; enter(it) }, profile = { go("profile") }, askMobile = { go("details?ask=true") },
+                            register = register, join = { go("link") },
+                            signOut = {
+                                scope.launch {
+                                    if (counsel) com.legumlex.client.data.auth.AuthRepository(ApiClient.get(context), TokenStore(context.applicationContext), context.cacheDir).signOut()
+                                    else AssocSession.signOut(context)
+                                    signedOut("")
+                                }
+                                Unit
+                            }.takeIf { associate || counsel })
                     }
-                    composable("closed") {
-                        Page(head = { TopHead("Workspace Of", closedWhy?.first.orEmpty(), showPhoto = false, onBack = { nav.popBackStack() }) }) {
-                            Title("Not Open At The Moment")
-                            Note("", closedWhy?.second.orEmpty())
-                            AssocSecondary(listName, { nav.popBackStack() })
+                    composable("link") {
+                        Box(Modifier.fillMaxSize().background(com.legumlex.client.feature.auth.Entry.Ink)) {
+                            com.legumlex.client.feature.auth.EntryJoin({ key -> go("join/$key") }, { nav.popBackStack() }, Modifier.fillMaxSize())
                         }
                     }
-                    composable("home") { t?.let { AssocHome(it, head, { id -> go("case/$id") }, { go("cases") }, { go("alerts") }) } ?: Spinner() }
+                    composable("home") {
+                        // REQ-184 B: who is signed in and since when, for the Home's top panel.
+                        var me by remember { mutableStateOf<com.legumlex.client.data.team.Me?>(null) }
+                        t?.let { w -> AssocHome(w, me?.workspaces?.firstOrNull { it.clientId == w.clientId }?.since, me?.person, head,
+                            { id -> go("case/$id") }, { go("cases") }, { go("calendar") }, { go("alerts") },
+                            // Read with Home's own refresh, so that a connection that comes back fills the panel too.
+                            reread = { scope.launch { com.legumlex.client.data.team.teamCall { ApiClient.team(context).me() }.onSuccess { me = com.legumlex.client.data.team.parseMe(it) } } }) } ?: Spinner()
+                    }
                     composable("calendar") {
                         Column(Modifier.fillMaxSize()) { head(); CounselCalendarScreen(onCredits = {}, onOpenCase = { go("case/$it") }) }
                     }

@@ -19,7 +19,6 @@ class PushRoutingTest {
     @Test fun deepLinkWaitsForSplashThenGoes() {
         assertEquals(LinkHold.Wait, linkHold(null, Mode.Unknown))
         assertEquals(LinkHold.Wait, linkHold(Route.Splash.path, Mode.Counsel))
-        assertEquals(LinkHold.Wait, linkHold(Route.Choose.path, Mode.Unknown))
         assertEquals(LinkHold.Wait, linkHold(Route.Home.path, Mode.Unknown))
         assertEquals(LinkHold.Go, linkHold(Route.Home.path, Mode.Counsel))
         assertEquals(LinkHold.Drop, linkHold(Route.Login.path, Mode.Unknown))

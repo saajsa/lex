@@ -148,7 +148,7 @@ internal fun CounselRoom(vm: CounselSignUp, onBack: () -> Unit, onSignIn: () -> 
             CounselScreen.Verify -> VerifyScreen(vm, onBack)
             CounselScreen.Sent -> DoneScreen("Your certificate is with our reviewers.", "Your account is verified once it is checked.", "Go to my workspace", vm::home)
             CounselScreen.Client -> DoneScreen("You already have an account here.",
-                "You are signed in with it. To add a Counsel workspace to this account, open Profile and choose Add Counsel Workspace.", "Continue", vm::home)
+                "You are signed in with it.", "Continue", vm::home)
         }
     }
 }

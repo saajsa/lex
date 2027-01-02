@@ -41,6 +41,7 @@ import com.legumlex.client.ui.components.WizardFrame
 import com.legumlex.client.ui.components.WizardHeading
 import com.legumlex.client.ui.components.WizardTextField
 import com.legumlex.client.ui.theme.Lex
+import com.legumlex.client.feature.workspace.side
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,7 +57,19 @@ import retrofit2.HttpException
  * for one code to the person's mobile unless this sign-in already proved
  * them (a sign-in by code does).
  */
-data class PersonAccount(val id: Int, val label: String, val kind: String, val current: Boolean)
+data class PersonAccount(val id: Int, val label: String, val kind: String, val current: Boolean, /** counsel | client | both; blank from an older server. */ val side: String = "")
+
+/** The side of the account [contact] when the filter hides it in [mode], else null. */
+fun hiddenAccountSide(contact: String?, all: List<PersonAccount>, mode: com.legumlex.client.feature.workspace.Mode): String? {
+    val a = all.firstOrNull { it.id.toString() == contact } ?: return null
+    return a.side.takeIf { a !in offeredAccounts(all, mode) }
+}
+
+/** REQ-184: on the counsel's side only accounts with a Counsel Workspace are offered, on the client's only those with a Client Area. */
+fun offeredAccounts(all: List<PersonAccount>, mode: com.legumlex.client.feature.workspace.Mode): List<PersonAccount> {
+    val here = mode.side
+    return all.filter { it.current || here == null || it.side.isBlank() || it.side == "both" || it.side == here }
+}
 
 /** A code sent to move to [target]: its reference, where it went, and whether SMS may be asked for. */
 data class SwitchCode(val ref: String, val target: PersonAccount, val sentTo: String, val canSms: Boolean = false)
@@ -90,6 +103,7 @@ class AccountsViewModel(app: Application) : AndroidViewModel(app) {
                         label = it["label"] as? String ?: "",
                         kind = it["kind"] as? String ?: "",
                         current = it["current"] == true,
+                        side = it["side"] as? String ?: "",
                     )
                 }.filter { it.id > 0 }
             }.onSuccess { list -> _state.value = _state.value.copy(accounts = list) }
@@ -189,6 +203,8 @@ fun AccountSwitch(vm: AccountsViewModel = viewModel()) {
     val s by vm.state.collectAsState()
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    val mode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    val accounts = offeredAccounts(s.accounts, mode)
     LaunchedEffect(s.switched) {
         // Everything is read again for the account now open: the app starts afresh in it.
         if (s.switched) {
@@ -201,8 +217,8 @@ fun AccountSwitch(vm: AccountsViewModel = viewModel()) {
     }
     // A tap on a push for another account (REQ-087 A4) opens this menu.
     val asked by com.legumlex.client.push.AccountSwitchRequest.pending.collectAsState()
-    LaunchedEffect(asked) { if (asked && s.accounts.size >= 2) { open = true; com.legumlex.client.push.AccountSwitchRequest.consume() } }
-    if (s.accounts.size < 2) return
+    LaunchedEffect(asked) { if (asked && accounts.size >= 2) { open = true; com.legumlex.client.push.AccountSwitchRequest.consume() } }
+    if (accounts.size < 2) return
 
     Box {
         IconButton(onClick = { open = true }, enabled = !s.busy) {
@@ -211,7 +227,7 @@ fun AccountSwitch(vm: AccountsViewModel = viewModel()) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Lex.colors.card) {
             Text("Switch Account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                 color = Lex.colors.mutedForeground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            s.accounts.forEach { a ->
+            accounts.forEach { a ->
                 DropdownMenuItem(
                     text = {
                         Column {

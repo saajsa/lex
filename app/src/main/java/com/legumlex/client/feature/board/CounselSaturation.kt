@@ -90,30 +90,43 @@ internal fun SaturationCard(w: HomeWeek, today: String, modifier: Modifier = Mod
         Text("Cause-List Saturation", fontSize = 14.sp, lineHeight = 20.sp, color = onInk.copy(alpha = 0.75f))
         Text("$pct%", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, color = onInk)
         Text(busy?.let { "Busiest: ${full(it.date)}, ${dayPercent(it.listed, w.capacity)}%" } ?: w.days.sumOf { it.notConfirmed }.let { n -> if (n > 0) notConfirmedText(n) else "Nothing Listed This Week" }, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
-        if (fracs.isNotEmpty()) Canvas(Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp).clearAndSetSemantics { }) {
-            val n = fracs.size; val top = 8.dp.toPx(); val h = size.height - top
-            for (g in 0..3) { val y = top + h * g / 3f; drawLine(onInk.copy(alpha = 0.1f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
-            // Points sit at the centre of each day's column, under its label.
-            val pts = fracs.mapIndexed { i, f -> Offset((i + 0.5f) * size.width / n, top + h * (1f - f)) }
-            val m = monotoneSlopes(fracs); val dx = size.width / n
-            val path = Path().apply {
-                moveTo(pts[0].x, pts[0].y)
-                // Monotone cubic: control handles a third of a day out along each point's slope (fraction per day, y grows down).
-                for (i in 1 until n) { val a = pts[i - 1]; val b = pts[i]; cubicTo(a.x + dx / 3f, a.y - m[i - 1] * h / 3f, b.x - dx / 3f, b.y + m[i] * h / 3f, b.x, b.y) }
-            }
-            drawPath(path, onInk.copy(alpha = 0.85f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-            pts.getOrNull(at)?.let {
-                drawLine(CounselGold.copy(alpha = 0.4f), Offset(it.x, top), Offset(it.x, size.height), 1.dp.toPx())
-                drawCircle(Color(0xFF18181B), 7.dp.toPx(), it); drawCircle(CounselGold, 5.dp.toPx(), it)
-            }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            w.days.forEach { d ->
+        WeekCurve(
+            fracs, at,
+            w.days.map { d ->
                 val p = dayPercent(d.listed, w.capacity)
-                val cur = d.date == today
-                Text(d.day.take(1), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal, color = if (cur) CounselGold else muted, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "${full(d.date)}: $p%, ${d.listed} listed" + if (d.notConfirmed > 0) ", ${notConfirmedText(d.notConfirmed)}" else "" })
-            }
+                d.day.take(1) to "${full(d.date)}: $p%, ${d.listed} listed" + if (d.notConfirmed > 0) ", ${notConfirmedText(d.notConfirmed)}" else ""
+            },
+        )
+    }
+}
+
+/** A smooth line by day on the dark panel, [at] (today) in gold; each label is the day's letter and what a screen reader says of it. */
+@Composable
+internal fun WeekCurve(fracs: List<Float>, at: Int, labels: List<Pair<String, String>>) {
+    val onInk = Color(0xFFFAFAFA)
+    val muted = onInk.copy(alpha = 0.55f)
+    if (fracs.isNotEmpty()) Canvas(Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp).clearAndSetSemantics { }) {
+        val n = fracs.size; val top = 8.dp.toPx(); val h = size.height - top
+        for (g in 0..3) { val y = top + h * g / 3f; drawLine(onInk.copy(alpha = 0.1f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+        // Points sit at the centre of each day's column, under its label.
+        val pts = fracs.mapIndexed { i, f -> Offset((i + 0.5f) * size.width / n, top + h * (1f - f)) }
+        val m = monotoneSlopes(fracs); val dx = size.width / n
+        val path = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            // Monotone cubic: control handles a third of a day out along each point's slope (fraction per day, y grows down).
+            for (i in 1 until n) { val a = pts[i - 1]; val b = pts[i]; cubicTo(a.x + dx / 3f, a.y - m[i - 1] * h / 3f, b.x - dx / 3f, b.y + m[i] * h / 3f, b.x, b.y) }
+        }
+        drawPath(path, onInk.copy(alpha = 0.85f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        pts.getOrNull(at)?.let {
+            drawLine(CounselGold.copy(alpha = 0.4f), Offset(it.x, top), Offset(it.x, size.height), 1.dp.toPx())
+            drawCircle(Color(0xFF18181B), 7.dp.toPx(), it); drawCircle(CounselGold, 5.dp.toPx(), it)
+        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { i, (letter, says) ->
+            val cur = i == at
+            Text(letter, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal, color = if (cur) CounselGold else muted, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).semantics { contentDescription = says })
         }
     }
 }

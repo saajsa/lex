@@ -559,7 +559,12 @@ data class CounselHome(
     val week: HomeWeek? = null,
     /** REQ-112 A3 (optional): the account state board/home carries, so Awaiting Approval clears without a restart; [accountSent] says the key was there. */
     val account: AccountNotice? = null, val accountSent: Boolean = false,
+    /** REQ-184 B, for a junior's or clerk's Home: who is signed in, and the dates moved since yesterday. Absent on an older server. */
+    val me: HomeMe? = null, val datesMoved: Int? = null,
 )
+
+/** [enrolment] only for a junior whose enrolment is verified. */
+data class HomeMe(val name: String, val council: String, val number: String, val years: Int?)
 
 /** "Court No. 6" among the districts is a court room, not a place: left out, as the web's profile page does. */
 private val COURT_ROOM = Regex("^(court|room)\\b", RegexOption.IGNORE_CASE)
@@ -573,7 +578,11 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val tm = t["this_month"].map()
     val bz = tm["busiest"].map()
     val ds = t["disposed"].map()
+    val me = d["me"].map()
+    val bar = me["bar"].map()
     return CounselHome(
+        me = me.takeIf { it.isNotEmpty() }?.let { HomeMe(it["name"].str(), bar["council"].str(), bar["number"].str(), bar["years_at_bar"].intOrNull()) },
+        datesMoved = t["dates_moved"].map()["count"].intOrNull(),
         profile = HomeProfile(
             name = p["name"].str(), displayName = p["display_name"].str(), initials = p["initials"].str(), barCouncil = p["bar_council"].str(),
             enrolmentNo = p["enrolment_no"].str(), yearsAtBar = p["years_at_bar"].intOrNull(), chambers = p["chambers"].str(), email = p["email"].str(),

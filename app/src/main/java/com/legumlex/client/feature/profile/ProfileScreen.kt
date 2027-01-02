@@ -70,7 +70,7 @@ import java.util.Locale
  * ========================================================================== */
 
 @Composable
-fun ProfileScreen(onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode) -> Unit = {}, onAddCounsel: () -> Unit = {}, onCounselRemoved: (String) -> Unit = {}, onTeams: () -> Unit = {}, onUpgrade: () -> Unit = {}) {
+fun ProfileScreen(onAddCounsel: () -> Unit = {}, onCounselRemoved: (String) -> Unit = {}, onTeams: () -> Unit = {}, onUpgrade: () -> Unit = {}) {
     val vm: ProfileViewModel = viewModel()
     val state by vm.state.collectAsState()
     val verify by vm.verify.collectAsState()
@@ -91,7 +91,7 @@ fun ProfileScreen(onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode
             com.legumlex.client.feature.reports.ReportThis()
         }
         is ProfileState.Ready -> {
-            ProfileBody(s.profile, verify, note, vm, onSwitchWorkspace, onAddCounsel, onCounselRemoved, onTeams, onUpgrade)
+            ProfileBody(s.profile, verify, note, vm, onAddCounsel, onCounselRemoved, onTeams, onUpgrade)
             if (stateEdit.open) com.legumlex.client.ui.components.WizardDialog(onDismiss = vm::closeState) { StateStep(s.profile.state, stateEdit, vm) }
             if (deleteFlow.open) com.legumlex.client.ui.components.WizardDialog(onDismiss = vm::closeDelete) { DeleteSteps(deleteFlow, vm) }
         }
@@ -99,7 +99,7 @@ fun ProfileScreen(onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode
 }
 
 @Composable
-private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: ProfileViewModel, onSwitchWorkspace: (com.legumlex.client.feature.workspace.Mode) -> Unit, onAddCounsel: () -> Unit, onCounselRemoved: (String) -> Unit, onTeams: () -> Unit, onUpgrade: () -> Unit) {
+private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: ProfileViewModel, onAddCounsel: () -> Unit, onCounselRemoved: (String) -> Unit, onTeams: () -> Unit, onUpgrade: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Lex.colors.background).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -170,7 +170,7 @@ private fun ProfileBody(p: Profile, verify: VerifyFlow, note: String?, vm: Profi
             }
         }
 
-        com.legumlex.client.feature.workspace.WorkspaceCard(onSwitch = onSwitchWorkspace, onAdd = onAddCounsel, onRemoved = onCounselRemoved)
+        com.legumlex.client.feature.workspace.WorkspaceCard(onAdd = onAddCounsel, onRemoved = onCounselRemoved)
 
         LexCard(title = "Account") {
             val rows = listOfNotNull(

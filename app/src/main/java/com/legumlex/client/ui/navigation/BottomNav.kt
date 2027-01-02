@@ -279,7 +279,9 @@ private val CounselBarShape = object : androidx.compose.ui.graphics.Shape {
 /** REQ-177: the bar of a workspace read by a junior or clerk: the counsel's shape, with the tabs the server allows. */
 @Composable
 fun AssociateBar(left: List<Triple<ImageVector, String, Boolean>>, right: List<Triple<ImageVector, String, Boolean>>, onTab: (String) -> Unit, onPrint: (() -> Unit)?) {
-    Column(Modifier.fillMaxWidth()) {
+    // REQ-184 B: over the Home's dark panel the ground round the bar is the panel's too.
+    val homeDark by com.legumlex.client.feature.board.HomeBand.dark.collectAsState()
+    Column(Modifier.fillMaxWidth().background(if (homeDark) com.legumlex.client.feature.board.PanelInk else com.legumlex.client.ui.theme.Lex.colors.background)) {
         Box(Modifier.fillMaxWidth().padding(start = CounselBarMargin, end = CounselBarMargin, bottom = CounselBarMargin).height(CounselBarHeight + CounselOverhang)) {
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(CounselBarHeight).background(CounselBarColor, CounselBarShape).padding(horizontal = 12.dp),

@@ -71,7 +71,6 @@ class AssociateTest {
         val a = ahead(listOf(RangeDay("2027-01-12", listOf(case(3))), RangeDay("2027-01-04", listOf(case(1), case(2)))), today)!!
         assertEquals(2, a.count)
         assertEquals(listOf(1, 2, 3), a.next.map { it.id })
-        assertEquals("hearings on Monday", hearingsLine(a, today))
         assertNull(ahead(listOf(RangeDay("2026-12-30", listOf(case(1)))), today))
     }
 

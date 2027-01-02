@@ -12,7 +12,7 @@ enum class LinkHold { Wait, Drop, Go }
  * or [account] is signed in there (REQ-183: the page with no Counsel workspace yet).
  */
 fun linkHold(route: String?, mode: Mode, keep: Boolean = false, account: String = "guest"): LinkHold = when {
-    route == null || route == Route.Splash.path || route == Route.Choose.path -> LinkHold.Wait
+    route == null || route == Route.Splash.path || route == Route.NoWorkspace.path -> LinkHold.Wait
     route == Route.Login.path -> if (keep || account != "guest") LinkHold.Wait else LinkHold.Drop
     mode == Mode.Unknown -> LinkHold.Wait
     else -> LinkHold.Go

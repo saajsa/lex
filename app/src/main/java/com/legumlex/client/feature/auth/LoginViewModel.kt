@@ -75,7 +75,12 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     var unknownNumber by mutableStateOf(false)
         private set
 
-    fun choose(to: String) {
+    /** REQ-184: the office tapped at the choice; the sign-in lands there. */
+    var office: Int? = null
+        private set
+    fun choose(key: String) {
+        val to = key.substringBefore(':')
+        office = key.substringAfter(':', "").toIntOrNull()
         val ticket = choice?.ticket ?: return
         if (_state.value is LoginState.Loading) return
         viewModelScope.launch {

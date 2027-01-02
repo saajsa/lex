@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val TEAM_HANDLED = "team_handled"
+private const val HELD_FOR_SIDE = "held_for_side"
 
 @Composable
 private fun AppShell(deepLinkIntent: Intent?) {
@@ -108,6 +109,16 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val readScope = androidx.compose.runtime.rememberCoroutineScope()
     val appContextForPush = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val pushMode by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    // A lead's token opens none of the client's endpoints (a refusal would
+    // sign them out): no bell, no profile, no Digital Office for a lead.
+    val lead by com.legumlex.client.data.auth.SessionRole.lead.collectAsState()
+    val profile by com.legumlex.client.feature.profile.ProfileHub.profile.collectAsState()
+    // Keyed to the signed-in contact: a sign-out and in as someone else (same Activity) reads their accounts afresh.
+    val accountsVm = profile?.takeIf { !lead }?.let { p ->
+        androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + p.email.orEmpty())
+    }
+    val sideNow by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+    val allAccounts = accountsVm?.state?.collectAsState()?.value?.accounts.orEmpty()
     // REQ-177: a join link, and a push for a junior or clerk (or a counsel who serves elsewhere), open the associate's pages.
     // A lead's join link waits for their word, as it signs them out.
     var leadLink by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -144,7 +155,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             containerColor = com.legumlex.client.ui.theme.Lex.colors.card,
         )
     }
-    LaunchedEffect(deepLinkIntent, currentRoute, pushMode) {
+    LaunchedEffect(deepLinkIntent, currentRoute, pushMode, allAccounts) {
         if (deepLinkIntent == null) return@LaunchedEffect
         // Handled above: no workspace of this account is switched for it. One for another account goes on to the switcher.
         val team = deepLinkIntent.getStringExtra("route") == "associate" || com.legumlex.client.feature.associate.joinKey(deepLinkIntent.data?.toString()) != null
@@ -157,7 +168,35 @@ private fun AppShell(deepLinkIntent: Intent?) {
         // REQ-178: a counsel alert is kept until its own account is the signed-in one (after a switch, or a sign-in), then opened.
         val counselPush = deepLinkIntent.getStringExtra("workspace") == "counsel"
         val to = deepLinkIntent.getStringExtra("contact_id")
-        val other = deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null
+        // REQ-184: "another account" holds only until that account is the signed-in one.
+        val signedIn = com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey()
+        val other = com.legumlex.client.feature.workspace.stillOtherAccount(deepLinkIntent.getStringExtra(com.legumlex.client.push.EXTRA_OTHER_ACCOUNT) != null, to, signedIn)
+        // REQ-184: an alert that may not be opened from here is said once and kept, for the sign-in that may: at "No workspace yet." a
+        // Client Area one, elsewhere one for an account this side does not offer.
+        val session = com.legumlex.client.feature.workspace.WorkspaceSession
+        val blocked = if (session.noneYet) deepLinkIntent.getStringExtra("workspace")?.takeIf { it == "client" }
+            else if (other || counselPush) com.legumlex.client.feature.profile.hiddenAccountSide(to, allAccounts, pushMode) else null
+        // Which side that account is on is not known until the list is read: waited for, as no switcher could open before it either.
+        if (other && allAccounts.isEmpty() && signedIn != "guest") return@LaunchedEffect
+        if (blocked != null) {
+            // Held with the account it is for: the one it names, else the one signed in now.
+            deepLinkIntent.putExtra(HELD_FOR_SIDE, if (to.isNullOrBlank()) signedIn else "client-$to")
+            if (switchKey != k) {
+                switchKey = k
+                android.widget.Toast.makeText(appContextForPush, com.legumlex.client.feature.workspace.otherDoorSentence(blocked), android.widget.Toast.LENGTH_LONG).show()
+            }
+            return@LaunchedEffect
+        }
+        // Held through the sign-out and the sign-in window: nothing takes it until a side is open again.
+        val held = deepLinkIntent.getStringExtra(HELD_FOR_SIDE)
+        if (held != null) {
+            if (pushMode == com.legumlex.client.feature.workspace.Mode.Unknown) return@LaunchedEffect
+            // Somebody else signed in meanwhile: it is not theirs. One for another account goes on to the switcher below.
+            if (!other && !counselPush && held != signedIn) {
+                handledKey = k
+                return@LaunchedEffect
+            }
+        }
         if (other || counselPush) {
             val account = com.legumlex.client.data.auth.TokenStore(appContextForPush).accountKey()
             // Without a named contact there is nothing to wait for.
@@ -174,7 +213,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
         if (k != workspaceKey) {
             workspaceKey = k
             deepLinkIntent.getStringExtra("workspace")?.let { tag ->
-                val session = com.legumlex.client.feature.workspace.WorkspaceSession
                 when (val r = com.legumlex.client.feature.workspace.takePush(tag)) {
                     com.legumlex.client.feature.workspace.PushRoute.Drop -> if (session.workspaces.value != null) session.say(com.legumlex.client.feature.workspace.PUSH_GONE_NOTE)
                     // Still a hint at a cold start (Unknown): the opening honours it.
@@ -221,7 +259,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         com.legumlex.client.data.auth.SessionEvents.ended.collect {
             auth.forget()
             val here = navController.currentDestination?.route
-            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.Register.path, Route.Choose.path, Route.AddCounsel.path)) {
+            if (here !in setOf(Route.Splash.path, Route.Login.path, Route.Register.path, Route.AddCounsel.path)) {
                 navController.navigate(Route.Login.path) {
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
@@ -246,9 +284,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(resumes) { lastUnreadAt = 0L }
-    // A lead's token opens none of the client's endpoints (a refusal would
-    // sign them out): no bell, no profile, no Digital Office for a lead.
-    val lead by com.legumlex.client.data.auth.SessionRole.lead.collectAsState()
     LaunchedEffect(currentRoute, resumes) {
         val now = System.currentTimeMillis()
         if (!lead && showAppFooter(currentRoute) && now - lastUnreadAt >= 60_000L) {
@@ -258,7 +293,6 @@ private fun AppShell(deepLinkIntent: Intent?) {
     }
     // The signed-in contact, for the header's initials: fetched once a
     // signed-in screen is reached, and again after a fresh sign-in.
-    val profile by com.legumlex.client.feature.profile.ProfileHub.profile.collectAsState()
     LaunchedEffect(currentRoute, profile) {
         if (!lead && profile == null && showAppFooter(currentRoute)) {
             com.legumlex.client.feature.profile.ProfileHub.refresh(context)
@@ -289,7 +323,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // A workspace added or removed: said once on arrival, never a silent swap (the chooser shows its own).
     val wsNote by com.legumlex.client.feature.workspace.WorkspaceSession.note.collectAsState()
     LaunchedEffect(wsNote, currentRoute) {
-        if (wsNote.isNotBlank() && currentRoute != null && currentRoute != Route.Choose.path && currentRoute != Route.Splash.path) {
+        if (wsNote.isNotBlank() && currentRoute != null && currentRoute != Route.Splash.path) {
             android.widget.Toast.makeText(context, wsNote, android.widget.Toast.LENGTH_LONG).show()
             com.legumlex.client.feature.workspace.WorkspaceSession.noteShown()
         }
@@ -307,8 +341,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             asking = true
             readScope.launch {
                 try {
-                    if (com.legumlex.client.feature.workspace.WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context), com.legumlex.client.data.auth.TokenStore(context.applicationContext)))
-                        navController.navigate(Route.Choose.path) { popUpTo(0) { inclusive = true } }
+                    com.legumlex.client.feature.workspace.WorkspaceSession.open(com.legumlex.client.data.api.ApiClient.get(context), com.legumlex.client.data.auth.TokenStore(context.applicationContext))
                 } finally { asking = false }
             }
         }
@@ -318,7 +351,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     LaunchedEffect(wsMode) {
         val was = lastMode; lastMode = wsMode
         if (was == com.legumlex.client.feature.workspace.Mode.Counsel && wsMode == com.legumlex.client.feature.workspace.Mode.Portal &&
-            currentRoute != null && currentRoute != Route.Choose.path && currentRoute != Route.Home.path) {
+            currentRoute != null && currentRoute != Route.Home.path) {
             navController.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
         }
     }
@@ -428,11 +461,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
     )
 
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    // Keyed to the signed-in contact: a sign-out and in as someone else (same Activity) reads their accounts afresh.
-    val accountsVm = profile?.takeIf { !lead }?.let { p ->
-        androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + p.email.orEmpty())
-    }
-    val manyAccounts = (accountsVm?.state?.collectAsState()?.value?.accounts?.size ?: 0) >= 2
+    val manyAccounts = com.legumlex.client.feature.profile.offeredAccounts(allAccounts, sideNow).size >= 2
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
     val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
     val darkRoute = currentRoute?.substringBefore("?") == Route.BoardSheet.path.substringBefore("?") || orderViewer
@@ -492,7 +521,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
         // solid chrome, so the three read as frame and paper. The splash and
         // sign-in draw edge to edge, under the status bar, and grain their
         // own paper (the splash has none).
-        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.Choose.path || orderViewer
+        val edge = currentRoute == Route.Splash.path || currentRoute == Route.Login.path || currentRoute == Route.NoWorkspace.path || orderViewer
         // Fixed colours under the bars in either theme: the splash is black
         // (light icons); sign-in is white at the top (dark status icons) and
         // black at the foot (light navigation icons). The theme's own
@@ -509,11 +538,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
             if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = !counsel
             val splash = currentRoute == Route.Splash.path || (currentRoute == Route.Login.path && entryDark)
             // The entry window is paper in either theme: dark icons on it, once the splash's ground has gone.
-            val login  = currentRoute == Route.Choose.path || currentRoute == Route.Login.path
+            val login  = currentRoute == Route.Login.path
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
             bars.isAppearanceLightStatusBars = if (splash || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
             // The bottom bar is black: light navigation icons wherever it shows.
-            bars.isAppearanceLightNavigationBars = if (currentRoute == Route.Login.path) !entryDark else if (edge || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else !themeDark
+            bars.isAppearanceLightNavigationBars = if (currentRoute == Route.Login.path) !entryDark else if (currentRoute == Route.NoWorkspace.path) !themeDark else if (edge || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else !themeDark
         }
         // The bottom bar's Home circle rises half its height above the bar:
         // pages end above it, so nothing at their foot (a reply box, a button)

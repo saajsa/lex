@@ -35,16 +35,11 @@ class OneDoorTest {
         assertTrue(teamOpen(mapOf("team" to true)))
     }
 
-    @Test fun aClientWithNoWorkspaceAtTheCounselDoorIsOfferedTheWays() {
-        assertEquals(AfterSignIn.Offer, afterSignIn(Door.Client, "", Side.Counsel, false, noneYet = true))
-        assertEquals(AfterSignIn.App, afterSignIn(Door.Client, "", Side.Client, true))
-    }
-
     @Test fun anAssociateLandsByLanding() {
         fun landing(vararg p: Pair<String, Any?>) = to(mapOf("role" to "associate", "landing" to mapOf(*p)), Side.Client)
         assertEquals(Door.Associate(1237603) to AfterSignIn.Associate, landing("to" to "workspace", "client_id" to 1237603.0, "member" to 27282.0))
         assertEquals(Door.Associate(null) to AfterSignIn.Associate, landing("to" to "workspaces", "client_id" to 5.0))
-        assertEquals(Door.Associate(null) to AfterSignIn.Associate, landing("to" to "confirm_mobile"))
+        assertEquals(Door.Associate(null, confirmMobile = true) to AfterSignIn.Associate, landing("to" to "confirm_mobile"))
     }
 
     @Test fun bothIsAsked() = assertEquals(

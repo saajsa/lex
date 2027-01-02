@@ -84,7 +84,11 @@ data class Workspace(
 )
 data class Service(val counsel: String, val role: String, val roleName: String, val from: String, val to: String)
 data class Deletion(val askedAt: String?, val serving: Boolean, val say: String)
-data class Me(val person: MePerson?, val say: String, val workspaces: List<Workspace>, val service: List<Service>, val deletion: Deletion)
+/** REQ-184: the counsel's Personal Workspace, for its card. */
+data class Own(val name: String, val listedToday: Int?, val cases: Int?)
+fun parseOwn(v: Any?): Own? = v.obj { Own(it["name"].str(), it["listed_today"].intOrNull(), it["cases"].intOrNull()) }
+
+data class Me(val person: MePerson?, val say: String, val workspaces: List<Workspace>, val service: List<Service>, val deletion: Deletion, val own: Own? = null)
 
 fun parseDeletion(d: Map<String, Any?>) = Deletion(d["asked_at"].strOrNull(), d["serving"].bool(), d["say"].str())
 fun parseWorkspace(w: Map<String, Any?>): Workspace {
@@ -99,7 +103,7 @@ fun parseMe(d: Map<String, Any?>) = Me(
     d["person"].obj { MePerson(it["id"].int(), it["name"].str(), it["email"].str(), it["signed_in_by"].str(), it["state"].str(), it["photo"].bool(), parseProfile(it["profile"].map()), it["mobile"].str(), it["mobile_confirmed"].bool(), it["ask_mobile"].bool()) },
     d["say"].str(), d["workspaces"].list().map(::parseWorkspace),
     d["service"].list().map { Service(it["counsel"].str(), it["role"].str(), it["role_name"].str(), it["from"].str(), it["to"].str()) },
-    parseDeletion(d["deletion"].map()),
+    parseDeletion(d["deletion"].map()), parseOwn(d["own"]),
 )
 
 data class Attached(val person: Int?, val onFile: Boolean, val canRemove: Boolean, val reading: String?)

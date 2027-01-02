@@ -65,12 +65,3 @@ fun ahead(days: List<RangeDay>, today: LocalDate, most: Int = 4): Ahead? {
     val first = listed.firstOrNull() ?: return null
     return Ahead(first.first, first.second.size, listed.flatMap { it.second }.distinctBy { it.id }.take(most))
 }
-
-fun hearingsLine(a: Ahead, today: LocalDate): String {
-    val day = when (a.date) {
-        today -> "today"
-        today.plusDays(1) -> "tomorrow"
-        else -> "on " + a.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-    }
-    return (if (a.count == 1) "hearing " else "hearings ") + day
-}

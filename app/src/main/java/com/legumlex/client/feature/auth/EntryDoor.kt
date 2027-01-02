@@ -2,22 +2,15 @@ package com.legumlex.client.feature.auth
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -29,14 +22,24 @@ import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.legumlex.client.ahc.theme.Inter
+import androidx.compose.foundation.background
 import com.legumlex.client.data.auth.DoorChoice
+import com.legumlex.client.data.api.ApiClient
+import com.legumlex.client.data.auth.AuthRepository
+import com.legumlex.client.data.auth.TokenStore
+import com.legumlex.client.feature.workspace.WorkspaceSession
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
+import com.legumlex.client.ui.components.BarIcons
+import com.legumlex.client.ui.components.ChoicePage
+import com.legumlex.client.ui.components.doorCards
+import com.legumlex.client.ui.components.offerCards
 import com.legumlex.client.feature.associate.joinKey
 import com.legumlex.client.feature.board.Cormorant
-import com.legumlex.client.ui.brand.LegumMark
 
-// REQ-177 D1: what the one sign-in door shows beside signing in: the two choices for an account nobody knows on the Counsel side,
-// a join link, and the choice of somebody who is both a client and a junior or clerk.
+// REQ-177 D1: what the one sign-in door shows beside signing in: the two choices for an account with no workspace on the Counsel side,
+// a join link, and the choice of somebody the server cannot place by the door alone.
 
 @Composable
 private fun Room(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
@@ -47,14 +50,16 @@ private fun Room(title: String, modifier: Modifier, content: @Composable ColumnS
     content()
 }
 
+/** REQ-184: no workspace to enter: open one's own, or join a counsel. A signed-in client ([signedIn]) leaves only by signing out. */
 @Composable
-internal fun EntryOffer(openOwn: (() -> Unit)?, join: (() -> Unit)?, back: () -> Unit, clientArea: (() -> Unit)?, modifier: Modifier = Modifier) =
-    Room(if (clientArea != null) "No Counsel Workspace Yet" else "Next Step", modifier) {
-    // REQ-183: a signed-in client with no workspace gets the Client Area beside the two.
-    if (openOwn != null) BigButton("Open Your Own Workspace", true, google = false, onClick = openOwn)
-    if (join != null) BigButton("Join A Counsel", true, google = false, onClick = join)
-    if (clientArea != null) BigButton("Client Area", true, google = false, onClick = clientArea) else Link("Back", onClick = back)
-}
+internal fun OfferPage(
+    openOwn: (() -> Unit)?, join: (() -> Unit)?, signedIn: Boolean, busy: Boolean = false, leave: () -> Unit,
+) = ChoicePage(
+    title = "No workspace yet.", say = "Open your own, or join the office of a counsel.",
+    cards = offerCards(openOwn != null, join != null),
+    onPress = { if (it.key == "open") openOwn?.invoke() else join?.invoke() },
+    onClose = leave, links = listOf((if (signedIn) "Sign Out" else "Back") to leave), busy = busy, edge = true,
+)
 
 /** The same two, quietly, under the server's sentence for a mobile number with no sign-in. */
 @Composable
@@ -83,39 +88,64 @@ private fun scanLink(context: Context, found: (String?) -> Unit) {
         .addOnSuccessListener { found(it.rawValue) }
 }
 
-private val Ink = Color(0xFF151513)
-private val Paper = Color(0xFFF4F3EF)
-private val Mute = Color(0xFF6B6A65)
-private val Rule = Color(0xFFDCD9D2)
-
-/** In the look of the workspace chooser: the workspace is the dark card, the client area the white one. The words are the server's. */
+/** Somebody the server asks: a card for each choice. The names and the roles are the server's. */
 @Composable
-internal fun DoorChoiceScreen(choices: List<DoorChoice>, busy: Boolean, error: String?, pick: (String) -> Unit, back: () -> Unit) {
+internal fun DoorChoiceScreen(choices: List<DoorChoice>, door: String?, busy: Boolean, error: String?, pick: (String) -> Unit, back: () -> Unit) {
     // While the chosen side is signing in, Back does nothing: the sign-in would complete all the same.
     BackHandler { if (!busy) back() }
-    Box(Modifier.fillMaxSize().background(Paper).clickable(interactionSource = null, indication = null) {}) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            LegumMark(28.dp, fillColor = Ink)
-            Text("Where To Today?", Modifier.padding(top = 16.dp, bottom = 16.dp).semantics { heading() }, fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 34.sp, color = Ink)
-            choices.forEach { c ->
-                val dark = c.to == "workspace"
-                val shape = RoundedCornerShape(12.dp)
-                Column(
-                    Modifier.fillMaxWidth().clip(shape).background(if (dark) Ink else Color.White)
-                        .then(if (dark) Modifier else Modifier.border(1.dp, Rule, shape))
-                        .clickable(enabled = !busy, role = Role.Button) { pick(c.to) }.padding(horizontal = 20.dp, vertical = 22.dp),
-                ) {
-                    Text(c.name, fontFamily = Inter, fontSize = 22.sp, fontWeight = FontWeight.Light, color = if (dark) Paper else Ink)
-                    val who = listOf(c.person, c.role).filter { it.isNotBlank() }.joinToString(", ")
-                    if (who.isNotEmpty()) Text(who, Modifier.padding(top = 4.dp), fontFamily = Inter, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (dark) Paper else Ink)
-                    Text(c.say, Modifier.padding(top = 6.dp), fontFamily = Inter, fontSize = 13.sp, color = if (dark) Rule else Mute)
-                }
-            }
-            if (error != null) Text(error, fontFamily = Inter, fontSize = 13.sp, color = Mute)
-            Text("Back", Modifier.clickable(enabled = !busy, role = Role.Button, onClick = back).padding(vertical = 14.dp), fontFamily = Inter, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Ink)
+    val two = choices.map { it.person }.filter { it.isNotBlank() }.distinct().size > 1
+    ChoicePage(
+        title = "Who is signing in?",
+        say = if (two) "Two people use this mobile number." else "",
+        cards = doorCards(choices, door), onPress = { pick(it.key) }, onClose = back, links = listOf("Back" to back),
+        notes = listOfNotNull(error), busy = busy, edge = true,
+    )
+}
+
+/**
+ * REQ-184: signed in at the Counsel door with no workspace: the only page of that sign-in. Open Your Own Workspace and Join go on top
+ * of it and come back to it; Close, Back and Sign Out sign out. A workspace got meanwhile opens ([entered]).
+ */
+@Composable
+internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, entered: () -> Unit, signedOut: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var team by rememberSaveable { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var joining by rememberSaveable { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    val ws by WorkspaceSession.workspaces.collectAsState()
+    var tick by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
+    // Both are read again on every return and on Try Again: what was read stays when the server cannot be reached.
+    LaunchedEffect(tick) {
+        val config = runCatching { ApiClient.get(context).googleConfig() }.getOrNull()
+        if (config != null) team = teamOpen(config)
+        failed = config == null
+        WorkspaceSession.open(ApiClient.get(context), TokenStore(context.applicationContext))
+        if (!WorkspaceSession.noneYet) entered()
+        else if (WorkspaceSession.workspaces.value == null) failed = true
+    }
+    fun leave() {
+        if (leaving) return
+        leaving = true
+        scope.launch {
+            AuthRepository(ApiClient.get(context), TokenStore(context.applicationContext), context.cacheDir).signOut()
+            signedOut()
         }
     }
+    BackHandler { if (joining) joining = false else leave() }
+    if (failed && !joining) {
+        // The app's usual page for a server that cannot be reached, with the one way out.
+        Column(Modifier.fillMaxSize().background(com.legumlex.client.ui.theme.Lex.colors.background).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f)) { com.legumlex.client.feature.home.HomeError("The server could not be reached. Check your connection.", denied = false) { failed = false; tick++ } }
+            androidx.compose.material3.TextButton(::leave, enabled = !leaving) { Text("Sign Out", color = com.legumlex.client.ui.theme.Lex.colors.foreground) }
+            BarIcons(dark = !com.legumlex.client.ui.theme.Lex.colors.isDark)
+            Spacer(Modifier.height(16.dp))
+        }
+    } else if (joining) Box(Modifier.fillMaxSize().background(Entry.Ink).statusBarsPadding().navigationBarsPadding()) {
+        BarIcons(dark = false)
+        EntryJoin(join, { joining = false }, Modifier.fillMaxSize())
+    } else OfferPage(openOwn.takeIf { ws?.counsel?.canAdd == true }, { joining = true }.takeIf { team }, signedIn = true, busy = leaving,
+        leave = ::leave)
 }

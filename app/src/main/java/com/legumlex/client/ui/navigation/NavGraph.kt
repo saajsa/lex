@@ -63,8 +63,12 @@ private suspend fun openSide(nav: NavHostController, tokens: TokenStore, mode: c
     com.legumlex.client.feature.workspace.WorkspaceSession.set(mode)
     if (mode == com.legumlex.client.feature.workspace.Mode.Portal) com.legumlex.client.feature.board.BoardHub.hide()
     else com.legumlex.client.feature.board.BoardHub.clear()
+    com.legumlex.client.feature.workspace.WorkspaceSession.entered()
     nav.navigate(Route.Home.path) { popUpTo(0) { inclusive = true } }
 }
+
+/** Home, or for a sign-in at the Counsel door with no workspace the page that says so (REQ-184). */
+private fun homePath() = if (com.legumlex.client.feature.workspace.WorkspaceSession.noneYet) Route.NoWorkspace.path else Route.Home.path
 
 @Composable
 fun LegumNavGraph(navController: NavHostController) {
@@ -73,10 +77,10 @@ fun LegumNavGraph(navController: NavHostController) {
     // The app opens as a client (after registering, or signing in at the counsel door), on the kept side.
     fun openClient(nc: NavHostController, thenAddCounsel: Boolean = false) {
         openScope.launch {
-            val choose = com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(openContext), TokenStore(openContext.applicationContext))
-            nc.navigate(if (choose) Route.Choose.path else Route.Home.path) { popUpTo(0) { inclusive = true } }
+            com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(openContext), TokenStore(openContext.applicationContext))
+            nc.navigate(homePath()) { popUpTo(0) { inclusive = true } }
             // Add Counsel opens on top of the app's opening, so closing it returns there.
-            if (thenAddCounsel && !choose) nc.navigate(Route.AddCounsel.path)
+            if (thenAddCounsel) nc.navigate(Route.AddCounsel.path)
         }
     }
     // A lead's Register As Counsel: the entry window's counsel sign up, over their app.
@@ -145,13 +149,13 @@ fun LegumNavGraph(navController: NavHostController) {
                             // REQ-112: never cancelled (lead/me hands the client token over once; a cancelled call would lose it). The HTTP timeout bounds the wait.
                             if (auth.leadStanding() == "client") lead = false
                         }
-                        // The kept side opens (REQ-183); only a sign-in from before it may still be asked, once.
-                        val choose = signedIn && !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context), tokens)
+                        // The kept side opens (REQ-183); a sign-in from before it that holds both opens Counsel (REQ-184).
+                        if (signedIn && !lead) com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(context), tokens)
                         // A401 met while opening: the sign-in is over, go to sign-in (the shell skips Splash).
                         val over = signedIn && com.legumlex.client.data.auth.SessionEvents.endedSince(t0)
                         // REQ-177: no client or counsel sign-in, but a junior's or clerk's.
                         val associate = !signedIn && !com.legumlex.client.data.team.AssociateStore(context).read().isNullOrBlank()
-                        val to = when { associate -> Route.Associate.build(); over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        val to = when { associate -> Route.Associate.build(); over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; else -> homePath() }
                         if (to == Route.Login.path) { EntryHandOver.fromSplash(); com.legumlex.client.feature.auth.entryDarkBars.value = true }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }
@@ -167,8 +171,8 @@ fun LegumNavGraph(navController: NavHostController) {
                 onSignedIn = { join ->
                     loginScope.launch {
                         val lead = com.legumlex.client.data.auth.SessionRole.isLead
-                        val choose = !lead && com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext), TokenStore(loginContext.applicationContext))
-                        val home = when { lead -> Route.LeadHome.path; choose -> Route.Choose.path; else -> Route.Home.path }
+                        if (!lead) com.legumlex.client.feature.workspace.WorkspaceSession.open(ApiClient.get(loginContext), TokenStore(loginContext.applicationContext))
+                        val home = if (lead) Route.LeadHome.path else homePath()
                         navController.navigate(home) { popUpTo(0) { inclusive = true } }
                         // A lead's sign-in stays theirs; the link is for somebody with an account or none.
                         if (join != null && !lead) navController.navigate(Route.Associate.build(join))
@@ -186,10 +190,22 @@ fun LegumNavGraph(navController: NavHostController) {
             )
         }
         composable(Route.Associate.path, arguments = listOf(navArgument(Route.Associate.ARG_LINK) { type = NavType.StringType; nullable = true })) { e ->
+            val teamContext = LocalContext.current
             com.legumlex.client.feature.associate.AssociateShell(
                 link = e.arguments?.getString(Route.Associate.ARG_LINK),
                 exit = { if (!navController.popBackStack()) navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
                 toSignIn = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
+                openOwn = { openScope.launch { openSide(navController, TokenStore(teamContext.applicationContext), com.legumlex.client.feature.workspace.Mode.Counsel) } },
+                // The counsel sign up, over the associate's page: Close or Back comes back to it.
+                register = { openCounselSignUp(navController) },
+            )
+        }
+        composable(Route.NoWorkspace.path) {
+            com.legumlex.client.feature.auth.NoWorkspaceScreen(
+                openOwn = { navController.navigate(Route.AddCounsel.path) },
+                join = { key -> navController.navigate(Route.Associate.build(key)) },
+                entered = { navController.navigate(homePath()) { popUpTo(0) { inclusive = true } } },
+                signedOut = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Route.DeskSample.path) {
@@ -203,19 +219,16 @@ fun LegumNavGraph(navController: NavHostController) {
                 onAdded = { msg ->
                     val session = com.legumlex.client.feature.workspace.WorkspaceSession
                     session.say(msg)
-                    val to = if (session.workspaces.value?.counsel?.enterable == true) com.legumlex.client.feature.workspace.Mode.Counsel
-                        else com.legumlex.client.feature.workspace.Mode.Portal
-                    openScope.launch { openSide(navController, TokenStore(addContext.applicationContext), to) }
+                    val can = session.workspaces.value?.counsel?.enterable == true
+                    // From "No workspace yet." the Client Area is never opened: back to it, and it opens the workspace once it may be.
+                    if (!can && session.noneYet) navController.popBackStack()
+                    else openScope.launch {
+                        openSide(navController, TokenStore(addContext.applicationContext),
+                            if (can) com.legumlex.client.feature.workspace.Mode.Counsel else com.legumlex.client.feature.workspace.Mode.Portal)
+                    }
                 },
             )
         }
-        composable(Route.Choose.path) {
-            val chooseContext = LocalContext.current
-            com.legumlex.client.feature.workspace.WorkspaceChoiceScreen(onPick = { m ->
-                openScope.launch { openSide(navController, TokenStore(chooseContext.applicationContext), m) }
-            })
-        }
-
         // --- A lead's app (owner, 2026-10-20) ---
         composable(Route.LeadHome.path) {
             com.legumlex.client.feature.lead.LeadHomeScreen(
@@ -561,7 +574,6 @@ fun LegumNavGraph(navController: NavHostController) {
         composable(Route.Profile.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://profile" })) {
             val profileContext = LocalContext.current
             com.legumlex.client.feature.profile.ProfileScreen(
-                onSwitchWorkspace = { m -> openScope.launch { openSide(navController, TokenStore(profileContext.applicationContext), m) } },
                 onAddCounsel = { navController.navigate(Route.AddCounsel.path) },
                 onTeams = { navController.navigate(Route.Associate.build()) },
                 onUpgrade = { navController.navigate(Route.Upgrade.path) },
