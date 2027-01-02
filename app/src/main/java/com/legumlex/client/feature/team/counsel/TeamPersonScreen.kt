@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
@@ -33,23 +34,29 @@ import java.time.ZoneOffset
 
 /** One person of the Team: an applicant (screens 4 to 9), an associate (10) or a resignation (12, 13). */
 @Composable
-fun TeamPersonScreen(kind: String, member: Int, onBack: () -> Unit, onCv: (person: Int) -> Unit, vm: TeamViewModel = viewModel()) {
+fun TeamPersonScreen(kind: String, member: Int, onBack: () -> Unit, onCv: (person: Int, name: String) -> Unit, vm: TeamViewModel = viewModel()) {
     LaunchedEffect(Unit) { vm.load() }
     val t = vm.team
     if (t == null) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             vm.error?.let { LexCard { LexEmpty("The Team Could Not Be Opened", it, icon = Icons.Outlined.ErrorOutline, action = { LegumSecondaryButton("Try Again", { vm.load() }) }) } }
                 ?: CircularProgressIndicator(strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
+            // The resume's route has no header of the shell: its own way back while there is no page yet.
+            if (kind == "resume") IconButton(onBack, Modifier.align(Alignment.TopStart).statusBarsPadding().offset((-16).dp, (-16).dp)) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lex.colors.foreground)
+            }
         }
         return
     }
-    val app = if (kind == "app") t.applications.firstOrNull { it.person.member == member } else null
+    val app = if (kind == "app" || kind == "resume") t.applications.firstOrNull { it.person.member == member } else null
     val person = if (kind == "person") t.people.firstOrNull { it.person.member == member } else null
     val leave = if (kind == "leave") resignationOf(t, member) else null
+    val name = (app?.person ?: person?.person ?: leave?.person)?.name.orEmpty()
+    val read: (Int) -> Unit = { onCv(it, name) }
     when {
-        app != null -> ApplicationView(t, app, vm, onBack, onCv)
-        person != null -> AssociateView(person, vm, onCv)
-        leave != null -> ResignationView(leave, vm, onCv)
+        app != null -> ApplicationView(t, app, vm, onBack, read)
+        person != null -> AssociateView(person, vm, read)
+        leave != null -> ResignationView(leave, vm, read)
         // Accepted, lapsed or withdrawn meanwhile: nothing left to show here.
         else -> LaunchedEffect(Unit) { onBack() }
     }
@@ -80,7 +87,8 @@ private fun ApplicationView(t: TeamView, a: Application, vm: TeamViewModel, onBa
     // A place taken meanwhile takes the Accept step away: no button that is sure to be refused.
     if (accepting && (canAccept || a.anotherRole)) {
         BackHandler { accepting = false }
-        Page(vm.said) {
+        // The resume's route has no header of the shell, so the status bar is kept clear here.
+        Box(if (a.anotherRole) Modifier else Modifier.statusBarsPadding()) { Page(vm.said) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Face(t.holder.name, { vm.holderPhoto(t.holder.clientId) }, 74.dp, key = t.holder.clientId, ring = TeamGold)
                 Face(p.name, { vm.photo(p.person) }, 74.dp, Modifier.offset(x = (-14).dp), key = p.person, ring = TeamGold)
@@ -95,38 +103,22 @@ private fun ApplicationView(t: TeamView, a: Application, vm: TeamViewModel, onBa
             TeamButton("Accept", primary = true, enabled = !vm.busy) { vm.accept(p.member, a.asksFor) }
             Spacer(Modifier.height(8.dp))
             TeamButton("Back") { accepting = false }
-        }
+        } }
         return
     }
+    if (!a.anotherRole) { Resume(t, a, vm, onBack, onCv) { vm.said = null; accepting = true }; return }
     Page(vm.said?.takeIf { it != t.places.say }, foot = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TeamButton("Close", Modifier.weight(1f), onClick = onBack)
             // Another role takes no new place, so a full team does not stop it (the server has the last word).
-            if (canAccept || a.anotherRole) TeamButton(if (a.anotherRole) "Accept New Role" else "Accept", Modifier.weight(1f), primary = true) { vm.said = null; accepting = true }
+            TeamButton("Accept New Role", Modifier.weight(1f), primary = true) { vm.said = null; accepting = true }
         }
     }) {
-        PersonHero(vm, p, if (a.anotherRole) "In Your Team" else "New Application", if (a.anotherRole) t.people.firstOrNull { it.person.member == p.member }?.let { sinceLine(it.since) }.orEmpty() else p.profile.city, onCv)
+        PersonHero(vm, p, "In Your Team", t.people.firstOrNull { it.person.member == p.member }?.let { sinceLine(it.since) }.orEmpty(), onCv)
         Spacer(Modifier.height(12.dp))
-        if (a.anotherRole) Banner("Asks To Serve As ${a.asksForName}", "The present role stays until you accept.")
-        else if (!canAccept && t.places.say.isNotBlank()) Banner(null, t.places.say)
-        if (!a.anotherRole && p.profile.about.isNotBlank()) { Section("Short Profile"); Quote(p.profile.about) }
+        Banner("Asks To Serve As ${a.asksForName}", "The present role stays until you accept.")
         BarDetails(p)
-        if (a.anotherRole) { Section("Will See"); SeesCard(a.willSee) }
-        else {
-            General(p)
-            if (p.profile.lines.isNotEmpty()) {
-                Section("From The CV")
-                p.profile.lines.forEach { l ->
-                    Column(Modifier.padding(bottom = 8.dp)) {
-                        Text(l.what, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.foreground)
-                        Text(listOf(l.where, listOf(l.from, l.to).filter { it.isNotBlank() }.joinToString(" to ")).filter { it.isNotBlank() }.joinToString(", "),
-                            style = MaterialTheme.typography.bodySmall, color = Lex.colors.mutedForeground)
-                    }
-                }
-            }
-            if (p.cv) EdgeRow(TeamInk, "Read The Full CV", "PDF", lead = { Icon(Icons.Outlined.Description, null, tint = Lex.colors.foreground) }, onClick = { onCv(p.person) })
-            Note("An application that is not taken up lapses on ${longDay(a.openUntil)}.")
-        }
+        Section("Will See"); SeesCard(a.willSee)
     }
 }
 

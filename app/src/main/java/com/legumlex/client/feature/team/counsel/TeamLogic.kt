@@ -1,6 +1,7 @@
 package com.legumlex.client.feature.team.counsel
 
 import com.legumlex.client.data.team.Application
+import com.legumlex.client.data.team.Line
 import com.legumlex.client.data.team.Resignation
 import com.legumlex.client.data.team.TeamPerson
 import com.legumlex.client.data.team.TeamView
@@ -83,3 +84,25 @@ fun mobileLine(mobile: String, confirmed: Boolean): String {
     val m = if (mobile.length == 10 && mobile.all(Char::isDigit)) mobile.take(5) + " " + mobile.drop(5) else mobile
     return if (confirmed) m else "$m, Not Confirmed"
 }
+
+/** One entry of the resume's thread: the date column ([year], [month]) and the line under the place. */
+data class Span(val year: String, val month: String?, val until: String, val current: Boolean)
+
+private val YEAR = Regex("""\b(19|20)\d\d\b""")
+private val MONTH = Regex("""\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*""", RegexOption.IGNORE_CASE)
+
+/** From and to are the person's own words ("Jun 2024", "Present"). Work is dated by its start, study by its end. */
+fun span(l: Line): Span {
+    val study = l.kind == "study"
+    val dated = if (study) l.to.ifBlank { l.from } else l.from.ifBlank { l.to }
+    val current = !study && l.to.trim().equals("present", ignoreCase = true)
+    val until = when {
+        study -> listOf(l.from, l.to).filter { it.isNotBlank() }.joinToString(" To ")
+        l.to.isNotBlank() -> "To ${l.to.trim()}"
+        else -> ""
+    }
+    return Span(YEAR.find(dated)?.value ?: "-", if (study) null else MONTH.find(dated)?.groupValues?.get(1)?.uppercase(), until, current)
+}
+
+/** "Answer By 14 Jan". */
+fun answerBy(openUntil: String): String = "Answer By ${BoardDates.parse(openUntil.take(10))?.let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}" } ?: openUntil}"

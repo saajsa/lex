@@ -91,7 +91,10 @@ sealed class Route(val path: String) {
     /** REQ-177: the counsel's Team, one person of it, and a CV. */
     data object Team : Route("counsel/team")
     data object TeamPerson : Route("counsel/team-person/{kind}/{member}") { fun build(kind: String, member: Int) = "counsel/team-person/$kind/$member" }
-    data object TeamCv : Route("counsel/team-cv/{person}") { fun build(person: Int) = "counsel/team-cv/$person" }
+    /** REQ-184: a CV, in the order viewer. [name] comes encoded. */
+    data object TeamCv : Route("counsel/team-cv/{person}?name={name}") { fun build(person: Int, name: String) = "counsel/team-cv/$person?name=$name" }
+    /** REQ-184: a new application as a resume, with a head of its own. */
+    data object TeamApplication : Route("counsel/team-application/{member}") { fun build(member: Int) = "counsel/team-application/$member" }
     /** REQ-038 038.4: the cause list for 7 or 14 days from a date (the web's Days Ahead). */
     data object BoardRange : Route("counsel/range?from={from}") {
         const val ARG_FROM = "from"
@@ -309,6 +312,7 @@ private val immersiveBases = setOf(
     Route.CaseDocViewer.path.substringBefore("?"),     // matters/doc/{kind}/{id} (own toolbar)
     Route.BoardSheet.path.substringBefore("?"),         // board/sheet/{date}/{junior} (own dark toolbar, Share)
     Route.BoardOrder.path.substringBefore("?"),         // counsel/order/{caseId}/{orderId} (own dark toolbar)
+    Route.TeamCv.path.substringBefore("?"),             // counsel/team-cv/{person} (the same viewer)
     Route.VideoLobby.path,                              // consultations/{id}/video-lobby
     Route.OnboardingAhc.path,                          // onboarding handoff
     // Branded full-bleed advocate profile: dark slate hero with its own
@@ -350,11 +354,12 @@ private val headerHiddenBases = setOf(
     Route.Register.path,
     Route.Notifications.path,   // draws its own header (back · title · mark all read)
     Route.NoWorkspace.path,     // REQ-184: nothing of any side above it
+    Route.TeamApplication.path, // REQ-184: its own head
 ) + immersiveBases + framedWizardBases + "associate"
 
 /** Auth + immersive + wizards hide the footer. Everything else — tabs, lists,
  *  detail screens, the Notices hub/detail, the Digital Office landing — shows it. */
-private val footerHiddenBases = authBases + immersiveBases + wizardBases + "associate" + Route.TeamPerson.path + Route.TeamCv.path
+private val footerHiddenBases = authBases + immersiveBases + wizardBases + "associate" + Route.TeamPerson.path + Route.TeamApplication.path
 
 private fun routeBase(route: String?): String? = route?.substringBefore("?")
 
@@ -378,7 +383,7 @@ private val selfInsetBases = setOf(
 )
 
 /** Where the header is hidden, the shell keeps the page clear of the status bar, except on screens that do it themselves. */
-fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases && route != Route.NoWorkspace.path && routeBase(route) != "associate"
+fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases && route != Route.NoWorkspace.path && routeBase(route) != "associate" && routeBase(route) != Route.TeamApplication.path
 
 /** The self-insetting screens draw their own dark head under the status bar, so its icons are light (REQ-065). */
 fun drawsOwnDarkStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) in selfInsetBases

@@ -78,17 +78,4 @@ class TeamViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun cached(key: String, fetch: suspend () -> ByteArray): ImageBitmap? = TeamPhotos.get(key)
         ?: runCatching { withContext(Dispatchers.IO) { fetch().let { BitmapFactory.decodeByteArray(it, 0, it.size) } } }
             .getOrNull()?.asImageBitmap()?.also { TeamPhotos.put(key, it) }
-
-    /** The CV into the private cache under cache/board, which sign-out wipes. */
-    suspend fun cv(person: Int): Result<File> = runCatching {
-        withContext(Dispatchers.IO) {
-            val dir = File(getApplication<Application>().cacheDir, "board").apply { mkdirs() }
-            File(dir, "team_cv_$person.pdf").also { f ->
-                try {
-                    api.teamFile("cv", person).use { body -> f.outputStream().use { body.byteStream().copyTo(it) } }
-                    coroutineContext.ensureActive()   // the page was left while it downloaded: nothing stays
-                } catch (e: Throwable) { f.delete(); throw e }
-            }
-        }
-    }
 }

@@ -80,7 +80,7 @@ fun AssocProfileScreen(head: @Composable () -> Unit, details: () -> Unit, resign
 
 /** Mock 40: the mobile changed by a code; bar details only read; the short profile and the CV theirs to change. */
 @Composable
-fun AssocDetails(head: @Composable () -> Unit, askMobile: Boolean, done: () -> Unit) {
+fun AssocDetails(head: @Composable () -> Unit, askMobile: Boolean, readCv: (person: Int, name: String) -> Unit, done: () -> Unit) {
     val context = LocalContext.current
     val api = remember { ApiClient.team(context) }
     val run = rememberRunner()
@@ -155,6 +155,7 @@ fun AssocDetails(head: @Composable () -> Unit, askMobile: Boolean, done: () -> U
             LexCard { KeyValueRow("State Bar Council", it.council); KeyValueRow("Enrolment Number", it.number) }
         }
         Section("About You")
+        x.cv.person?.takeIf { x.cv.onFile }?.let { id -> AssocSecondary("Read My CV", { readCv(id, x.name) }) }
         PickRow(Icons.Outlined.Description, if (x.cv.onFile) "Your CV" else "Add Your CV", if (reading) "Reading" else "Tap to replace".takeIf { x.cv.onFile } ?: "PDF, up to 8 MB", enabled = !run.busy) {
             pick.launch(arrayOf("application/pdf"))
         }

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legumlex.client.data.partyName
@@ -225,10 +226,7 @@ internal fun HearingsSection(
     if (rows.isNotEmpty()) {
         val thread = Lex.colors.border
         Column(
-            Modifier.fillMaxWidth().drawBehind {
-                val x = (EDGE_W + DATE_W / 2).toPx()
-                drawLine(thread, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
-            },
+            Modifier.fillMaxWidth().hearingThread(thread),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             rows.forEach { row ->
@@ -246,6 +244,31 @@ internal fun HearingsSection(
             RecordEmptyCard(text, Icons.Outlined.Event, r, hasCnr, readLabel, onRead)
         }
     } else if (rows.isEmpty() && say == null) LexCard { LexEmpty("No Hearings Yet", HC_NO_LISTINGS, icon = Icons.Outlined.Event) }
+}
+
+/** The line behind the date column. Shared with the resume of an application (REQ-184). */
+internal fun Modifier.hearingThread(color: Color, dateWidth: Dp = DATE_W) = drawBehind {
+    val x = (EDGE_W + dateWidth / 2).toPx()
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+}
+
+/** A card of the thread: its ground, the status edge and the rule after the date column. */
+internal fun Modifier.hearingBody(ground: Color, edge: Color, rule: Color, dateWidth: Dp = DATE_W) = background(ground)
+    .drawBehind {
+        drawRect(edge, size = Size(EDGE_W.toPx(), size.height))
+        val x = (EDGE_W + dateWidth).toPx()
+        drawLine(rule, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+    }
+    .heightIn(min = 66.dp).padding(start = EDGE_W, end = 4.dp)
+
+/** The date column: a large [big], a small [small] under it, and a third line. */
+@Composable
+internal fun ThreadDate(big: String, small: String?, third: String?, ink: Color, width: Dp = DATE_W) {
+    Column(Modifier.width(width).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(big, fontSize = 19.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = ink)
+        small?.let { Text(it, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = ink) }
+        third?.let { Text(it, fontSize = 11.sp, lineHeight = 13.sp, color = Lex.colors.secondaryForeground) }
+    }
 }
 
 /** The judge, on the thread, where the judge changes. */
@@ -298,24 +321,13 @@ private fun HearingCard(
     Row(
         Modifier.fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(8.dp))
             .border(2.dp, if (marked) markColor else Color.Transparent, RoundedCornerShape(8.dp))
-            .background(if (lit) Lex.colors.card else lerp(Lex.colors.card, Lex.colors.background, 0.6f))
-            .drawBehind {
-                drawRect(edge, size = Size(EDGE_W.toPx(), size.height))
-                val x = (EDGE_W + DATE_W).toPx()
-                drawLine(rule, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-            }
-            .heightIn(min = 66.dp).padding(start = EDGE_W, end = 4.dp),
+            .hearingBody(if (lit) Lex.colors.card else lerp(Lex.colors.card, Lex.colors.background, 0.6f), edge, rule),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = hearingSpeech(row, mark) }, verticalAlignment = Alignment.CenterVertically) {
             val dateInk = if (row.tone == HearingTone.Red && row.upcoming) Lex.colors.danger.solid else ink
-            Column(Modifier.width(DATE_W).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(row.date?.dayOfMonth?.toString()?.padStart(2, '0') ?: "-", fontSize = 19.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = dateInk)
-                row.date?.let {
-                    Text(it.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH).uppercase(), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = dateInk)
-                    Text("${it.year}", fontSize = 11.sp, lineHeight = 13.sp, color = Lex.colors.secondaryForeground)
-                }
-            }
+            ThreadDate(row.date?.dayOfMonth?.toString()?.padStart(2, '0') ?: "-",
+                row.date?.month?.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)?.uppercase(), row.date?.let { "${it.year}" }, dateInk)
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 4.dp)) {
                 Text(row.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
                 target?.let { orderPriceLine(it, orderCost) }?.let {

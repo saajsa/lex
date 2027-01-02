@@ -35,7 +35,7 @@ import com.legumlex.client.ui.components.PageHeader
 import com.legumlex.client.ui.navigation.LocalCounselClearance
 import com.legumlex.client.ui.theme.Lex
 
-/** The counsel's Team (screens 1, 2, 3, 11, 14). [onOpen]: kind is app, person or leave. */
+/** The counsel's Team (screens 1, 2, 3, 11, 14). [onOpen]: kind is app, resume (a new application), person or leave. */
 @Composable
 fun TeamScreen(onOpen: (kind: String, member: Int) -> Unit, vm: TeamViewModel = viewModel()) {
     var linkSheet by remember { mutableStateOf(false) }
@@ -87,7 +87,7 @@ private fun TeamBody(t: TeamView, vm: TeamViewModel, onOpen: (String, Int) -> Un
     if (t.applications.isNotEmpty() || resigning.isNotEmpty()) {
         Section("Waits For You", t.applications.size + resigning.size)
         t.applications.forEach { a ->
-            EdgeRow(TeamGold, a.person.name, applicationLine(a), lead = { Face(a.person.name, { vm.photo(a.person.person) }, 48.dp, key = a.person.person) }, onClick = { onOpen("app", a.person.member) })
+            EdgeRow(TeamGold, a.person.name, applicationLine(a), lead = { Face(a.person.name, { vm.photo(a.person.person) }, 48.dp, key = a.person.person) }, onClick = { onOpen(if (a.anotherRole) "app" else "resume", a.person.member) })
         }
         resigning.forEach { r ->
             EdgeRow(TeamGold, r.person.name, resignationLine(r), lead = { Face(r.person.name, { vm.photo(r.person.person) }, 48.dp, key = r.person.person) }, onClick = { onOpen("leave", r.person.member) })

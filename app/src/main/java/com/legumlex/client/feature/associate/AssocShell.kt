@@ -205,6 +205,11 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                     )) { e ->
                         OrderViewerScreen(e.arguments?.getInt("case") ?: 0, e.arguments?.getInt("order") ?: 0, e.arguments?.getString("title").orEmpty().ifBlank { "Order" }) { nav.popBackStack() }
                     }
+                    composable("cv/{person}?name={name}", arguments = listOf(navArgument("person") { type = NavType.IntType }, navArgument("name") { defaultValue = "" })) { e ->
+                        val person = e.arguments?.getInt("person") ?: 0
+                        com.legumlex.client.feature.team.counsel.CvScreen(person, e.arguments?.getString("name").orEmpty(),
+                            { ApiClient.team(context).myFile("cv", person) }) { nav.popBackStack() }
+                    }
                     composable("alerts") {
                         Column(Modifier.fillMaxSize()) {
                             BoardAlertsScreen(onOpen = { target ->
@@ -225,7 +230,8 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                             resign = { go("resign/$it") }, anotherRole = { go("join/m$it") }, delete = { go("delete") })
                     }
                     composable("details?ask={ask}", arguments = listOf(navArgument("ask") { type = NavType.BoolType; defaultValue = false })) { e ->
-                        AssocDetails({ profileHead("Profile And CV") }, e.arguments?.getBoolean("ask") == true) { nav.popBackStack() }
+                        AssocDetails({ profileHead("Profile And CV") }, e.arguments?.getBoolean("ask") == true,
+                            readCv = { p, name -> go("cv/$p?name=" + android.net.Uri.encode(name)) }) { nav.popBackStack() }
                     }
                     composable("delete") { AssocDelete { profileHead("Delete My Account") } }
                     composable("resign/{member}", arguments = listOf(navArgument("member") { type = NavType.IntType })) { e ->

@@ -470,7 +470,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val manyAccounts = com.legumlex.client.feature.profile.offeredAccounts(allAccounts, sideNow).size >= 2
     // The order viewer draws edge to edge (its own bar sits under the status bar), so the shell adds no top padding there.
-    val orderViewer = currentRoute?.substringBefore("?") == Route.BoardOrder.path.substringBefore("?")
+    // The CV opens in the same viewer (REQ-184).
+    val orderViewer = currentRoute?.substringBefore("?").let { it == Route.BoardOrder.path.substringBefore("?") || it == Route.TeamCv.path.substringBefore("?") }
     val darkRoute = currentRoute?.substringBefore("?") == Route.BoardSheet.path.substringBefore("?") || orderViewer
     androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.tour.LocalTourRegistry provides tourRegistry) {
     Box(Modifier.fillMaxSize()) {

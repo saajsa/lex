@@ -72,15 +72,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Hands a sheet to another app (WhatsApp, a printer, mail) as a file, through the app's FileProvider. */
-fun shareSheet(context: Context, file: File, label: String) {
+fun shareSheet(context: Context, file: File, label: String, subject: String = "Cause List: $label", chooser: String = "Share Cause List") {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Cause List: $label")
+        putExtra(Intent.EXTRA_SUBJECT, subject)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, "Share Cause List").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    context.startActivity(Intent.createChooser(send, chooser).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Hands a text file (the myCases.txt export) to another app. */

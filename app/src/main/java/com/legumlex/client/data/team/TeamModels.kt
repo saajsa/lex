@@ -14,8 +14,10 @@ private fun Any?.strings(): List<String> = (this as? List<*>)?.mapNotNull { (it 
 /** Null when the field is absent or null (a JSON object only). */
 private fun <T> Any?.obj(f: (Map<String, Any?>) -> T): T? = map().takeIf { it.isNotEmpty() }?.let(f)
 
-data class Line(val what: String, val where: String, val from: String, val to: String)
-data class Profile(val about: String, val city: String, val courts: List<String>, val languages: List<String>, val worksIn: List<String>, val lines: List<Line>)
+/** [kind] is "work" or "study"; [did] one sentence, '' for study (REQ-184). */
+data class Line(val what: String, val where: String, val from: String, val to: String, val kind: String = "work", val did: String = "")
+data class Profile(val about: String, val city: String, val courts: List<String>, val languages: List<String>, val worksIn: List<String>, val lines: List<Line>,
+    /** Null: a server without the resume (REQ-184), so its fields are not offered. */ val skills: List<String>? = null, val fromCv: Boolean = false)
 data class Bar(val council: String, val number: String)
 data class Sees(val cases: Boolean, val list: Boolean, val orders: Boolean)
 data class Permissions(val access: Boolean, val list: Boolean, val orders: Boolean)
@@ -43,7 +45,8 @@ data class TeamView(
 
 fun parseProfile(d: Map<String, Any?>) = Profile(
     d["about"].str(), d["city"].str(), d["courts"].strings(), d["languages"].strings(), d["works_in"].strings(),
-    d["lines"].list().map { Line(it["what"].str(), it["where"].str(), it["from"].str(), it["to"].str()) },
+    d["lines"].list().map { Line(it["what"].str(), it["where"].str(), it["from"].str(), it["to"].str(), if (it["kind"] == "study") "study" else "work", it["did"].str()) },
+    if (d.containsKey("skills")) d["skills"].strings() else null, d["from_cv"] == true,
 )
 private fun bar(d: Map<String, Any?>) = d["bar"].obj { Bar(it["council"].str(), it["number"].str()) }
 fun parsePerson(d: Map<String, Any?>) = Person(

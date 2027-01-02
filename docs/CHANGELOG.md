@@ -9,6 +9,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+- A CV opens in the same viewer as the orders, with zoom, pages, night reading, Share, Download and Print; applicants can read their own under Profile And CV (REQ-184).
+- A new application to the team reads as a resume: the person and enrolment, About, Experience, Education and At A Glance, with one Accept button at the foot (REQ-184).
+- About You and Profile And CV keep education apart from experience, with one sentence for each job and a list of skills (REQ-184).
 - A junior or clerk with one office is taken straight to it when the app starts; with several, to the one last open; Back from its Home leaves the app (REQ-184).
 - A junior's or clerk's case page is drawn as the counsel's: the black case card and the hearings with their orders, view only; less space above the search on their Cases page (REQ-184).
 - For juniors and clerks the "Office Of" head is on Home only; every other page starts with its own title, with a back arrow where it was opened from another page (REQ-184).

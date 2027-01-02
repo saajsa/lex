@@ -172,7 +172,7 @@ private val InvertFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     0f, 0f, 0f, 1f, 0f,
 )))
 
-private sealed interface ViewerState {
+internal sealed interface ViewerState {
     data object Loading : ViewerState
     data class Ready(val file: File, val sizes: List<Pair<Int, Int>>) : ViewerState
     data class Error(val message: String) : ViewerState
@@ -182,16 +182,13 @@ private sealed interface ViewerState {
  * A kept order, or the case's combined PDF ([orderId] 0). The top bar (back, the order's title on two lines, the case number) and a
  * floating toolbar (zoom out, %, zoom in, fit, invert, Share, Download, Print) hide after 3 s of reading and come back on a tap.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
-    val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<ViewerState>(ViewerState.Loading) }
     var tick by remember { mutableStateOf(0) }
     var leftOut by remember { mutableStateOf(0) }
-    var bannerOpen by remember { mutableStateOf(true) }
     var caseNumber by remember { mutableStateOf("") }
 
     LaunchedEffect(caseId, orderId, tick) {
@@ -206,6 +203,20 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
     }
     // The case number for the subtitle, from the case kept on the device when offline.
     LaunchedEffect(caseId) { repo.caseOrSaved(caseId).onSuccess { caseNumber = it.first.heading } }
+
+    PdfViewer(state, title, caseNumber, onBack, onRetry = { tick++ }, share = { shareSheet(context, it, title) }, note = leftOutNote(leftOut))
+}
+
+/**
+ * The viewer itself, for any PDF on the device (orders here, a CV in the team, REQ-184): [share] hands a copy to another app,
+ * also where Download has no store to write to; [note] stands above page 1 until dismissed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PdfViewer(state: ViewerState, title: String, subtitle: String, onBack: () -> Unit, onRetry: () -> Unit, share: (File) -> Unit, note: String? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bannerOpen by remember { mutableStateOf(true) }
 
     // Keep the screen on while reading.
     val view = LocalView.current
@@ -254,7 +265,7 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
                 Spacer(Modifier.height(12.dp))
                 Text(s.message, color = Zinc300, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(16.dp))
-                OutlinedButton(onClick = { tick++ }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Try Again") }
+                OutlinedButton(onClick = onRetry, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Try Again") }
             }
             is ViewerState.Ready -> {
                 val vw = viewport.width.toFloat(); val vh = viewport.height.toFloat()
@@ -292,12 +303,12 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
                             verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = with(density) { barHeight.toDp() } + 8.dp, bottom = 120.dp),
                         ) {
                             // The combined PDF's note: what it left out, above page 1, dismissible.
-                            if (bannerOpen) leftOutNote(leftOut)?.let { note ->
+                            if (bannerOpen) note?.let {
                                 item(key = "note") {
                                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                         Row(Modifier.width(with(density) { vw.toDp() } - 32.dp).clip(RoundedCornerShape(8.dp))
                                             .background(Color(0xFF2A2A2A)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(note, color = Zinc300, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                            Text(it, color = Zinc300, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                                             IconButton({ bannerOpen = false }) { Icon(Icons.Outlined.Close, "Dismiss", tint = Zinc400) }
                                         }
                                     }
@@ -313,7 +324,7 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
                     }
                 }
                 // The page indicator: shown while scrolling (and with the bars); a tap opens the thumbnails.
-                val noteItems = if (bannerOpen && leftOutNote(leftOut) != null) 1 else 0
+                val noteItems = if (bannerOpen && note != null) 1 else 0
                 val scrolling = list.isScrollInProgress
                 val shownIndicator by animateFloatAsState(if (scrolling || bars) 1f else 0f, label = "indicator")
                 if (shownIndicator > 0f) Box(
@@ -332,15 +343,16 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
 
         // The top bar: back, the title on two lines, the case number.
         AnimatedVisibility(bars || state !is ViewerState.Ready, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            Row(Modifier.fillMaxWidth().onSizeChanged { barHeight = it.height }.background(Color.Black.copy(alpha = 0.72f)).statusBarsPadding().padding(end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().onSizeChanged { barHeight = it.height }.background(Color.Black.copy(alpha = 0.94f)).statusBarsPadding().padding(end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (caseNumber.isNotBlank()) Text(caseNumber, color = Zinc400, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    if (subtitle.isNotBlank()) Text(subtitle, color = Zinc400, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
             }
         }
         val s = state
+        fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         // The floating toolbar.
         if (s is ViewerState.Ready) AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Row(
@@ -354,15 +366,24 @@ fun OrderViewerScreen(caseId: Int, orderId: Int, title: String, onBack: () -> Un
                 Tool(if (fitPage) Icons.Outlined.WidthFull else Icons.Outlined.FitScreen, if (fitPage) "Fit Width" else "Fit Page") { touched++; fitPage = !fitPage; zoom = 1f }
                 Tool(Icons.Outlined.InvertColors, if (invert) "Normal Colours" else "Night Reading", on = invert) { touched++; invert = !invert }
                 Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 20.dp).background(Color.White.copy(alpha = 0.2f)))
-                Tool(Icons.Outlined.Share, "Share") { shareSheet(context, s.file, title) }
+                Tool(Icons.Outlined.Share, "Share") { handOver(s.file, { say("The file could not be shared.") }) { share(s.file) } }
                 Tool(Icons.Outlined.Download, "Download") {
-                    if (saveToDownloads(context, s.file, downloadName(title))) Toast.makeText(context, "Saved to Downloads.", Toast.LENGTH_SHORT).show()
-                    else shareSheet(context, s.file, title)
+                    handOver(s.file, { say("The file could not be saved.") }) {
+                        if (saveToDownloads(context, s.file, downloadName(title))) say("Saved to Downloads.")
+                        // Before Android 10 there is no such store: the share sheet stands in.
+                        else if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) share(s.file)
+                        else error("not saved")
+                    }
                 }
-                Tool(Icons.Outlined.Print, "Print") { printSheet(context, s.file, title, jobName = title) }
+                Tool(Icons.Outlined.Print, "Print") { handOver(s.file, { say("The file could not be printed.") }) { printSheet(context, s.file, title, jobName = title) } }
             }
         }
     }
+}
+
+/** A hand-over of the viewer's file (share, save, print): [failed] where the file is gone or it cannot be done. */
+internal fun handOver(file: File, failed: () -> Unit, action: () -> Unit) {
+    if (!file.isFile || runCatching(action).isFailure) failed()
 }
 
 /** A toolbar button: white on the dark pill, its name on long-press and for screen readers; [on] marks a toggle that is on. */

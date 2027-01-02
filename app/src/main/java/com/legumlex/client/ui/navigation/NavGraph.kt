@@ -502,16 +502,25 @@ fun LegumNavGraph(navController: NavHostController) {
         }
         composable(Route.Upgrade.path) { com.legumlex.client.feature.board.UpgradeScreen() }
         composable(Route.Team.path, deepLinks = listOf(navDeepLink { uriPattern = "legumlex://counsel/team" })) {
-            com.legumlex.client.feature.team.counsel.TeamScreen(onOpen = { kind, member -> navController.navigate(Route.TeamPerson.build(kind, member)) })
+            com.legumlex.client.feature.team.counsel.TeamScreen(onOpen = { kind, member -> navController.navigate(if (kind == "resume") Route.TeamApplication.build(member) else Route.TeamPerson.build(kind, member)) })
         }
         composable(Route.TeamPerson.path, arguments = listOf(navArgument("kind") { type = NavType.StringType }, navArgument("member") { type = NavType.IntType })) { entry ->
             com.legumlex.client.feature.team.counsel.TeamPersonScreen(
                 kind = entry.arguments?.getString("kind").orEmpty(), member = entry.arguments?.getInt("member") ?: 0,
-                onBack = { navController.popBackStack() }, onCv = { p -> navController.navigate(Route.TeamCv.build(p)) },
+                onBack = { navController.popBackStack() }, onCv = { p, name -> navController.navigate(Route.TeamCv.build(p, android.net.Uri.encode(name))) },
             )
         }
-        composable(Route.TeamCv.path, arguments = listOf(navArgument("person") { type = NavType.IntType })) { entry ->
-            com.legumlex.client.feature.team.counsel.TeamCvScreen(entry.arguments?.getInt("person") ?: 0)
+        composable(Route.TeamApplication.path, arguments = listOf(navArgument("member") { type = NavType.IntType })) { entry ->
+            com.legumlex.client.feature.team.counsel.TeamPersonScreen(
+                kind = "resume", member = entry.arguments?.getInt("member") ?: 0,
+                onBack = { navController.popBackStack() }, onCv = { p, name -> navController.navigate(Route.TeamCv.build(p, android.net.Uri.encode(name))) },
+            )
+        }
+        composable(Route.TeamCv.path, arguments = listOf(navArgument("person") { type = NavType.IntType }, navArgument("name") { defaultValue = "" })) { entry ->
+            val person = entry.arguments?.getInt("person") ?: 0
+            val context = androidx.compose.ui.platform.LocalContext.current
+            com.legumlex.client.feature.team.counsel.CvScreen(person, entry.arguments?.getString("name").orEmpty(),
+                { com.legumlex.client.data.api.ApiClient.team(context).teamFile("cv", person) }) { navController.popBackStack() }
         }
         composable(
             Route.BoardCase.path,

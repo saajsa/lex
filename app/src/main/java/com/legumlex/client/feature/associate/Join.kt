@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -328,7 +329,12 @@ fun rememberKept(server: String): MutableState<String> {
     return field
 }
 
-/** The short profile, courts, languages, kinds of work and the lines of experience, as My Profile and the about step send them. */
+internal val LinesSaver = listSaver<List<com.legumlex.client.data.team.Line>, String>(
+    save = { all -> all.flatMap { listOf(it.what, it.where, it.from, it.to, it.kind, it.did) } },
+    restore = { s -> s.chunked(6).map { com.legumlex.client.data.team.Line(it[0], it[1], it[2], it[3], it[4], it[5]) } },
+)
+
+/** The short profile, courts, languages, kinds of work, skills, experience and education, as My Profile and the about step send them. */
 @Composable
 fun AboutForm(p: com.legumlex.client.data.team.Profile, busy: Boolean, error: String?, button: String, save: (Map<String, String>) -> Unit) {
     var about by rememberKept(p.about)
@@ -336,34 +342,44 @@ fun AboutForm(p: com.legumlex.client.data.team.Profile, busy: Boolean, error: St
     var courts by rememberKept(p.courts.joinToString("\n"))
     var languages by rememberKept(p.languages.joinToString(", "))
     var works by rememberKept(p.worksIn.joinToString(", "))
-    var lines by remember { mutableStateOf(p.lines) }
-    var linesWere by remember { mutableStateOf(p.lines) }
+    var skills by rememberKept(p.skills.orEmpty().joinToString(", "))
+    val resume = p.skills != null
+    var lines by rememberSaveable(stateSaver = LinesSaver) { mutableStateOf(p.lines) }
+    var linesWere by rememberSaveable(stateSaver = LinesSaver) { mutableStateOf(p.lines) }
     if (linesWere != p.lines) { lines = kept(lines, linesWere, p.lines); linesWere = p.lines }
     AssocField("Short Profile", about, { about = it.take(300) }, lines = 3)
     AssocField("City", city, { city = it })
     AssocField("Courts", courts, { courts = it }, hint = "One On Each Line", lines = 2)
     AssocField("Languages", languages, { languages = it }, hint = "Separated By Commas")
     AssocField("Works In", works, { works = it }, hint = "Separated By Commas")
-    if (lines.isNotEmpty()) Section("From The CV")
-    lines.forEachIndexed { i, l ->
-        fun edit(n: com.legumlex.client.data.team.Line) { lines = lines.toMutableList().also { it[i] = n } }
-        AssocField("What", l.what, { edit(l.copy(what = it)) })
-        AssocField("Where", l.where, { edit(l.copy(where = it)) })
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) { AssocField("From", l.from, { edit(l.copy(from = it)) }) }
-            Column(Modifier.weight(1f)) { AssocField("To", l.to, { edit(l.copy(to = it)) }) }
+    if (resume) AssocField("Skills", skills, { skills = it }, hint = "Separated By Commas")
+    listOf("work", "study").forEach { kind ->
+        val mine = lines.withIndex().filter { it.value.kind == kind }
+        if (kind == "study" && !resume) return@forEach
+        if (mine.isNotEmpty()) Section(if (kind == "work") "Experience" else "Education")
+        mine.forEach { (i, l) ->
+            fun edit(n: com.legumlex.client.data.team.Line) { lines = lines.toMutableList().also { it[i] = n } }
+            AssocField(if (kind == "work") "What" else "Course", l.what, { edit(l.copy(what = it)) })
+            AssocField(if (kind == "work") "Where" else "College Or University", l.where, { edit(l.copy(where = it)) })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) { AssocField("From", l.from, { edit(l.copy(from = it)) }) }
+                Column(Modifier.weight(1f)) { AssocField("To", l.to, { edit(l.copy(to = it)) }) }
+            }
+            if (kind == "work" && resume) AssocField("What You Did", l.did, { edit(l.copy(did = it.take(140))) }, hint = "One Sentence", lines = 2)
+            AssocSecondary("Remove This Entry", { lines = lines.filterIndexed { j, _ -> j != i } })
         }
-        AssocSecondary("Remove This Line", { lines = lines.filterIndexed { j, _ -> j != i } })
+        if (mine.size < (if (kind == "work") 6 else 3)) AssocSecondary(if (kind == "work") "Add Experience" else "Add Education",
+            { lines = lines + com.legumlex.client.data.team.Line("", "", "", "", kind) })
     }
-    if (lines.size < 6) AssocSecondary("Add A Line", { lines = lines + com.legumlex.client.data.team.Line("", "", "", "") })
     Refusal(error)
     AssocPrimary(button, {
-        save(aboutFields(about, city, courts, languages, works, lines))
+        save(aboutFields(about, city, courts, languages, works, lines, skills.takeIf { resume }))
     }, enabled = !busy)
 }
 
-internal fun aboutFields(about: String, city: String, courts: String, languages: String, works: String, lines: List<com.legumlex.client.data.team.Line>): Map<String, String> =
+internal fun aboutFields(about: String, city: String, courts: String, languages: String, works: String, lines: List<com.legumlex.client.data.team.Line>, skills: String? = null): Map<String, String> =
     buildMap {
         put("about", about); put("city", city); put("courts", courts); put("languages", languages); put("works_in", works)
-        lines.forEachIndexed { i, l -> put("lines[$i][what]", l.what); put("lines[$i][where]", l.where); put("lines[$i][from]", l.from); put("lines[$i][to]", l.to) }
+        skills?.let { put("skills", it) }
+        lines.forEachIndexed { i, l -> put("lines[$i][what]", l.what); put("lines[$i][where]", l.where); put("lines[$i][from]", l.from); put("lines[$i][to]", l.to); put("lines[$i][kind]", l.kind); put("lines[$i][did]", l.did) }
     }
