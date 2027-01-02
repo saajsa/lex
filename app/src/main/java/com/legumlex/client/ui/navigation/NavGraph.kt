@@ -155,7 +155,7 @@ fun LegumNavGraph(navController: NavHostController) {
                         val over = signedIn && com.legumlex.client.data.auth.SessionEvents.endedSince(t0)
                         // REQ-177: no client or counsel sign-in, but a junior's or clerk's.
                         val associate = !signedIn && !com.legumlex.client.data.team.AssociateStore(context).read().isNullOrBlank()
-                        val to = when { associate -> Route.Associate.build(); over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; else -> homePath() }
+                        val to = when { associate -> { com.legumlex.client.feature.associate.AssocLanding.fromStart(); Route.Associate.build() }; over || !signedIn -> Route.Login.path; lead -> Route.LeadHome.path; else -> homePath() }
                         if (to == Route.Login.path) { EntryHandOver.fromSplash(); com.legumlex.client.feature.auth.entryDarkBars.value = true }
                         navController.navigate(to) {
                             popUpTo(Route.Splash.path) { inclusive = true }

@@ -1,5 +1,6 @@
 package com.legumlex.client.feature.associate
 
+import com.legumlex.client.data.team.Me
 import com.legumlex.client.data.team.Sees
 import com.legumlex.client.data.team.Workspace
 import com.legumlex.client.feature.board.BoardDates
@@ -53,3 +54,13 @@ fun monthWords(iso: String?): String = BoardDates.parse(iso?.take(10))?.let { "$
 fun shortDay(iso: String?): String = BoardDates.parse(iso?.take(10))?.let {
     "${it.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${it.dayOfMonth} ${it.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${it.year}"
 } ?: iso.orEmpty()
+
+/**
+ * Where an app start goes without asking: the one open office, or among several the one open last ([last]) while the server still lists it as
+ * open. Null: the choice page (also for a counsel with their own workspace, and while the mobile is still to be confirmed).
+ */
+fun startOffice(me: Me, last: Int?): Workspace? {
+    if (me.own != null || me.person?.askMobile == true) return null
+    val open = me.workspaces.filter { it.open }
+    return open.singleOrNull() ?: open.firstOrNull { it.clientId == last }
+}

@@ -17,6 +17,11 @@ object AssocLanding {
     @Volatile private var workspace: Int? = null
     fun set(clientId: Int) { workspace = clientId }
     fun take(): Int? = workspace.also { workspace = null }
+
+    /** Set by the app's own start (never by an alert or a link), taken once: the team's pages may then go straight to an office. */
+    @Volatile private var start = false
+    fun fromStart() { start = true }
+    fun takeStart(): Boolean = start.also { start = false }
 }
 
 /** What signing in and out does to this phone. */

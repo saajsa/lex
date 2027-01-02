@@ -57,6 +57,10 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
     var associate by remember { mutableStateOf(false) }
     // A counsel who assists: the list has its own name.
     var counsel by remember { mutableStateOf(false) }
+    // The app's own start (not an alert, not a link) may go straight to an office; taken once.
+    var fromStart by remember { mutableStateOf(AssocLanding.takeStart() && link == null) }
+    // Set once an office is on the screen here: the effect for a killed process must not take a left or refused office for a start.
+    var opened by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         associate = !AssociateStore(context).read().isNullOrBlank()
@@ -91,12 +95,14 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                 val now = s.team ?: return@onSuccess toWorkspaces()
                 // A right taken away: an open order or sheet is closed, and what was kept of this workspace goes.
                 if (lostRight(team?.sees, now.sees)) { asked?.let { AssocSession.dropSaved(context.cacheDir, it) }; nav.popBackStack("home", false) }
-                BoardHub.set(s); team = now; then()
+                BoardHub.set(s); team = now; opened = true; then()
             }
             // Back in the app with no signal, the pages stay; only a refusal, or a workspace not yet opened, goes back to the list.
             .onFailure { if (TeamSession.w == asked && leavesOnFailure(it.apiError().http, opening = team == null)) toWorkspaces(it.boardMessage()) }
     }
-    fun enter(w: Workspace) { AssocSession.enter(w.clientId); summary { go("home") } }
+    // Only a junior's or clerk's own sign-in has an office to come back to; a counsel has their own workspace.
+    fun keep(clientId: Int) { scope.launch { if (TokenStore(context).read().isNullOrBlank()) AssociateStore(context).keepOffice(clientId) } }
+    fun enter(w: Workspace) { AssocSession.enter(w.clientId); keep(w.clientId); summary { go("home") } }
 
     // Coming back to the app: the rights are read again, as the counsel may have changed them.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -124,11 +130,11 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
     // A process killed with a workspace open comes back without one. A counsel goes to their own workspace, a junior or clerk to the list.
     val here = nav.currentBackStackEntryAsState().value?.destination?.route
     val inWorkspace = here?.substringBefore("/")?.substringBefore("?") in setOf("home", "calendar", "cases", "case", "alerts", "order", "sheet")
-    LaunchedEffect(inWorkspace, team) { if (inWorkspace && TeamSession.w == null) { if (AssociateStore(context).read().isNullOrBlank()) exit() else toWorkspaces() } }
+    LaunchedEffect(inWorkspace, team) { if (inWorkspace && TeamSession.w == null) { if (AssociateStore(context).read().isNullOrBlank()) exit() else { fromStart = !opened; toWorkspaces() } } }
     DisposableEffect(Unit) { onDispose { AssocSession.leaveIfReading() } }
 
     // REQ-177 D1: a sign-in that lands in its one open workspace.
-    LaunchedEffect(Unit) { AssocLanding.take()?.let { AssocSession.enter(it); summary { go("home") } } }
+    LaunchedEffect(Unit) { AssocLanding.take()?.let { fromStart = false; AssocSession.enter(it); keep(it); summary { go("home") } } }
 
     val t = team
     val tabs = tabsFor(t?.sees)
@@ -156,6 +162,12 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                         val own = openOwn.takeIf { counsel && side != com.legumlex.client.feature.workspace.Mode.Portal }
                         AssocWorkspaces(counsel, own, said, enter = { said = ""; enter(it) }, profile = { go("profile") }, askMobile = { go("details?ask=true") },
                             register = register, join = { go("link") },
+                            straight = if (!fromStart) null else ({ m ->
+                                fromStart = false
+                                val to = startOffice(m, AssociateStore(context).lastOffice()).takeIf { TokenStore(context).read().isNullOrBlank() }
+                                if (to != null) enter(to)
+                                to != null
+                            }),
                             signOut = {
                                 scope.launch {
                                     if (counsel) com.legumlex.client.data.auth.AuthRepository(ApiClient.get(context), TokenStore(context.applicationContext), context.cacheDir).signOut()
@@ -236,5 +248,9 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
             }
         }
     }
-    BackHandler(here == "home") { toWorkspaces() }
+    // A junior or clerk with one office never stops at the list: asked for notifications on its Home as well.
+    com.legumlex.client.push.AskNotificationsOnce(active = associate && !counsel && here == "home")
+
+    // Back from a junior's or clerk's Home leaves the app; the arrows lead to the choice. A counsel goes back to the list they came by.
+    BackHandler(here == "home") { if (associate && !counsel) (context as? android.app.Activity)?.finish() else toWorkspaces() }
 }

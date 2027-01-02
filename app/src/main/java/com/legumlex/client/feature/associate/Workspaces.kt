@@ -30,17 +30,21 @@ fun AssocWorkspaces(
     signOut: (() -> Unit)?,
     register: () -> Unit,
     join: () -> Unit,
+    /** Set on the app's own start: once the list is read and judged by the server, the office to go straight to, if any ([startOffice]). */
+    straight: (suspend (Me) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
-    // A junior or clerk has no other screen that asks for the notification permission.
-    com.legumlex.client.push.AskNotificationsOnce(active = signOut != null && !counsel)
     val api = remember { ApiClient.team(context) }
     val run = rememberRunner()
     var me by remember { mutableStateOf<Me?>(null) }
     var applied by remember { mutableStateOf<Workspace?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var asked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // While the start may still go straight to an office, the choice page is not drawn.
+    var opening by remember { mutableStateOf(straight != null) }
     fun load() = run.run { me = parseMe(teamCall { api.me() }.orSay()) }
+    // Not over the spinner of a start that is going straight to an office: the question would flash and be gone.
+    com.legumlex.client.push.AskNotificationsOnce(active = signOut != null && !counsel && !opening)
     // Read on arriving and on every return to the app: a counsel may have closed or opened a workspace meanwhile.
     var note by remember { mutableStateOf(said) }
     var returns by remember { mutableStateOf(0) }
@@ -50,6 +54,8 @@ fun AssocWorkspaces(
         onPauseOrDispose {}
     }
     val m = me
+    LaunchedEffect(m) { if (opening && m != null) opening = straight?.invoke(m) == true }
+    if (opening && run.error == null) { Spinner(); return }
     // `ask_mobile`: asked once on arriving.
     LaunchedEffect(m) { if (m?.person?.askMobile == true && !asked) { asked = true; askMobile() } }
 

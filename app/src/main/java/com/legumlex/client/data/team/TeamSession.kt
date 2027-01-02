@@ -17,9 +17,13 @@ private val Context.associateStore by preferencesDataStore(name = "associate")
 
 class AssociateStore(private val context: Context) {
     private val key = stringPreferencesKey("jwt")
+    private val office = androidx.datastore.preferences.core.intPreferencesKey("office")
     suspend fun read(): String? = context.associateStore.data.map { it[key] }.first()
     suspend fun save(jwt: String) { context.associateStore.edit { it[key] = jwt } }
     suspend fun clear() { context.associateStore.edit { it.clear() }; TeamSession.leave() }
+    /** The office last opened (the counsel's client id, nothing else), for the next start; gone with [clear]: sign-out and a change of account. */
+    suspend fun lastOffice(): Int? = context.associateStore.data.map { it[office] }.first()
+    suspend fun keepOffice(clientId: Int) { context.associateStore.edit { it[office] = clientId } }
 }
 
 object TeamSession {
