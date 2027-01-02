@@ -3,11 +3,19 @@ package com.legumlex.client.feature.associate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.legumlex.client.feature.board.readOnlyOrder
+import com.legumlex.client.feature.board.movedToday
+import com.legumlex.client.feature.board.dateMark
+import com.legumlex.client.feature.board.Sym
+import com.legumlex.client.feature.board.NextCase
+import com.legumlex.client.feature.board.HearingsSection
+import com.legumlex.client.feature.board.CaseDetailsSheet
+import com.legumlex.client.feature.board.CaseCard
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.legumlex.client.data.api.ApiClient
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.semantics.semantics
@@ -48,16 +56,11 @@ import com.legumlex.client.data.team.BoardTeam
 import com.legumlex.client.feature.board.BoardAlert
 import com.legumlex.client.feature.board.BoardCase
 import com.legumlex.client.feature.board.BoardDates
-import com.legumlex.client.feature.board.BoardListing
-import com.legumlex.client.feature.board.BoardOrder
 import com.legumlex.client.feature.board.BoardRepository
 import com.legumlex.client.feature.board.boardMessage
 import com.legumlex.client.feature.consultations.apiError
 import com.legumlex.client.feature.board.orderLabel
-import com.legumlex.client.ui.components.KeyValueRow
-import com.legumlex.client.ui.components.LexCard
 import com.legumlex.client.ui.theme.Lex
-import androidx.compose.material.icons.outlined.Description
 
 /**
  * REQ-184 C: the junior's or clerk's Home: no head bar, the office and a welcome on the light panel, then the four tiles. View only.
@@ -188,46 +191,46 @@ private fun IdentityPanel(
     }
 }
 
-/** Mock 42: one case, read only. No notes, no prices; orders only with the right, and only those already kept. */
+/** REQ-184: one case in the counsel's case page design, read only: the card, its details, the hearings with their kept orders. */
 @Composable
-fun AssocCase(team: BoardTeam, id: Int, back: () -> Unit, openOrder: (Int, String) -> Unit) {
+fun AssocCase(team: BoardTeam, id: Int, back: () -> Unit, openOrder: (Int, String) -> Unit, openCase: (Int) -> Unit) {
     val context = LocalContext.current
     val repo = remember { BoardRepository(context) }
     val today = BoardDates.today()
-    var c by remember { mutableStateOf<BoardCase?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // Keyed by the case: the next-case arrow keeps this page and changes only [id], so nothing of the case before stays on it.
+    var c by remember(id) { mutableStateOf<BoardCase?>(null) }
+    var error by remember(id) { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
+    var details by remember(id) { mutableStateOf(false) }
+    var next by remember(id) { mutableStateOf<NextCase?>(null) }
+    var nextTry by remember { mutableStateOf(0) }
     LaunchedEffect(id, tick) { repo.caseOrSaved(id).onSuccess { c = it.first; error = null }.onFailure { error = it.boardMessage() } }
-    // The way back on the line of the case's own title.
-    val title = c?.let { com.legumlex.client.feature.board.partiesText(it, Color.Unspecified).text.ifBlank { it.heading } } ?: "Case"
-    Page({ TopHead("", title, showPhoto = false, onBack = back) }) {
-        val x = c
-        if (x == null) {
-            if (error == null) Says("…") else { Refusal(error); AssocSecondary("Try Again", { tick++ }) }
-            return@Page
-        }
-        LexCard {
-            KeyValueRow("Case No.", x.heading, strong = true)
-            if (x.courtDesig.isNotBlank() || x.court.isNotBlank()) KeyValueRow("Court", x.courtDesig.ifBlank { x.court })
-            BoardDates.parse(x.nextDate)?.let { KeyValueRow("Next Date", BoardDates.short(it, today)) }
-            if (x.stage.isNotBlank()) KeyValueRow("Stage", x.stage)
-        }
-        val orders = team.sees.orders
-        // Only a kept order opens: getting one from the court is the counsel's.
-        fun kept(o: BoardOrder) = orders && (o.fetched || o.held)
-        if (x.record.listings.isNotEmpty()) {
-            Section("Hearings")
-            LexCard {
-                x.record.listings.forEach { l: BoardListing ->
-                    KeyValueRow(BoardDates.parse(l.date)?.let { BoardDates.short(it, today) } ?: l.date, listOfNotNull(l.purpose.takeIf { it.isNotBlank() }, l.outcome).joinToString(", "))
-                }
+    val disposed = c?.disposed
+    LaunchedEffect(id, disposed, nextTry) { next = null; if (disposed != null) next = repo.nextInDiary(id, disposed) }
+    Column(Modifier.fillMaxSize().background(Lex.colors.background)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconButton(back, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lex.colors.foreground) }
+            c?.let { x ->
+                CaseCard(x, watchOn = false, watchEnabled = false, onWatch = null, next = next, onNext = openCase, onRetryNext = { nextTry++ },
+                    onDetails = { details = true }, refreshLabel = "", onRefresh = null, connected = 0, onConnected = {})
             }
         }
-        val kept = (x.record.listings.flatMap { it.orders } + x.record.orders).distinctBy { it.openId }.filter(::kept)
-        if (kept.isNotEmpty()) {
-            Section("Orders")
-            kept.forEach { o -> PickRow(androidx.compose.material.icons.Icons.Outlined.Description, orderLabel(o)) { openOrder(o.openId, orderLabel(o)) } }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val x = c
+            if (x == null) {
+                if (error == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Lex.colors.mutedForeground)
+                else { Refusal(error); AssocSecondary("Try Again", { tick++ }) }
+            } else HearingsSection(
+                x.record, x.highCourt, x.hasCnr, readLabel = "", onRead = null, enabled = false,
+                onOpen = { o -> openOrder(o.openId, orderLabel(o)) }, onGet = {}, onAgain = {},
+                nextDate = x.nextDate, mark = dateMark(x, today)?.takeIf { it != Sym.Undated }, moved = movedToday(x, today), disposed = x.disposed,
+                readOnly = { readOnlyOrder(it, team.sees.orders) },
+            )
+            Spacer(Modifier.height(8.dp))
         }
-        if (!orders) Says("No orders, notes or credits are shown here.")
     }
+    c?.let { x -> if (details) CaseDetailsSheet(x, today, onDismiss = { details = false }) }
 }

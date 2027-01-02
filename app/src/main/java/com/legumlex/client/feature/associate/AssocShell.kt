@@ -186,7 +186,7 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                     }
                     composable("case/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
                         val id = e.arguments?.getInt("id") ?: 0
-                        t?.let { AssocCase(it, id, { nav.popBackStack() }) { order, title -> go("order/$id/$order?title=" + android.net.Uri.encode(title)) } }
+                        t?.let { AssocCase(it, id, back = { nav.popBackStack() }, openOrder = { order, title -> go("order/$id/$order?title=" + android.net.Uri.encode(title)) }, openCase = { next -> go("case/$next") }) }
                     }
                     composable("order/{case}/{order}?title={title}", arguments = listOf(
                         navArgument("case") { type = NavType.IntType }, navArgument("order") { type = NavType.IntType }, navArgument("title") { defaultValue = "" },

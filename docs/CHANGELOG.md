@@ -9,6 +9,7 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+- A junior's or clerk's case page is drawn as the counsel's: the black case card and the hearings with their orders, view only; less space above the search on their Cases page (REQ-184).
 - For juniors and clerks the "Office Of" head is on Home only; every other page starts with its own title, with a back arrow where it was opened from another page (REQ-184).
 - A junior's or clerk's Home is simpler: no bar above it, "Welcome Back" with the office, role and today's date, then the four cards; the ring, the week's curve and Next Hearings are gone (REQ-184).
 - "Who is signing in?" after Google says "email address"; in debug builds the sample associates are first in the Debug list (REQ-184).

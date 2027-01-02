@@ -199,6 +199,9 @@ internal fun hearingSpeech(row: HearingRow, mark: Sym?): String = listOfNotNull(
 private val EDGE_W = 4.dp
 private val DATE_W = 58.dp
 
+/** An order on a junior's or clerk's page: only a kept copy, only with the orders right, and shown as kept (it opens, nothing else). */
+internal fun readOnlyOrder(o: BoardOrder, mayOpen: Boolean): BoardOrder? = if (!mayOpen || !(o.fetched || o.held)) null else if (o.fetched) o else o.copy(state = "on_file")
+
 /**
  * The hearings of the case page: the cards, then what needs saying: the High Court's own line for a held, hidden or empty case, the
  * approval wait, and the empty states with Update From Court Now where a read would load something.
@@ -209,9 +212,13 @@ internal fun HearingsSection(
     onOpen: (BoardOrder) -> Unit, onGet: (BoardOrder) -> Unit, onAgain: (BoardOrder) -> Unit, fetchingId: Int? = null,
     nextDate: String? = null, mark: Sym? = null, moved: Boolean = false, disposed: Boolean = false,
     target: Int = 0, orderCost: Int? = null,
+    /** REQ-184: a junior's or clerk's page: the orders as they may see them (null: no symbol), and nothing to fetch or read. */
+    readOnly: ((BoardOrder) -> BoardOrder?)? = null,
 ) {
-    val rows = hearingRows(r, hc, nextDate, BoardDates.today(), moved)
-    val pending = awaitingApproval()
+    val all = hearingRows(r, hc, nextDate, BoardDates.today(), moved)
+    val rows = if (readOnly == null) all
+        else all.map { it.copy(orders = it.orders.mapNotNull(readOnly)) }.filter { it.date != null || it.orders.isNotEmpty() }
+    val pending = readOnly == null && awaitingApproval()
     Eyebrow("Hearings", Modifier.padding(top = 4.dp))
     val say = hc?.say?.takeIf { hc.held || hc.namesHidden || rows.isEmpty() }
     say?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lex.colors.secondaryForeground) }
@@ -231,7 +238,9 @@ internal fun HearingsSection(
         }
     }
     if (pending && rows.any { row -> row.orders.any { !it.fetched } }) AwaitingApproval()
-    if (hc == null) {
+    if (hc == null && readOnly != null) {
+        if (rows.isEmpty()) LexCard { LexEmpty("No Hearings Yet", "No hearing is listed for this case yet.", icon = Icons.Outlined.Event) }
+    } else if (hc == null) {
         if (r.listings.isEmpty() && r.orders.isEmpty()) {
             val text = hearingsEmpty(hasCnr, r.loaded, shown = rows.isNotEmpty(), awaited = !disposed && nextDate.isNullOrBlank())
             RecordEmptyCard(text, Icons.Outlined.Event, r, hasCnr, readLabel, onRead)

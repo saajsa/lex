@@ -267,21 +267,12 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
         })
     }
     c?.let { x ->
-        if (details) androidx.compose.material3.ModalBottomSheet(
-            onDismissRequest = { details = false },
-            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Lex.colors.background,
-        ) {
-            Column(Modifier.fillMaxWidth().androidScroll().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Details", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
-                val rows = detailRows(x, today)
-                if (rows.isNotEmpty()) LexCard { rows.forEach { (label, value) -> KeyValueRow(label, value, mono = label == "CNR" && x.hasCnr) } }
-                FolderAndTagsCard(x) { if (live) { details = false; filing = true } }
-                // A hand case: its CNR to add, and its date the counsel's to set (eCourts has no record of it yet).
-                if (!x.hasCnr) {
-                    LegumPrimaryButton("Add The CNR (Free)", { details = false; addingCnr = true }, enabled = !busy && live)
-                    LegumSecondaryButton("Set Next Date", { details = false; settingDate = true }, enabled = !busy && live)
-                }
+        if (details) CaseDetailsSheet(x, today, onDismiss = { details = false }) {
+            FolderAndTagsCard(x) { if (live) { details = false; filing = true } }
+            // A hand case: its CNR to add, and its date the counsel's to set (eCourts has no record of it yet).
+            if (!x.hasCnr) {
+                LegumPrimaryButton("Add The CNR (Free)", { details = false; addingCnr = true }, enabled = !busy && live)
+                LegumSecondaryButton("Set Next Date", { details = false; settingDate = true }, enabled = !busy && live)
             }
         }
     }
@@ -327,6 +318,24 @@ fun BoardCaseScreen(caseId: Int, onBack: () -> Unit, onCredits: () -> Unit, onOp
             dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel", color = Lex.colors.foreground) } },
             containerColor = Lex.colors.card,
         )
+    }
+}
+
+/** The case's rows in a sheet; [more] is what the page may do from it (nothing on a junior's or clerk's). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun CaseDetailsSheet(x: BoardCase, today: java.time.LocalDate, onDismiss: () -> Unit, more: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {}) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Lex.colors.background,
+    ) {
+        Column(Modifier.fillMaxWidth().androidScroll().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Details", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground)
+            val rows = detailRows(x, today)
+            if (rows.isNotEmpty()) LexCard { rows.forEach { (label, value) -> KeyValueRow(label, value, mono = label == "CNR" && x.hasCnr) } }
+            more()
+        }
     }
 }
 
@@ -494,7 +503,7 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
     val change = { nq: CaseQuery -> query = nq; offset = 0 }
     androidx.compose.foundation.lazy.LazyColumn(
         Modifier.fillMaxSize().background(Lex.colors.background), state = m.listState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = if (viewOnly) 0.dp else 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
     ) {
         // Owner, 23 Nov 2026: one +, and the rest in ⋮.
         // A junior's or clerk's page has its title beside the way back (AssocShell).
@@ -505,7 +514,7 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
             })
         }
         item {
-            com.legumlex.client.ui.components.LegumTextField(query.q, { change(query.copy(q = it)) }, "Search Cases", Modifier.fillMaxWidth().padding(top = 10.dp), leadingIcon = Icons.Outlined.Search,
+            com.legumlex.client.ui.components.LegumTextField(query.q, { change(query.copy(q = it)) }, "Search Cases", Modifier.fillMaxWidth().padding(top = if (viewOnly) 0.dp else 10.dp), leadingIcon = Icons.Outlined.Search,
                 trailing = {
                     val n = activeFilters(query)
                     Box {

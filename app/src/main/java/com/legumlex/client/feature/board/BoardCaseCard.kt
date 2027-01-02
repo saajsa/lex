@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -207,12 +208,12 @@ internal const val WATCH_STOPPED = "Watch Stopped"
  */
 @Composable
 internal fun CaseCard(
-    c: BoardCase, watchOn: Boolean, watchEnabled: Boolean, onWatch: () -> Unit,
+    c: BoardCase, watchOn: Boolean, watchEnabled: Boolean, /** Null: no Watch switch (a junior's or clerk's page). */ onWatch: (() -> Unit)?,
     next: NextCase?, onNext: (Int) -> Unit, onRetryNext: () -> Unit,
     onDetails: () -> Unit, refreshLabel: String, onRefresh: (() -> Unit)?, connected: Int, onConnected: () -> Unit,
 ) {
     val context = LocalContext.current
-    val icons = if (onRefresh != null) 3 else 2
+    val icons = 1 + (if (onRefresh != null) 1 else 0) + (if (onWatch != null) 1 else 0)
     val notchW = (CUT_W * icons + CUT_GAP).dp
     val pattern = Color.White.copy(alpha = 0.035f)
     val minH = if (connected > 0) 176.dp else 168.dp
@@ -230,7 +231,7 @@ internal fun CaseCard(
             // Owner, 20 Dec 2026: no menu by the case number; its actions are in the row of symbols under the card.
             // The number stays clear of the cutout: it wraps rather than run under the icons.
             Text(c.heading, color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp, bottom = 6.dp, end = (notchW - 84.dp).coerceAtLeast(0.dp)))
+                modifier = Modifier.semantics { heading() }.padding(top = 6.dp, bottom = 6.dp, end = (notchW - 84.dp).coerceAtLeast(0.dp)))
             if (!titleRepeatsNumber(c)) {
                 CardParties(c, Modifier.padding(top = 10.dp))
             }
@@ -274,17 +275,19 @@ internal fun CaseCard(
         Row(Modifier.align(Alignment.TopEnd)) {
             if (onRefresh != null) CutButton(Icons.Outlined.Refresh, Modifier.clickable(role = Role.Button, onClick = onRefresh).semantics { contentDescription = refreshLabel })
             CutButton(Icons.Outlined.Info, Modifier.clickable(role = Role.Button, onClick = onDetails).semantics { contentDescription = "Details" })
-            // REQ-144: a High Court case whose checks have stopped cannot be switched.
-            val stopped = c.highCourt?.checkStopped == true
-            val on = watchOn && !stopped
-            CutButton(
-                if (on) SIGNAL_ON else SIGNAL_OFF,
-                Modifier.toggleable(value = on, enabled = watchEnabled && !stopped, role = Role.Switch, onValueChange = {
-                    Toast.makeText(context, if (it) WATCHING_NOW else NOT_WATCHING, Toast.LENGTH_SHORT).show()
-                    onWatch()
-                }).semantics { contentDescription = WATCH_TITLE; stateDescription = if (stopped) WATCH_STOPPED else if (on) WATCH_ON else WATCH_OFF },
-                fill = if (on) CARD_GOLD else Lex.colors.muted, ink = if (on) CARD_DARK_KNOB else Lex.colors.mutedForeground, line = Color.Transparent,
-            )
+            if (onWatch != null) {
+                // REQ-144: a High Court case whose checks have stopped cannot be switched.
+                val stopped = c.highCourt?.checkStopped == true
+                val on = watchOn && !stopped
+                CutButton(
+                    if (on) SIGNAL_ON else SIGNAL_OFF,
+                    Modifier.toggleable(value = on, enabled = watchEnabled && !stopped, role = Role.Switch, onValueChange = {
+                        Toast.makeText(context, if (it) WATCHING_NOW else NOT_WATCHING, Toast.LENGTH_SHORT).show()
+                        onWatch()
+                    }).semantics { contentDescription = WATCH_TITLE; stateDescription = if (stopped) WATCH_STOPPED else if (on) WATCH_ON else WATCH_OFF },
+                    fill = if (on) CARD_GOLD else Lex.colors.muted, ink = if (on) CARD_DARK_KNOB else Lex.colors.mutedForeground, line = Color.Transparent,
+                )
+            }
         }
     }
 }
