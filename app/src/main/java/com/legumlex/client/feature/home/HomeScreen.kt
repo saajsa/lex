@@ -297,13 +297,15 @@ fun HomeScreen(
     }
 
     val walls = (state as? HomeUiState.Ready)?.data?.workspaces?.walls.orEmpty()
+    // One effect call whether the wall is there or not (a call behind `?:` or `?.` can lose its slot group).
+    LaunchedEffect(wallKey, walls[wallKey] == null) { if (walls[wallKey] == null) wallKey = null }   // the wall went (Home read again)
     wallKey?.let { k ->
         walls[k]?.let { w ->
             ClientWallDrawer(
                 k, w, onDismiss = { wallKey = null }, onRequested = vm::refresh,
                 onEnquiry = onAskNew, onOffice = onOpenDigitalOffice, onBooking = onOpenConsultations,
             )
-        } ?: LaunchedEffect(k) { wallKey = null }   // the wall went (Home read again): nothing to show
+        }
     }
 }
 

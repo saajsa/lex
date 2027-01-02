@@ -59,6 +59,15 @@ import retrofit2.HttpException
  */
 data class PersonAccount(val id: Int, val label: String, val kind: String, val current: Boolean, /** counsel | client | both; blank from an older server. */ val side: String = "")
 
+/**
+ * The accounts read, or none without a view model. Always one and the same composable call: written as `vm?.state?.collectAsState()`
+ * the compiler gave the call no group of its own, and the app crashed at the sign-in (ClassCastException in the slot table).
+ */
+@Composable
+fun accountsNow(state: StateFlow<AccountsState>?): List<PersonAccount> = (state ?: NO_ACCOUNTS).collectAsState().value.accounts
+
+private val NO_ACCOUNTS: StateFlow<AccountsState> = MutableStateFlow(AccountsState())
+
 /** The side of the account [contact] when the filter hides it in [mode], else null. */
 fun hiddenAccountSide(contact: String?, all: List<PersonAccount>, mode: com.legumlex.client.feature.workspace.Mode): String? {
     val a = all.firstOrNull { it.id.toString() == contact } ?: return null

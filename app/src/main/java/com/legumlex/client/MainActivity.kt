@@ -114,11 +114,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
     val lead by com.legumlex.client.data.auth.SessionRole.lead.collectAsState()
     val profile by com.legumlex.client.feature.profile.ProfileHub.profile.collectAsState()
     // Keyed to the signed-in contact: a sign-out and in as someone else (same Activity) reads their accounts afresh.
-    val accountsVm = profile?.takeIf { !lead }?.let { p ->
-        androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + p.email.orEmpty())
-    }
+    val contact = profile?.takeIf { !lead }
+    // An `if`, not `?.let`: a composable call behind a condition needs a group of its own (see accountsNow).
+    val accountsVm = if (contact != null) androidx.lifecycle.viewmodel.compose.viewModel<com.legumlex.client.feature.profile.AccountsViewModel>(key = "accounts-" + contact.email.orEmpty()) else null
     val sideNow by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
-    val allAccounts = accountsVm?.state?.collectAsState()?.value?.accounts.orEmpty()
+    val allAccounts = com.legumlex.client.feature.profile.accountsNow(accountsVm?.state)
     // REQ-177: a join link, and a push for a junior or clerk (or a counsel who serves elsewhere), open the associate's pages.
     // A lead's join link waits for their word, as it signs them out.
     var leadLink by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }

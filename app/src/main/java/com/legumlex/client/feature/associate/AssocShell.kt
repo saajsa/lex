@@ -160,7 +160,8 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                         // Read again: an application made here signed the person in.
                         LaunchedEffect(Unit) { associate = TokenStore(context).read().isNullOrBlank() && !AssociateStore(context).read().isNullOrBlank() }
                         // The counsel's own workspace is a card only from their own side: a client is offered no way across.
-                        val own = openOwn.takeIf { counsel && com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState().value != com.legumlex.client.feature.workspace.Mode.Portal }
+                        val side by com.legumlex.client.feature.workspace.WorkspaceSession.mode.collectAsState()
+                        val own = openOwn.takeIf { counsel && side != com.legumlex.client.feature.workspace.Mode.Portal }
                         AssocWorkspaces(counsel, own, said, enter = { said = ""; enter(it) }, profile = { go("profile") }, askMobile = { go("details?ask=true") },
                             register = register, join = { go("link") },
                             signOut = {

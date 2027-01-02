@@ -106,7 +106,8 @@ fun PaywallCard(
             Text(paywallTitle(p), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
             if (!plain && p.message.isNotBlank() && p.message != p.line) InfoTip(p.message, label = "About ${p.title}")
         }
-        val plans = plain && BoardHub.view.collectAsState().value.plan != null
+        val creditView = BoardHub.view.collectAsState().value
+        val plans = plain && creditView.plan != null
         if (!plain && p.line.isNotBlank()) Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Lex.colors.secondaryForeground)
         buyer.note?.let { NoteLine(it, danger = true) }
         // REQ-103 Amendment 2: the primary and Not Now share one row, primary first; alone, a button is full width

@@ -152,14 +152,18 @@ fun EntryScreen(
         step = to
     }
 
+    // Between Close and the sign-in page: a second Close or Back would pop what is about to be cleared.
+    var puttingAway by remember { mutableStateOf(false) }
+
     /** Close, or Back past the sign up's first screen. */
     fun leaveCounsel(to: EntryStep = EntryStep.Landing) {
+        if (puttingAway) return
         focus.clearFocus()
         val putAway = counsel.leave()
         // An open workspace leaves through `done`; a lead's own app is where they came from.
         if (counsel.opened) return
         // A sign-in made here is gone first, and what was under this window may have been another's: the sign-in page, alone.
-        if (!fromLead) step = to else if (putAway == null) onLeave() else scope.launch { putAway.join(); onPutAway() }
+        if (!fromLead) step = to else if (putAway == null) onLeave() else { puttingAway = true; scope.launch { putAway.join(); onPutAway() } }
     }
     fun counselBackOne() { focus.clearFocus(); if (!counsel.back()) leaveCounsel() }
     LaunchedEffect(counsel.done) { counsel.done?.let(onCounselDone) }
@@ -259,7 +263,7 @@ fun EntryScreen(
             },
             header = { m ->
                 if (signing) {
-                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false) { if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
+                    EntryHeaderButton("Close", Lines.close(Entry.Paper), filled = false, enabled = !puttingAway) { if (step == EntryStep.Counsel) leaveCounsel() else if (step == EntryStep.SignUp) leaveClient() else go(EntryStep.Landing) }
                 } else {
                     EntryHeaderButton("Sign In", if (m.switchIcons) Lines.door(Entry.Paper) else null, filled = false, width = m.pillWidth) { go(openSignIn(ways)) }
                     if (!demo) EntryHeaderButton("Sign Up", if (m.switchIcons) Lines.plus(Entry.Ink) else null, filled = true, width = m.pillWidth) {

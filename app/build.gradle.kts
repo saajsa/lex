@@ -167,6 +167,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // The Compose runtime test (SlotTableTest) calls android.os.Trace: a stub that answers nothing is enough.
+    testOptions { unitTests.isReturnDefaultValues = true }
 
     buildFeatures {
         compose = true

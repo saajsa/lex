@@ -264,11 +264,11 @@ internal fun EntryCap(text: String, modifier: Modifier = Modifier, color: Color 
 
 /** A header button: Sign In, Sign Up, Close. [width] is the switch's pill for the first two; Close is as wide as its words. */
 @Composable
-internal fun EntryHeaderButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, filled: Boolean, width: Dp? = null, onClick: () -> Unit) {
+internal fun EntryHeaderButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, filled: Boolean, width: Dp? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     // 48dp to touch, the pill's height to see.
     Box(
-        Modifier.height(48.dp).clip(shape).clickable(role = Role.Button, onClick = onClick),
+        Modifier.height(48.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
