@@ -3,7 +3,6 @@ package com.legumlex.client.feature.associate
 import com.legumlex.client.data.team.Sees
 import com.legumlex.client.feature.board.BoardAlert
 import com.legumlex.client.feature.board.parseHome
-import com.legumlex.client.feature.board.RangeDay
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,26 +29,7 @@ class AssocHomeTest {
         assertEquals("Dates Moved", assocTiles(Sees(true, false, false), more, null, today).last().title)
     }
 
-    @Test fun the_ring_and_the_next_line() {
-        val per = listedFrom(listOf(RangeDay("2027-01-03", emptyList())), today, 30)
-        assertEquals(30, per.size)
-        val one = List(30) { if (it == 1 || it == 20) 1 else 0 }
-        assertEquals(listOf(RingTick.Week, RingTick.Hearing), ringTicks(one).take(2))
-        assertEquals(RingTick.Later, ringTicks(one)[8]); assertEquals(RingTick.Hearing, ringTicks(one)[20])
-        assertEquals("Next: tomorrow", nextLine(one, today)); assertEquals("Nothing listed", nextLine(per, today))
-        assertEquals("12 Dec 2026", sinceWords("2026-12-12")); assertEquals("", sinceWords(null))
-    }
-
-    @Test fun a_right_taken_away_hides_what_was_read_under_it() {
-        val days = listOf(RangeDay("2027-01-03", emptyList()))
-        assertNull(shownDays(days, Sees(true, false, false)))
-        assertEquals(days, shownDays(days, Sees(false, true, false)))
-    }
-
-    @Test fun beyond_the_week_the_date_is_given() {
-        assertEquals("Next: 22 Jan 2027", nextLine(List(30) { if (it == 20) 1 else 0 }, today))
-        assertEquals("Next: Friday", nextLine(List(30) { if (it == 6) 1 else 0 }, today))
-    }
+    @Test fun since_when_in_words() { assertEquals("12 Dec 2026", sinceWords("2026-12-12")); assertEquals("", sinceWords(null)) }
 
     @Test fun a_tile_the_server_left_out_is_not_shown() {
         val only = parseHome(mapOf("tiles" to mapOf("this_month" to mapOf("hearings" to 2))))

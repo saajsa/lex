@@ -91,13 +91,13 @@ private fun scanLink(context: Context, found: (String?) -> Unit) {
 
 /** Somebody the server asks: a card for each choice. The names and the roles are the server's. */
 @Composable
-internal fun DoorChoiceScreen(choices: List<DoorChoice>, door: String?, busy: Boolean, error: String?, pick: (String) -> Unit, back: () -> Unit) {
+internal fun DoorChoiceScreen(choices: List<DoorChoice>, door: String?, byEmail: Boolean, busy: Boolean, error: String?, pick: (String) -> Unit, back: () -> Unit) {
     // While the chosen side is signing in, Back does nothing: the sign-in would complete all the same.
     BackHandler { if (!busy) back() }
     val two = choices.map { it.person }.filter { it.isNotBlank() }.distinct().size > 1
     ChoicePage(
         title = if (two) "Who is signing in?" else "Choose a workspace.",
-        say = if (two) "Two people use this mobile number." else "Your own practice, and the offices where you assist.",
+        say = if (two) (if (byEmail) "Two people use this email address." else "Two people use this mobile number.") else "Your own practice, and the offices where you assist.",
         cards = doorCards(choices, door), onPress = { pick(it.key) }, onClose = back, links = listOf("Back" to back),
         notes = listOfNotNull(error), busy = busy, edge = true,
     )

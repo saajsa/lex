@@ -8,9 +8,6 @@ import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -135,19 +132,13 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
 
     val t = team
     val tabs = tabsFor(t?.sees)
-    val counselPhoto = rememberPhoto(t?.takeIf { it.photo }?.let { "counsel:${it.clientId}" }) { ApiClient.team(context).counselPhoto(t!!.clientId) }
     val bar = inWorkspace && here != "order/{case}/{order}?title={title}" && here != "sheet/{date}"
-    val head: @Composable () -> Unit = {
-        TopHead("Office Of", t?.counsel.orEmpty(), counselPhoto, office = true, trailing = {
-            IconButton({ toWorkspaces() }) { Icon(Icons.Outlined.SwapHoriz, "Your Workspaces", tint = com.legumlex.client.ui.theme.Lex.colors.foreground) }
-        })
-    }
-    val backHead: @Composable () -> Unit = { TopHead("Office Of", t?.counsel.orEmpty(), counselPhoto, office = true, onBack = { nav.popBackStack() }) }
     val profileHead: @Composable (String) -> Unit = { big -> TopHead("My Profile", big, showPhoto = false, onBack = { nav.popBackStack() }) }
 
     CompositionLocalProvider(LocalViewOnly provides true, LocalCounselClearance provides 16.dp) {
         // Without the bar, the page itself keeps clear of the system navigation.
-        Column(Modifier.fillMaxSize().then(if (bar && t != null) Modifier else Modifier.navigationBarsPadding())) {
+        // The shell pads nothing here: the Home runs under the status bar in its own colour, every other page keeps clear of it.
+        Column(Modifier.fillMaxSize().then(if (here == "home") Modifier else Modifier.statusBarsPadding()).then(if (bar && t != null) Modifier else Modifier.navigationBarsPadding())) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 NavHost(nav, startDestination = first) {
                     composable("join/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
@@ -182,18 +173,20 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                     composable("home") {
                         // REQ-184 B: who is signed in and since when, for the Home's top panel.
                         var me by remember { mutableStateOf<com.legumlex.client.data.team.Me?>(null) }
-                        t?.let { w -> AssocHome(w, me?.workspaces?.firstOrNull { it.clientId == w.clientId }?.since, me?.person, head,
-                            { id -> go("case/$id") }, { go("cases") }, { go("calendar") }, { go("alerts") },
+                        t?.let { w -> AssocHome(w, me?.workspaces?.firstOrNull { it.clientId == w.clientId }?.since, me?.person, { toWorkspaces() }, { go("profile") },
+                            { go("cases") }, { go("calendar") }, { go("alerts") },
                             // Read with Home's own refresh, so that a connection that comes back fills the panel too.
                             reread = { scope.launch { com.legumlex.client.data.team.teamCall { ApiClient.team(context).me() }.onSuccess { me = com.legumlex.client.data.team.parseMe(it) } } }) } ?: Spinner()
                     }
                     composable("calendar") {
-                        Column(Modifier.fillMaxSize()) { head(); CounselCalendarScreen(onCredits = {}, onOpenCase = { go("case/$it") }) }
+                        Column(Modifier.fillMaxSize().padding(top = 8.dp)) { CounselCalendarScreen(onCredits = {}, onOpenCase = { go("case/$it") }) }
                     }
-                    composable("cases") { Column(Modifier.fillMaxSize()) { backHead(); BoardCasesListScreen(onOpenCase = { go("case/$it") }) } }
+                    composable("cases") {
+                        Column(Modifier.fillMaxSize()) { TopHead("", "Cases", showPhoto = false, onBack = { nav.popBackStack() }); BoardCasesListScreen(onOpenCase = { go("case/$it") }) }
+                    }
                     composable("case/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
                         val id = e.arguments?.getInt("id") ?: 0
-                        t?.let { AssocCase(it, id, backHead) { order, title -> go("order/$id/$order?title=" + android.net.Uri.encode(title)) } }
+                        t?.let { AssocCase(it, id, { nav.popBackStack() }) { order, title -> go("order/$id/$order?title=" + android.net.Uri.encode(title)) } }
                     }
                     composable("order/{case}/{order}?title={title}", arguments = listOf(
                         navArgument("case") { type = NavType.IntType }, navArgument("order") { type = NavType.IntType }, navArgument("title") { defaultValue = "" },
@@ -202,7 +195,6 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                     }
                     composable("alerts") {
                         Column(Modifier.fillMaxSize()) {
-                            head()
                             BoardAlertsScreen(onOpen = { target ->
                                 when (target) {
                                     is AlertTarget.Case -> go("case/${target.id}")
@@ -215,7 +207,9 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
                         BoardSheetScreen(e.arguments?.getString("date").orEmpty(), "Cause List", onBack = { nav.popBackStack() })
                     }
                     composable("profile") {
-                        AssocProfileScreen({ TopHead("", "My Profile", showPhoto = false, onBack = { nav.popBackStack() }) }, details = { go("details?ask=false") },
+                        // A page of the bottom bar needs no way back; opened from the list of workspaces it has one.
+                        val back: (() -> Unit)? = if (bar && t != null) null else ({ nav.popBackStack() })
+                        AssocProfileScreen({ TopHead("", "My Profile", showPhoto = false, onBack = back) }, details = { go("details?ask=false") },
                             resign = { go("resign/$it") }, anotherRole = { go("join/m$it") }, delete = { go("delete") })
                     }
                     composable("details?ask={ask}", arguments = listOf(navArgument("ask") { type = NavType.BoolType; defaultValue = false })) { e ->

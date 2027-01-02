@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,25 +99,16 @@ fun Avatar(photo: Bitmap?, name: String, size: Dp, ring: Color? = null) {
     }
 }
 
-/** The mock's head: back, a photo, two lines, and one button at the end. */
+/** The mock's head: back, a photo, two lines. */
 @Composable
-fun TopHead(small: String, big: String, photo: Bitmap? = null, showPhoto: Boolean = true, onBack: (() -> Unit)? = null, office: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
-    // REQ-184 B: an office's head is the chrome's grey, as the counsel's header is.
-    Row(Modifier.fillMaxWidth().then(if (office) Modifier.background(Lex.colors.chrome) else Modifier).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+fun TopHead(small: String, big: String, photo: Bitmap? = null, showPhoto: Boolean = true, onBack: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (onBack != null) IconButton(onBack, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lex.colors.foreground) }
         if (showPhoto) Avatar(photo, big.removePrefix("Team Of "), 40.dp)
         Column(Modifier.weight(1f)) {
-            // REQ-184: inside an office, "Office Of" in italic over the senior's name.
-            if (office) {
-                val serif = com.legumlex.client.feature.board.Cormorant
-                Text(small, fontFamily = serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 19.sp, color = Lex.colors.foreground)
-                Text(big, fontFamily = serif, fontWeight = FontWeight.Medium, fontSize = 25.sp, lineHeight = 27.sp, color = Lex.colors.foreground)
-            } else {
-                if (small.isNotBlank()) Text(small, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground)
-                Text(big, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
-            }
+            if (small.isNotBlank()) Text(small, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground)
+            Text(big, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground)
         }
-        trailing?.invoke()
     }
 }
 

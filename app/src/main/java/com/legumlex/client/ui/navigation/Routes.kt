@@ -378,7 +378,7 @@ private val selfInsetBases = setOf(
 )
 
 /** Where the header is hidden, the shell keeps the page clear of the status bar, except on screens that do it themselves. */
-fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases && route != Route.NoWorkspace.path
+fun shellPadsStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) !in selfInsetBases && route != Route.NoWorkspace.path && routeBase(route) != "associate"
 
 /** The self-insetting screens draw their own dark head under the status bar, so its icons are light (REQ-065). */
 fun drawsOwnDarkStatusBar(route: String?): Boolean = !showAppHeader(route) && routeBase(route) in selfInsetBases

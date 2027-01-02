@@ -7,12 +7,9 @@ import com.legumlex.client.data.team.isNotOpen
 import com.legumlex.client.data.team.parseJoin
 import com.legumlex.client.data.team.parseMe
 import com.legumlex.client.data.team.parseTeamWaiting
-import com.legumlex.client.feature.board.RangeDay
-import com.legumlex.client.feature.board.parseCase
 import com.legumlex.client.ui.navigation.Route
 import com.legumlex.client.ui.navigation.showAppFooter
 import com.legumlex.client.ui.navigation.showAppHeader
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,15 +60,6 @@ class AssociateTest {
         assertEquals(listOf("role", "email", "send"), v.steps)
         assertEquals("email", v.step)
         assertNull(v.personId)
-    }
-
-    @Test fun hearingsAheadAreCountedOnTheFirstDay() {
-        fun case(id: Int) = parseCase(mapOf("id" to id.toDouble()))
-        val today = LocalDate.of(2027, 1, 1)
-        val a = ahead(listOf(RangeDay("2027-01-12", listOf(case(3))), RangeDay("2027-01-04", listOf(case(1), case(2)))), today)!!
-        assertEquals(2, a.count)
-        assertEquals(listOf(1, 2, 3), a.next.map { it.id })
-        assertNull(ahead(listOf(RangeDay("2026-12-30", listOf(case(1)))), today))
     }
 
     @Test fun refusalsAndTheTeamButton() {

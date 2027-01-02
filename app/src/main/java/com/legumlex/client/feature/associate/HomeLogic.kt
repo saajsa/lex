@@ -4,7 +4,6 @@ import com.legumlex.client.data.team.Sees
 import com.legumlex.client.feature.board.BoardAlert
 import com.legumlex.client.feature.board.BoardDates
 import com.legumlex.client.feature.board.CounselHome
-import com.legumlex.client.feature.board.RangeDay
 import com.legumlex.client.feature.board.busiestLine
 import com.legumlex.client.feature.board.diaryLine
 import java.time.LocalDate
@@ -28,29 +27,6 @@ fun assocTiles(sees: Sees, home: CounselHome?, alerts: List<BoardAlert>?, today:
         AssocTile(AssocTileKind.Alerts, "Alerts", new.toString(), "new", last?.let { "The latest: " + if (',' in it) it else "today, $it" } ?: "None yet", false)
     },
 )
-
-/** The days read, only while the list is still open to them. */
-fun shownDays(days: List<RangeDay>?, sees: Sees): List<RangeDay>? = days.takeIf { sees.list }
-
-/** The hearings listed on each of [n] days from [today]. */
-fun listedFrom(days: List<RangeDay>, today: LocalDate, n: Int): List<Int> {
-    val by = days.associate { it.date to it.items.size }
-    return List(n) { by[BoardDates.api(today.plusDays(it.toLong()))] ?: 0 }
-}
-
-/** The ring's tick for a day: gold where a hearing is, else ink for this week and quiet after it. */
-enum class RingTick { Hearing, Week, Later }
-
-fun ringTicks(perDay: List<Int>): List<RingTick> = perDay.mapIndexed { i, n -> if (n > 0) RingTick.Hearing else if (i < 7) RingTick.Week else RingTick.Later }
-
-/** "Next: tomorrow", "Next: Friday" within the week, else the date. */
-fun nextLine(perDay: List<Int>, today: LocalDate): String = when (val i = perDay.indexOfFirst { it > 0 }) {
-    -1 -> "Nothing listed"
-    0 -> "Next: today"
-    1 -> "Next: tomorrow"
-    in 2..6 -> "Next: " + today.plusDays(i.toLong()).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-    else -> "Next: " + sinceWords(BoardDates.api(today.plusDays(i.toLong())))
-}
 
 /** "12 Dec 2026". */
 fun sinceWords(iso: String?): String = BoardDates.parse(iso?.take(10))?.let { "${it.dayOfMonth} ${it.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${it.year}" } ?: ""

@@ -2,10 +2,7 @@ package com.legumlex.client.feature.associate
 
 import com.legumlex.client.data.team.Sees
 import com.legumlex.client.data.team.Workspace
-import com.legumlex.client.feature.board.BoardCase
 import com.legumlex.client.feature.board.BoardDates
-import com.legumlex.client.feature.board.RangeDay
-import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -56,12 +53,3 @@ fun monthWords(iso: String?): String = BoardDates.parse(iso?.take(10))?.let { "$
 fun shortDay(iso: String?): String = BoardDates.parse(iso?.take(10))?.let {
     "${it.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${it.dayOfMonth} ${it.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${it.year}"
 } ?: iso.orEmpty()
-
-/** The next cases listed from [today], one line each, and how many are listed on the first such day. */
-data class Ahead(val date: LocalDate, val count: Int, val next: List<BoardCase>)
-
-fun ahead(days: List<RangeDay>, today: LocalDate, most: Int = 4): Ahead? {
-    val listed = days.mapNotNull { d -> BoardDates.parse(d.date)?.takeIf { !it.isBefore(today) && d.items.isNotEmpty() }?.let { it to d.items } }.sortedBy { it.first }
-    val first = listed.firstOrNull() ?: return null
-    return Ahead(first.first, first.second.size, listed.flatMap { it.second }.distinctBy { it.id }.take(most))
-}

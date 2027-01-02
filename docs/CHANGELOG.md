@@ -9,6 +9,10 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 
 ## Unreleased
 
+- For juniors and clerks the "Office Of" head is on Home only; every other page starts with its own title, with a back arrow where it was opened from another page (REQ-184).
+- A junior's or clerk's Home is simpler: no bar above it, "Welcome Back" with the office, role and today's date, then the four cards; the ring, the week's curve and Next Hearings are gone (REQ-184).
+- "Who is signing in?" after Google says "email address"; in debug builds the sample associates are first in the Debug list (REQ-184).
+
 ### Changed
 - Every choice of a workspace, or of opening one, is one page: cards to swipe, one button each, Close at the top right (REQ-184).
 - A counsel's own side is "Personal Workspace"; an office they assist in is "Office Of" and the senior's name, also at the top of that office's screens (REQ-184).

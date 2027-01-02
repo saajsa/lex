@@ -14,6 +14,8 @@ class ShellInsetTest {
         assertTrue(shellPadsStatusBar(Route.LeadAhc.path))
         assertTrue(shellPadsStatusBar(Route.NewConsultation.path))
         assertTrue(shellPadsStatusBar(Route.BoardSheet.path))
+        // REQ-184 C: the associate's pages keep clear themselves, so that Home can run under the bar.
+        assertFalse(shellPadsStatusBar(Route.Associate.path)); assertFalse(drawsOwnDarkStatusBar(Route.Associate.path))
     }
 
     @Test fun selfInsettingViewersAreNotPaddedTwice() {

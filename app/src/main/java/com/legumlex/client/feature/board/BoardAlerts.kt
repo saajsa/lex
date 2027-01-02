@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.legumlex.client.ui.components.LegumSecondaryButton
@@ -136,7 +138,7 @@ fun BoardAlertsScreen(onOpen: (AlertTarget) -> Unit, startOnEye: Boolean = false
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + clearance),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("Alerts", style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground) }
+        item { Text("Alerts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = Lex.colors.foreground) }
         if (!viewOnly) item {
             com.legumlex.client.ui.components.SegmentedToggle(
                 listOf(false to "Alerts", true to "Need Your Eye"), onEye, { onEye = it },

@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -297,7 +298,7 @@ private fun CalendarPage(t: CounselToday, onRefresh: () -> Unit, onCredits: () -
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(sheetHeading(selected, today), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Color.White)
+                    Text(sheetHeading(selected, today), Modifier.semantics { heading() }, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Color.White)
                     Text(
                         daySubline(counts[selectedIso] ?: dayItems?.count { it.dateMark == null } ?: 0, selected == today, BoardDates.checkedLabel(t.checkedAt, today),
                             marked[selectedIso] ?: dayItems?.count { it.dateMark != null } ?: 0),

@@ -423,7 +423,7 @@ internal fun YearTicks(n: Int, ink: Color) {
 
 /** A gold badge: a number and two words beside it (a clerk's "Cases Open To You"). */
 @Composable
-internal fun CountBadge(n: Int, words: String) = GoldBadge(n, words, "$n ${words.replace("\n", " ")}", Modifier.padding(top = 12.dp))
+internal fun CountBadge(n: Int, words: String) = GoldBadge(n, words, "$n ${words.replace("\n", " ")}", Modifier)
 
 @Composable
 private fun GoldBadge(n: Int, words: String, says: String, modifier: Modifier) {

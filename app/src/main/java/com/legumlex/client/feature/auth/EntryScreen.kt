@@ -339,7 +339,7 @@ fun EntryScreen(
         if (signing && !signingUp && step == EntryStep.Offer)
             OfferPage(::openOwn, ::toJoin.takeIf { teamOn }, signedIn = false) { go(openSignIn(ways)) }
 
-        vm.choice?.let { c -> DoorChoiceScreen(c.choices, vm.door, busy, error, vm::choose, vm::dropChoice) }
+        vm.choice?.let { c -> DoorChoiceScreen(c.choices, vm.door, vm.byEmail, busy, error, vm::choose, vm::dropChoice) }
 
         // The splash still on the screen: its dark ground fading off the paper, and its mark on the way to the corner.
         if (glide.value < 1f) {
@@ -381,16 +381,18 @@ private fun DebugSignIns(vm: LoginViewModel, busy: Boolean, onDeskSample: () -> 
         }
     // REQ-116 A2: a new test lead from the dev host (asks for an email and a name).
     // The dev host's sample associates (web-67's ids), who have no password.
-    val shown = if (BuildConfig.DEBUG) entries + ("New Test Lead" to { devLead = true }) + listOf<Pair<String, (() -> Unit)?>>(
+    val shown = if (BuildConfig.DEBUG) entries + ("New Test Lead" to { devLead = true }) else entries
+    // First, so nobody scrolls for them.
+    val associates: List<Pair<String, (() -> Unit)?>> = if (!BuildConfig.DEBUG) emptyList() else listOf(
         "Associates" to null,
         "Arjun Gill (Junior)" to { vm.onDevAssociate(6676) },
         "Ramesh Kumar (Clerk)" to { vm.onDevAssociate(6678) },
-    ) else entries
+    )
     Box(modifier) {
         val shape = RoundedCornerShape(8.dp)
         Text("Debug", color = Entry.Dim, fontSize = 11.sp, modifier = Modifier.clip(shape).border(1.dp, Entry.Line, shape).clickable(enabled = !busy) { open = true }.padding(horizontal = 10.dp, vertical = 5.dp))
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            shown.forEach { (label, pick) ->
+            (associates + shown).forEach { (label, pick) ->
                 if (pick == null) Text(label.uppercase(), fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp))
                 else DropdownMenuItem(text = { Text(label) }, onClick = { open = false; pick() })
             }

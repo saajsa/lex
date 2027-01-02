@@ -497,12 +497,11 @@ fun BoardCasesListScreen(onOpenCase: (Int) -> Unit) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.legumlex.client.ui.navigation.LocalCounselClearance.current),
     ) {
         // Owner, 23 Nov 2026: one +, and the rest in ⋮.
-        item {
-            PageHeader(eyebrow = if (viewOnly) "View Only" else "Your Diary", title = "Cases", actions = if (viewOnly) null else {
-                {
+        // A junior's or clerk's page has its title beside the way back (AssocShell).
+        if (!viewOnly) item {
+            PageHeader(eyebrow = "Your Diary", title = "Cases", actions = {
                 PlainIcon(Icons.Outlined.Add, "Add By Case Number") { byNumber = true }
                 OverflowMenu(listOf("Folders And Tags" to { managing = true }, "What The Symbols Mean" to { legend = true }))
-                }
             })
         }
         item {

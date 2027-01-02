@@ -78,6 +78,9 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     /** REQ-184: the office tapped at the choice; the sign-in lands there. */
     var office: Int? = null
         private set
+    /** Whether the sign-in was proved by an email address (Google or a password), not by the mobile. */
+    var byEmail = false
+        private set
     fun choose(key: String) {
         val to = key.substringBefore(':')
         office = key.substringAfter(':', "").toIntOrNull()
@@ -155,6 +158,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     /** Step 2: the code. Six digits sign in; a dead code goes back to step 1. */
     fun onCode(code: String) {
+        byEmail = false
         val ref = _mobile.value.ref ?: return
         if (code.length != 6) {
             _state.value = LoginState.Error("Enter all 6 digits of the code.")
@@ -225,6 +229,7 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     /** Called by EntryScreen once Credential Manager returns a Google ID token. */
     fun onIdTokenReceived(idToken: String) {
+        byEmail = true
         viewModelScope.launch {
             _state.value = LoginState.Loading
             repo.signInWithGoogle(idToken, door).handleResult()
@@ -251,10 +256,11 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
     /** A sign-up's Google that turned out to be a junior's or clerk's sign-in, or both. */
-    fun arrived(result: LoginResult) = Result.success(result).handleResult()
+    fun arrived(result: LoginResult) { byEmail = true; Result.success(result).handleResult() }
 
     /** Called by EntryScreen when the user submits the email/password form. */
     fun onEmailLogin(email: String, password: String) {
+        byEmail = true
         if (email.isBlank() || password.isBlank()) {
             _state.value = LoginState.Error("Enter your email and password.")
             return
