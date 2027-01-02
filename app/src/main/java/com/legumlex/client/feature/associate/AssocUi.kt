@@ -109,7 +109,7 @@ fun TopHead(small: String, big: String, photo: Bitmap? = null, showPhoto: Boolea
             // REQ-184: inside an office, "Office Of" in italic over the senior's name.
             if (office) {
                 val serif = com.legumlex.client.feature.board.Cormorant
-                Text(small, fontFamily = serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp, lineHeight = 17.sp, color = Lex.colors.mutedForeground)
+                Text(small, fontFamily = serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 19.sp, color = Lex.colors.foreground)
                 Text(big, fontFamily = serif, fontWeight = FontWeight.Medium, fontSize = 25.sp, lineHeight = 27.sp, color = Lex.colors.foreground)
             } else {
                 if (small.isNotBlank()) Text(small, style = MaterialTheme.typography.labelSmall, color = Lex.colors.mutedForeground)

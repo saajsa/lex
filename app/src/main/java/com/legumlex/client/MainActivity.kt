@@ -538,7 +538,8 @@ private fun AppShell(deepLinkIntent: Intent?) {
         val upgradeDarkNow = com.legumlex.client.feature.board.UpgradeRoom.dark.collectAsState().value && currentRoute?.substringBefore("?") == Route.Upgrade.path
         val themeDark = com.legumlex.client.ui.theme.Lex.colors.isDark
         val entryDark = com.legumlex.client.feature.auth.entryDarkBars.value
-        LaunchedEffect(currentRoute, themeDark, darkRoute, counsel, upgradeDarkNow, entryDark) {
+        val homeDark by com.legumlex.client.feature.board.HomeBand.dark.collectAsState()
+        LaunchedEffect(currentRoute, themeDark, darkRoute, counsel, upgradeDarkNow, entryDark, homeDark) {
             val window = (shellView.context as? android.app.Activity)?.window ?: return@LaunchedEffect
             val bars = androidx.core.view.WindowCompat.getInsetsController(window, shellView)
             // 3-button navigation draws its own pale scrim under the bar; the Counsel page colour should show instead.
@@ -549,7 +550,7 @@ private fun AppShell(deepLinkIntent: Intent?) {
             // Sign In is the theme's own paper (REQ-013): bar icons follow the theme.
             bars.isAppearanceLightStatusBars = if (splash || darkRoute || upgradeDarkNow || com.legumlex.client.ui.navigation.drawsOwnDarkStatusBar(currentRoute)) false else if (login) true else !themeDark
             // The bottom bar is black: light navigation icons wherever it shows.
-            bars.isAppearanceLightNavigationBars = if (currentRoute == Route.Login.path) !entryDark else if (currentRoute == Route.NoWorkspace.path) !themeDark else if (edge || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else !themeDark
+            bars.isAppearanceLightNavigationBars = if (currentRoute == Route.Login.path) !entryDark else if (currentRoute == Route.NoWorkspace.path) !themeDark else if (edge || darkRoute || upgradeDarkNow) false else if (showAppFooter(currentRoute) && !counsel) false else if (homeDark && currentRoute?.substringBefore("?") == "associate") false else !themeDark
         }
         // The bottom bar's Home circle rises half its height above the bar:
         // pages end above it, so nothing at their foot (a reply box, a button)
@@ -562,7 +563,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
         // The page's own colour and grain also fill the lift, so it reads as page, never as a lighter strip.
         // A Counsel main screen runs behind the floating bar (it keeps its own room at the foot); every other screen
         // stops above the bar as usual.
-        val boxPad = if (behind && showAppFooter(currentRoute)) Modifier.padding(top = innerPadding.calculateTopPadding()) else Modifier.padding(innerPadding)
+        // The associate's pages carry their own bar and its inset: padded here too, a strip showed under the bar.
+        val associatePages = currentRoute?.substringBefore("?") == "associate"
+        val boxPad = if (associatePages || behind && showAppFooter(currentRoute)) Modifier.padding(top = innerPadding.calculateTopPadding()) else Modifier.padding(innerPadding)
         Box(Modifier.fillMaxSize()) {
             Box(if (edge) Modifier else boxPad.background(com.legumlex.client.ui.theme.Lex.colors.background).grain()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.legumlex.client.ui.navigation.LocalCounselClearance provides clearance) {

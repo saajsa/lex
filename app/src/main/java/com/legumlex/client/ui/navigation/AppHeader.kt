@@ -110,10 +110,7 @@ fun AppHeader(
                 Column(Modifier.weight(1f).then(if (wordsFit) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})) {
                     // On a screen with a back arrow the Counsel header drops the "Legum Lex" word, so the mark and
                     // COUNSEL fit on one line on a narrow screen.
-                    if (!(showBack && spacedSubtitle)) Text(
-                        "Legum Lex", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, lineHeight = 18.sp,
-                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = fits,
-                    )
+                    if (!(showBack && spacedSubtitle)) BrandWord(fits)
                     Text(
                         subtitle, fontSize = 11.5.sp, color = Lex.colors.mutedForeground, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         letterSpacing = if (spacedSubtitle) 2.4.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
@@ -182,6 +179,13 @@ fun AppHeader(
         }
     }
 }
+
+/** "Legum Lex" beside the mark, as the header writes it. */
+@Composable
+internal fun BrandWord(onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {}) = Text(
+    "Legum Lex", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Lex.colors.foreground, lineHeight = 18.sp,
+    maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = onTextLayout,
+)
 
 /** REQ-107 A1: round avatar 40 dp (photo, else initials) and a two-line greeting over the short name; no pill; opens Profile. */
 @Composable

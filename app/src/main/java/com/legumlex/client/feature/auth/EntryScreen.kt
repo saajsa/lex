@@ -380,7 +380,12 @@ private fun DebugSignIns(vm: LoginViewModel, busy: Boolean, onDeskSample: () -> 
             }
         }
     // REQ-116 A2: a new test lead from the dev host (asks for an email and a name).
-    val shown = if (BuildConfig.DEBUG) entries + ("New Test Lead" to { devLead = true }) else entries
+    // The dev host's sample associates (web-67's ids), who have no password.
+    val shown = if (BuildConfig.DEBUG) entries + ("New Test Lead" to { devLead = true }) + listOf<Pair<String, (() -> Unit)?>>(
+        "Associates" to null,
+        "Arjun Gill (Junior)" to { vm.onDevAssociate(6676) },
+        "Ramesh Kumar (Clerk)" to { vm.onDevAssociate(6678) },
+    ) else entries
     Box(modifier) {
         val shape = RoundedCornerShape(8.dp)
         Text("Debug", color = Entry.Dim, fontSize = 11.sp, modifier = Modifier.clip(shape).border(1.dp, Entry.Line, shape).clickable(enabled = !busy) { open = true }.padding(horizontal = 10.dp, vertical = 5.dp))

@@ -64,6 +64,12 @@ interface ApiService {
     @POST("dev/lead_session")
     suspend fun devLeadSession(@Field("email") email: String, @Field("name") name: String): Map<String, Any?>
 
+    /** DEBUG BUILDS ONLY: a dev host's sample associate, answering as the code sign-in does; 404 anywhere else. */
+    @FormUrlEncoded
+    @Headers("X-Skip-Auth: 1")
+    @POST("dev_associate")
+    suspend fun devAssociateSession(@Field("person") person: Int): Map<String, Any?>
+
     @Headers("X-Skip-Auth: 1")
     @GET("authentication/google_config")
     suspend fun googleConfig(): Map<String, Any?>

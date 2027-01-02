@@ -146,7 +146,8 @@ fun AssociateShell(link: String?, exit: () -> Unit, toSignIn: () -> Unit, openOw
     val profileHead: @Composable (String) -> Unit = { big -> TopHead("My Profile", big, showPhoto = false, onBack = { nav.popBackStack() }) }
 
     CompositionLocalProvider(LocalViewOnly provides true, LocalCounselClearance provides 16.dp) {
-        Column(Modifier.fillMaxSize()) {
+        // Without the bar, the page itself keeps clear of the system navigation.
+        Column(Modifier.fillMaxSize().then(if (bar && t != null) Modifier else Modifier.navigationBarsPadding())) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 NavHost(nav, startDestination = first) {
                     composable("join/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->

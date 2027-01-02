@@ -171,7 +171,7 @@ private fun IdentityPanel(team: BoardTeam, since: String?, person: MePerson?, ho
             }
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(end = if (month != null) ring + 8.dp else 0.dp)) {
-                    // A clerk, and a junior with no verified enrolment (most): since when, and how many cases are open. Else the enrolment.
+                    // A clerk, and a junior with no number sent: since when, and how many cases are open. Else the enrolment (years only once approved).
                     if (team.role == "clerk" || (home != null && me?.number.isNullOrBlank())) {
                         val words = sinceWords(since)
                         if (words.isNotEmpty()) {

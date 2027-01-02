@@ -35,6 +35,12 @@ class AuthRepository(
         return runAuth { api.devLeadSession(email.trim(), name.trim()) }
     }
 
+    /** DEBUG BUILDS ONLY: a sample associate of the dev host, continued exactly as after a real associate sign-in. */
+    suspend fun signInDevAssociate(person: Int): Result<LoginResult> {
+        if (!com.legumlex.client.BuildConfig.DEBUG) return Result.failure(IllegalStateException("Not available."))
+        return runAuth { api.devAssociateSession(person) }
+    }
+
     suspend fun signInWithEmail(email: String, password: String, door: String? = null): Result<LoginResult> =
         runAuth(typedEmail = email, door = door) {
             api.login(email = email.trim(), password = password, door = door)

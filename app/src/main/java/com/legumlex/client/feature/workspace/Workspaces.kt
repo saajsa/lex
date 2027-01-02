@@ -87,16 +87,20 @@ object WorkspaceSession {
     /** REQ-184: signed in at the Counsel door with no workspace: no side is open, the page "No workspace yet." stands instead. */
     var noneYet by androidx.compose.runtime.mutableStateOf(false)
         private set
-    fun entered() { noneYet = false }
+    fun entered() { noneYet = false; noneNote = "" }
+    /** What "No workspace yet." says above its cards (a removal just made). */
+    var noneNote by androidx.compose.runtime.mutableStateOf("")
+        private set
     /** The Counsel Workspace of the side that is open is gone: "No workspace yet.", never the Client Area. */
-    suspend fun loseCounsel(tokens: TokenStore?) {
+    suspend fun loseCounsel(tokens: TokenStore?, said: String = "") {
+        noneNote = said
         noneYet = true
         _mode.value = Mode.Unknown
         tokens?.keepSide(SIDE_NONE)
     }
 
     /** Also drops a push hint: a hint from before a sign-out must never decide the next sign-in. */
-    fun clear() { noneYet = false; signInData = null; pushHint = null; _mode.value = Mode.Unknown; _workspaces.value = null; _note.value = "" }
+    fun clear() { noneYet = false; noneNote = ""; signInData = null; pushHint = null; _mode.value = Mode.Unknown; _workspaces.value = null; _note.value = "" }
 
     fun set(m: Mode) { _mode.value = m }
 

@@ -54,12 +54,12 @@ private fun Room(title: String, modifier: Modifier, content: @Composable ColumnS
 /** REQ-184: no workspace to enter: open one's own, or join a counsel. A signed-in client ([signedIn]) leaves only by signing out. */
 @Composable
 internal fun OfferPage(
-    openOwn: (() -> Unit)?, join: (() -> Unit)?, signedIn: Boolean, busy: Boolean = false, leave: () -> Unit,
+    openOwn: (() -> Unit)?, join: (() -> Unit)?, signedIn: Boolean, busy: Boolean = false, notes: List<String> = emptyList(), leave: () -> Unit,
 ) = ChoicePage(
     title = "No workspace yet.", say = "Open your own, or join the office of a counsel.",
     cards = offerCards(openOwn != null, join != null),
     onPress = { if (it.key == "open") openOwn?.invoke() else join?.invoke() },
-    onClose = leave, links = listOf((if (signedIn) "Sign Out" else "Back") to leave), busy = busy, edge = true,
+    onClose = leave, links = listOf((if (signedIn) "Sign Out" else "Back") to leave), busy = busy, edge = true, notes = notes,
 )
 
 /** The same two, quietly, under the server's sentence for a mobile number with no sign-in. */
@@ -96,8 +96,8 @@ internal fun DoorChoiceScreen(choices: List<DoorChoice>, door: String?, busy: Bo
     BackHandler { if (!busy) back() }
     val two = choices.map { it.person }.filter { it.isNotBlank() }.distinct().size > 1
     ChoicePage(
-        title = "Who is signing in?",
-        say = if (two) "Two people use this mobile number." else "",
+        title = if (two) "Who is signing in?" else "Choose a workspace.",
+        say = if (two) "Two people use this mobile number." else "Your own practice, and the offices where you assist.",
         cards = doorCards(choices, door), onPress = { pick(it.key) }, onClose = back, links = listOf("Back" to back),
         notes = listOfNotNull(error), busy = busy, edge = true,
     )
@@ -117,6 +117,7 @@ internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, offi
     var leaving by remember { mutableStateOf(false) }
     var offices by remember { mutableStateOf<List<com.legumlex.client.data.team.Workspace>>(emptyList()) }
     val ws by WorkspaceSession.workspaces.collectAsState()
+    val notes = listOfNotNull(WorkspaceSession.noneNote.takeIf { it.isNotBlank() })
     var tick by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
     // Both are read again on every return and on Try Again: what was read stays when the server cannot be reached.
@@ -154,7 +155,7 @@ internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, offi
         title = "Choose an office.", say = "The counsel you work with.",
         cards = offices.map { officeCard(it) } + offerCards(canOpen = ws?.counsel?.canAdd == true, canJoin = false),
         onPress = { card -> if (card.key == "open") openOwn() else offices.firstOrNull { "office:${it.member}" == card.key }?.let { office(it.clientId) } },
-        onClose = ::leave, links = listOf("Sign Out" to ::leave), onLink = { workspaces() }, busy = leaving, edge = true,
-    ) else OfferPage(openOwn.takeIf { ws?.counsel?.canAdd == true }, { joining = true }.takeIf { team }, signedIn = true, busy = leaving,
+        onClose = ::leave, links = listOf("Sign Out" to ::leave), onLink = { workspaces() }, busy = leaving, edge = true, notes = notes,
+    ) else OfferPage(openOwn.takeIf { ws?.counsel?.canAdd == true }, { joining = true }.takeIf { team }, signedIn = true, busy = leaving, notes = notes,
         leave = ::leave)
 }

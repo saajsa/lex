@@ -582,13 +582,12 @@ fun LegumNavGraph(navController: NavHostController) {
                 onUpgrade = { navController.navigate(Route.Upgrade.path) },
                 // The Counsel workspace is gone: a person who was in it moves to the Client Portal, with a note.
                 onCounselRemoved = { msg ->
-                    com.legumlex.client.feature.workspace.WorkspaceSession.say(msg)
                     // On the counsel's side there is no crossing to the Client Area: "No workspace yet." (the client's side as before).
                     openScope.launch {
                         val session = com.legumlex.client.feature.workspace.WorkspaceSession
-                        if (session.mode.value != com.legumlex.client.feature.workspace.Mode.Counsel) openSide(navController, TokenStore(profileContext.applicationContext), com.legumlex.client.feature.workspace.Mode.Portal)
+                        if (session.mode.value != com.legumlex.client.feature.workspace.Mode.Counsel) { session.say(msg); openSide(navController, TokenStore(profileContext.applicationContext), com.legumlex.client.feature.workspace.Mode.Portal) }
                         else {
-                            session.loseCounsel(TokenStore(profileContext.applicationContext))
+                            session.loseCounsel(TokenStore(profileContext.applicationContext), msg)
                             com.legumlex.client.feature.board.BoardHub.hide()
                             navController.navigate(Route.NoWorkspace.path) { popUpTo(0) { inclusive = true } }
                         }

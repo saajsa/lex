@@ -14,6 +14,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,6 +41,9 @@ import com.legumlex.client.data.team.Workspace
 import com.legumlex.client.feature.associate.dayWords
 import com.legumlex.client.feature.board.Cormorant
 import com.legumlex.client.ui.theme.Lex
+import com.legumlex.client.ui.theme.LexColors
+import com.legumlex.client.ui.brand.LegumMark
+import com.legumlex.client.ui.navigation.BrandWord
 import com.legumlex.client.ui.theme.grain
 
 // REQ-184: one page for every choice between workspaces, or between opening one.
@@ -129,6 +134,13 @@ fun doorCards(choices: List<DoorChoice>, door: String?): List<WorkCard> =
         }
     }
 
+/** The small words of a card: on the dark card the second ink falls under 4.5:1 with the grain. */
+internal fun smallInk(c: LexColors) = if (c.isDark) c.foreground else c.secondaryForeground
+
+/** A heading of two lines breaks evenly, as in the mock. */
+@Composable
+private fun evenLines() = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)
+
 /**
  * The page: close at the top right, a heading and one line, the cards (one alone centred, more swiped with the next one showing), quiet
  * links below. The caller makes Back do what [onClose] does.
@@ -150,9 +162,9 @@ fun ChoicePage(
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(Modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title, Modifier.semantics { heading() }, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp, color = c.foreground, textAlign = TextAlign.Center)
+                    Text(title, Modifier.semantics { heading() }, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp, color = c.foreground, textAlign = TextAlign.Center, style = evenLines())
                     (listOf(say) + notes).filter { it.isNotBlank() }.forEach {
-                        Text(it, Modifier.padding(top = 8.dp), fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp, color = c.mutedForeground, textAlign = TextAlign.Center)
+                        Text(it, Modifier.padding(top = 8.dp), fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp, color = c.mutedForeground, textAlign = TextAlign.Center, style = evenLines())
                     }
                 }
                 Spacer(Modifier.height(32.dp))
@@ -172,6 +184,12 @@ fun ChoicePage(
                         }
                     }
                 }
+            }
+            // Owner, 2 Jan 2027: the brand, on the line of the close.
+            Row(Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 24.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                LegumMark(size = 24.dp, fillColor = c.foreground)
+                Spacer(Modifier.width(10.dp))
+                BrandWord()
             }
             IconButton(onClose, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp), enabled = !busy) { Icon(Icons.Outlined.Close, "Close", tint = c.foreground) }
         }
@@ -199,10 +217,10 @@ private fun Card(card: WorkCard, first: Boolean, busy: Boolean, onPress: (WorkCa
     val words = when { !card.enabled -> c.mutedForeground; first -> if (c.isDark) c.background else Color.White; else -> if (c.isDark) c.foreground else ink }
     Column(modifier.heightIn(min = 372.dp).clip(RoundedCornerShape(16.dp)).background(c.card).padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 20.dp)) {
         Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-            if (card.over.isNotBlank()) Text(card.over, fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontSize = 18.sp, lineHeight = 20.sp, color = c.mutedForeground)
+            if (card.over.isNotBlank()) Text(card.over, fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 23.sp, color = c.foreground)
             Text(card.name, fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 30.sp, lineHeight = 33.sp, color = c.foreground)
         }
-        if (card.under.isNotBlank()) Text(card.under, Modifier.padding(top = 5.dp), fontFamily = Inter, fontSize = 13.5.sp, lineHeight = 18.sp, color = c.mutedForeground)
+        if (card.under.isNotBlank()) Text(card.under, Modifier.padding(top = 5.dp), fontFamily = Inter, fontSize = 13.5.sp, lineHeight = 18.sp, color = smallInk(c))
         Spacer(Modifier.height(18.dp))
         if (card.note.isNotBlank()) Text(card.note, fontFamily = Inter, fontSize = 13.5.sp, lineHeight = 18.sp, color = c.foreground)
         card.ticks.forEach {
@@ -218,7 +236,7 @@ private fun Card(card: WorkCard, first: Boolean, busy: Boolean, onPress: (WorkCa
             Text(card.figure, Modifier.alignByBaseline(), fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-0.3).sp, color = c.foreground)
             if (card.figureSmall.isNotBlank()) Text(card.figureSmall, Modifier.alignByBaseline(), fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = c.foreground)
         }
-        if (card.line.isNotBlank()) Text(card.line, Modifier.padding(top = 2.dp), fontFamily = Inter, fontSize = 12.sp, lineHeight = 16.sp, color = c.mutedForeground)
+        if (card.line.isNotBlank()) Text(card.line, Modifier.padding(top = 2.dp), fontFamily = Inter, fontSize = 12.sp, lineHeight = 16.sp, color = smallInk(c))
         Spacer(Modifier.height(14.dp))
         Box(
             Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(50)).background(fill)

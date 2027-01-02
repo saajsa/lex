@@ -16,6 +16,8 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - A junior's or clerk's Home looks like the counsel's Home: their own details, a ring for the next 30 days, the week's hearings, tiles and next hearings (REQ-184).
 - A paused Counsel Workspace shows its card greyed with the reason, with the offices and Sign Out; it no longer leads to the Client Area (REQ-184).
 - The app no longer closes by itself right after a sign-in (REQ-184).
+- Small things: no light strip under a junior's bar; the Diary tile leaves out kinds with none; one person with two workspaces is not asked "Who is signing in?"; the removal of a workspace is said; headings break evenly (REQ-184).
+- The choice of a workspace carries the Legum Lex mark, and its small words ("Office Of", "Personal Workspace") are darker and heavier (REQ-184).
 - Removing, or losing, the Counsel Workspace while on the counsel side shows "No workspace yet." (or the offices you assist in), never the Client Area (REQ-184).
 - A junior or clerk can open their own workspace with the same Google address; Switch Account is refused by the server for an account of the other side (REQ-184).
 

@@ -241,6 +241,15 @@ class LoginViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
     }
 
+    /** DEBUG BUILDS ONLY: a sample associate from the dev host. */
+    fun onDevAssociate(person: Int) {
+        if (!com.legumlex.client.BuildConfig.DEBUG) return
+        viewModelScope.launch {
+            _state.value = LoginState.Loading
+            repo.signInDevAssociate(person).handleResult()
+        }
+    }
+
     /** A sign-up's Google that turned out to be a junior's or clerk's sign-in, or both. */
     fun arrived(result: LoginResult) = Result.success(result).handleResult()
 

@@ -58,7 +58,7 @@ class CounselScoreTest {
         assertEquals("Civil 8 · Criminal 1 · NI Act 1 · 1 not known", diaryLine(h.tiles))
         assertEquals("Busiest: Sun 8 Nov, 3", busiestLine(h.tiles))
         assertEquals("Oldest running: filed 2021", oldestLine(h.tiles))
-        assertEquals("Civil 2 · Criminal 0", diaryLine(h.tiles.copy(civil = 2, criminal = 0, ni = 0, unknown = 0)))
+        assertEquals("Civil 2", diaryLine(h.tiles.copy(civil = 2, criminal = 0, ni = 0, unknown = 0)))
         assertEquals("Nothing listed yet", busiestLine(h.tiles.copy(busiestDate = null)))
         assertEquals("No running case yet", oldestLine(h.tiles.copy(oldestRunningYear = null)))
     }

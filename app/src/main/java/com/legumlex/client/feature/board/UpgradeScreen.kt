@@ -116,6 +116,9 @@ private const val Soon = "COMING SOON"
 internal val Cormorant = FontFamily(
     Font(R.font.cormorant_garamond, FontWeight.Medium, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
     Font(R.font.cormorant_garamond_italic, FontWeight.Normal, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    // REQ-184: the small italic line over a name. Its settings string must be no other font's: Compose sets variations through one
+    // shared Paint, which skips a string it already holds, and the font then shows at its default (Light, hairline on a phone).
+    Font(R.font.cormorant_garamond_italic, FontWeight.SemiBold, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
 )
 
 /**

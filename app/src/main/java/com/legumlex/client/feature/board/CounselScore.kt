@@ -22,7 +22,10 @@ internal fun districtLine(p: HomeProfile): String = p.homeDistrict.ifBlank { p.d
 
 /** "Civil 8 · Criminal 1 · NI Act 1 · 1 not known", the Diary tile's line. */
 internal fun diaryLine(t: HomeTiles): String =
-    "Civil ${t.civil} · Criminal ${t.criminal}" + (if (t.ni > 0) " · NI Act ${t.ni}" else "") + (if (t.unknown > 0) " · ${t.unknown} not known" else "")
+    listOfNotNull(
+        "Civil ${t.civil}".takeIf { t.civil > 0 }, "Criminal ${t.criminal}".takeIf { t.criminal > 0 }, "NI Act ${t.ni}".takeIf { t.ni > 0 },
+        "${t.unknown} not known".takeIf { t.unknown > 0 },
+    ).joinToString(" · ")
 
 /** "Busiest: Sun 8 Nov, 3", or "Nothing listed yet". */
 internal fun busiestLine(t: HomeTiles): String =

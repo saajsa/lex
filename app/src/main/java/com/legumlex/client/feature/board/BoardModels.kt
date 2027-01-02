@@ -565,7 +565,7 @@ data class CounselHome(
     val sent: Set<String> = emptySet(),
 )
 
-/** [enrolment] only for a junior whose enrolment is verified. */
+/** A junior's number and council as accepted; [years] only once our office approved the enrolment. */
 data class HomeMe(val name: String, val council: String, val number: String, val years: Int?)
 
 /** "Court No. 6" among the districts is a court room, not a place: left out, as the web's profile page does. */
