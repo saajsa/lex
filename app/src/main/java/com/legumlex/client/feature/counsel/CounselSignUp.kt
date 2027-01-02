@@ -121,10 +121,10 @@ class CounselSignUp(app: Application, private val saved: SavedStateHandle) : And
     }
 
     /** The sign up is closed or backed out of: a sign-in made here is put away (the draft stays on the server). */
-    fun leave() {
-        if (opened) { done = if (addCounsel) CounselDone.AddCounsel else CounselDone.Home; return }
+    fun leave(): kotlinx.coroutines.Job? {
+        if (opened) { done = if (addCounsel) CounselDone.AddCounsel else CounselDone.Home; return null }
         val put = mine; mine = false
-        if (put) viewModelScope.launch { auth.forget() }
+        return if (put) viewModelScope.launch { auth.forget() } else null
     }
 
     // ── the first screen ──
@@ -139,7 +139,7 @@ class CounselSignUp(app: Application, private val saved: SavedStateHandle) : And
     var elsewhere by mutableStateOf<LoginResult?>(null)
 
     fun onGoogle(token: String) = run {
-        auth.signInWithGoogle(token, "counsel").onSuccess { r ->
+        auth.signInWithGoogle(token, "counsel", own = true).onSuccess { r ->
             if (r.door is Door.Associate || r.door is Door.Choose) elsewhere = r
             else if (r.lead) { mine = true; check() }
             else {

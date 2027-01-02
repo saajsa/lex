@@ -157,12 +157,12 @@ object BoardHub {
         when (decideAccess(expectCounsel(), answers)) {
             Verdict.Yes -> r.onSuccess { set(it) }
             Verdict.No -> {
-                // A person in the Counsel workspace whom the server now refuses moves to the Client Portal, with the server's words.
+                // A person in the Counsel workspace whom the server now refuses gets "No workspace yet.", with the server's words.
                 val wasCounsel = expectCounsel()
-                // A paused counsel-only account is shown the paused screen, not moved to a Client Portal it does not have.
-                if (wasCounsel && !com.legumlex.client.feature.workspace.isWorkspacePaused(com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.value)) {
+                // A paused account is shown the paused screen.
+                if (wasCounsel && !com.legumlex.client.feature.workspace.isWorkspacePaused(com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.value, com.legumlex.client.feature.workspace.Mode.Counsel)) {
                     val said = r.exceptionOrNull()?.apiError()?.message
-                    com.legumlex.client.feature.workspace.WorkspaceSession.set(com.legumlex.client.feature.workspace.Mode.Portal)
+                    com.legumlex.client.feature.workspace.WorkspaceSession.loseCounsel(com.legumlex.client.data.auth.TokenStore(context.applicationContext))
                     com.legumlex.client.feature.workspace.WorkspaceSession.say(said ?: com.legumlex.client.feature.workspace.GONE_NOTE)
                 }
                 hide()

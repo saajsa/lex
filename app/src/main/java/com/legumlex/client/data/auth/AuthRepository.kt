@@ -26,8 +26,8 @@ class AuthRepository(
     private val cacheDir: File? = null,
 ) {
     // REQ-183: [door] is the side of the sign-in page used (client | counsel).
-    suspend fun signInWithGoogle(idToken: String, door: String? = null): Result<LoginResult> =
-        runAuth(door = door) { api.loginWithGoogle(idToken, door = door) }
+    suspend fun signInWithGoogle(idToken: String, door: String? = null, own: Boolean = false): Result<LoginResult> =
+        runAuth(door = door) { api.loginWithGoogle(idToken, own = "1".takeIf { own }, door = door) }
 
     /** REQ-116 A2, DEBUG BUILDS ONLY: a new test lead from a dev host, continued exactly as after a Google lead sign-in. */
     suspend fun signInDevLead(email: String, name: String): Result<LoginResult> {

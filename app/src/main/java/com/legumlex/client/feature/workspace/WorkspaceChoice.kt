@@ -1,19 +1,10 @@
 package com.legumlex.client.feature.workspace
 
 import com.legumlex.client.feature.counsel.isVerified
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,18 +16,11 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.legumlex.client.feature.board.Cormorant
-import com.legumlex.client.ui.brand.LegumMark
+import com.legumlex.client.ui.components.ChoicePage
+import com.legumlex.client.ui.components.officeCard
+import com.legumlex.client.ui.components.pausedCard
 
-private val Ink = Color(0xFF151513)
-private val Paper = Color(0xFFF4F3EF)
-private val Gold = Color(0xFFF5C518)
 
 /**
  * Profile's Workspace card (REQ-010, 10a and 10b): the server's list with the status in its own word and note, Add Counsel
@@ -100,28 +84,30 @@ fun WorkspaceCard(onAdd: () -> Unit, onRemoved: (String) -> Unit) {
 }
 
 /**
- * The paused screen, as the web's /board/paused: a counsel-only account whose workspace is paused while the person is engaged with
- * the firm. Sign Out is the only way on; the cases and credits are kept.
+ * REQ-184: a paused workspace, as the web: the Personal Workspace greyed with the server's sentence, the offices the person
+ * assists in, Sign Out. It covers the app; Close leaves the app.
  */
 @Composable
-fun WorkspacePausedScreen(onSignOut: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Ink)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-            LegumMark(26.dp, fillColor = Paper)
-            Spacer(Modifier.height(10.dp))
-            Text("COUNSEL", fontFamily = com.legumlex.client.ui.theme.Display, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 2.2.sp, color = Gold)
-            Spacer(Modifier.height(30.dp))
-            Text("Paused,", fontFamily = Cormorant, fontWeight = FontWeight.Medium, fontSize = 36.sp, lineHeight = 40.sp, color = Paper)
-            Text("for now.", fontFamily = Cormorant, fontStyle = FontStyle.Italic, fontSize = 36.sp, lineHeight = 40.sp, color = Paper)
-            Spacer(Modifier.height(16.dp))
-            Text(pausedText(com.legumlex.client.feature.board.BoardHub.pausedMessage.collectAsState().value), fontSize = 15.sp, lineHeight = 23.sp, color = Color(0xFFA3A19A))
-            Spacer(Modifier.height(36.dp))
-            Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(Paper).clickable(onClick = onSignOut),
-                contentAlignment = Alignment.Center,
-            ) { Text("Sign Out", fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Ink) }
-        }
+fun WorkspacePausedScreen(onOffice: (Int) -> Unit, onWorkspaces: () -> Unit, onSignOut: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val said by com.legumlex.client.feature.board.BoardHub.pausedMessage.collectAsState()
+    val profile by com.legumlex.client.feature.profile.ProfileHub.profile.collectAsState()
+    val mine by WorkspaceSession.workspaces.collectAsState()
+    var me by remember { androidx.compose.runtime.mutableStateOf<com.legumlex.client.data.team.Me?>(null) }
+    LaunchedEffect(Unit) {
+        com.legumlex.client.feature.profile.ProfileHub.refresh(context)
+        com.legumlex.client.data.team.teamCall { com.legumlex.client.data.api.ApiClient.team(context).me() }
+            .onSuccess { me = com.legumlex.client.data.team.parseMe(it) }
     }
+    val why = said?.takeIf { it.isNotBlank() } ?: mine?.counsel?.note?.takeIf { it.isNotBlank() } ?: PAUSED_TEXT
+    val offices = me?.workspaces.orEmpty()
+    // Withdraw Application leads to Your Workspaces, which has it.
+    val cards = listOf(pausedCard(profile?.name.orEmpty(), why)) + offices.map { officeCard(it) }
+    ChoicePage(
+        title = "Choose a workspace.", say = "Your own practice, and the offices where you assist.", cards = cards,
+        onPress = { card -> offices.firstOrNull { "office:${it.member}" == card.key }?.let { onOffice(it.clientId) } },
+        onClose = { (context as? android.app.Activity)?.finish() }, links = listOf("Sign Out" to onSignOut), onLink = { onWorkspaces() }, edge = true,
+    )
 }
 
 /** The server's words for the pause when it sent them, else the web's sentence. */

@@ -101,11 +101,15 @@ fun choiceWords(own: Boolean, none: Boolean): Pair<String, String> = when {
     else -> "Choose an office." to "The counsel you work with."
 }
 
+/** REQ-184: the counsel's own workspace while it is paused: greyed, with the server's sentence. */
+fun pausedCard(name: String, why: String): WorkCard =
+    personalCard(name, null, null).copy(ticks = emptyList(), button = "Not Open", enabled = false, note = why)
+
 /** Opening a workspace: one's own (the server allows it) and joining a counsel (the team is on). */
-fun offerCards(canOpen: Boolean, canJoin: Boolean, openNote: String = "You need your Bar Council card"): List<WorkCard> = listOfNotNull(
+fun offerCards(canOpen: Boolean, canJoin: Boolean): List<WorkCard> = listOfNotNull(
     WorkCard(
         "open", "Open", "Your Own Workspace", "For advocates", listOf("Your enrolment number", "Your mobile number", "Your Bar Council certificate, later"),
-        "Three Steps", "", openNote, "Open My Workspace",
+        "Three Steps", "", "You need your Bar Council card", "Open My Workspace",
     ).takeIf { canOpen },
     WorkCard(
         "join", "Join", "A Counsel's Office", "For juniors and clerks", listOf("Ask the counsel for the join link", "Paste it, or scan the code", "The counsel accepts you"),

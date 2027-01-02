@@ -68,6 +68,7 @@ fun EntryScreen(
     onClientDone: () -> Unit,
     /** Back to the lead's own app (the window was opened from it). */
     onLeave: () -> Unit,
+    onPutAway: () -> Unit,
     /** Debug builds only: the desk's sample conversation. */
     onDeskSample: () -> Unit = {},
     /** REQ-177: the team's pages: a junior or clerk signed in, or a join link opened ([fresh]: nothing of this window stays behind). */
@@ -154,10 +155,11 @@ fun EntryScreen(
     /** Close, or Back past the sign up's first screen. */
     fun leaveCounsel(to: EntryStep = EntryStep.Landing) {
         focus.clearFocus()
-        counsel.leave()
+        val putAway = counsel.leave()
         // An open workspace leaves through `done`; a lead's own app is where they came from.
         if (counsel.opened) return
-        if (fromLead) onLeave() else step = to
+        // A sign-in made here is gone first, and what was under this window may have been another's: the sign-in page, alone.
+        if (!fromLead) step = to else if (putAway == null) onLeave() else scope.launch { putAway.join(); onPutAway() }
     }
     fun counselBackOne() { focus.clearFocus(); if (!counsel.back()) leaveCounsel() }
     LaunchedEffect(counsel.done) { counsel.done?.let(onCounselDone) }

@@ -66,9 +66,9 @@ class WorkspacesTest {
             WorkspaceItem("portal", "Client Portal", "active", true, "", false, false),
         ), choose = counselEnter == true, counselOnly = false)
 
-    @Test fun a_counsel_workspace_that_goes_moves_a_counsel_to_the_portal_with_a_note() {
+    @Test fun a_counsel_workspace_that_goes_makes_a_counsel_leave_it_with_a_note() {
         val c = workspaceChange(ws(true), ws(false), Mode.Counsel) as WorkspaceChange.CounselGone
-        assertTrue(c.moveToPortal); assertEquals(GONE_NOTE, c.note)
+        assertTrue(c.leaveCounsel); assertEquals(GONE_NOTE, c.note)
     }
 
     @Test fun the_servers_note_is_used_when_it_gives_one() {
@@ -78,7 +78,7 @@ class WorkspacesTest {
 
     @Test fun a_person_in_the_portal_is_only_told_when_counsel_goes() {
         val c = workspaceChange(ws(true), ws(null), Mode.Portal) as WorkspaceChange.CounselGone
-        assertFalse(c.moveToPortal)
+        assertFalse(c.leaveCounsel)
     }
 
     @Test fun a_counsel_workspace_that_appears_is_a_note_and_nothing_swaps() {
@@ -255,8 +255,8 @@ class DoorDecidesTest {
 
     @Test fun a_kept_side_that_cannot_be_entered_goes_to_the_other_with_a_note() {
         val gone = Workspaces(listOf(item("counsel", false, "removed"), item("portal", true)), false, false)
-        assertEquals(Opening(OpenAs.Portal, GONE_NOTE), opening(gone, Mode.Counsel))
-        assertEquals(Opening(OpenAs.Portal), opening(client, Mode.Counsel))
+        assertEquals(Opening(OpenAs.NoneYet, GONE_NOTE), opening(gone, Mode.Counsel))
+        assertEquals(Opening(OpenAs.NoneYet), opening(client, Mode.Counsel))
         assertEquals(Opening(OpenAs.Counsel), opening(counsel, Mode.Portal))
         // Paused with nothing else to enter: stays with the counsel-only rule (the paused screen).
         assertEquals(Opening(OpenAs.Counsel), opening(Workspaces(listOf(item("counsel", false, "suspended")), false, true), Mode.Counsel))
@@ -289,7 +289,7 @@ class DoorDecidesTest {
         // Switched to an account without that side: it opens the other and leaves the kept one for the way back.
         assertNull(sideToKeep(Mode.Counsel, opening(client, Mode.Counsel)))
         val gone = Workspaces(listOf(item("counsel", false, "removed"), item("portal", true)), false, false)
-        assertEquals("client", sideToKeep(Mode.Counsel, opening(gone, Mode.Counsel)))
+        assertEquals(SIDE_NONE, sideToKeep(Mode.Counsel, opening(gone, Mode.Counsel)))
     }
 
     @Test fun a_signed_in_persons_alert_waits_on_the_sign_in_route() {
@@ -356,5 +356,12 @@ class NoWorkspaceTest {
     @Test fun an_alert_for_another_account_stops_being_that_once_it_signs_in() {
         assertTrue(stillOtherAccount(true, "12", "client-7")); assertTrue(stillOtherAccount(true, "", "client-7"))
         assertFalse(stillOtherAccount(true, "12", "client-12")); assertFalse(stillOtherAccount(false, "12", "client-7"))
+    }
+
+    @Test fun a_paused_workspace_stays_on_the_counsel_side() {
+        val paused = Workspaces(listOf(WorkspaceItem("counsel", "Counsel", "suspended", false, "", false, false),
+            WorkspaceItem("portal", "Client Portal", "active", true, "", false, false)), choose = false, counselOnly = false)
+        assertEquals(Opening(OpenAs.Counsel), opening(paused, Mode.Counsel))
+        assertTrue(isWorkspacePaused(paused, Mode.Counsel)); assertFalse(isWorkspacePaused(paused, Mode.Portal))
     }
 }

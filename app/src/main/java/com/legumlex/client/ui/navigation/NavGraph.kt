@@ -185,6 +185,7 @@ fun LegumNavGraph(navController: NavHostController) {
                     else openClient(navController)
                 },
                 onLeave = { navController.popBackStack() },
+                onPutAway = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
                 onDeskSample = { if (com.legumlex.client.BuildConfig.DEBUG) navController.navigate(Route.DeskSample.path) },
                 onTeam = { link, fresh -> navController.navigate(Route.Associate.build(link)) { if (fresh) popUpTo(0) { inclusive = true } } },
             )
@@ -204,6 +205,8 @@ fun LegumNavGraph(navController: NavHostController) {
             com.legumlex.client.feature.auth.NoWorkspaceScreen(
                 openOwn = { navController.navigate(Route.AddCounsel.path) },
                 join = { key -> navController.navigate(Route.Associate.build(key)) },
+                office = { com.legumlex.client.feature.associate.AssocLanding.set(it); navController.navigate(Route.Associate.build()) },
+                workspaces = { navController.navigate(Route.Associate.build()) },
                 entered = { navController.navigate(homePath()) { popUpTo(0) { inclusive = true } } },
                 signedOut = { navController.navigate(Route.Login.path) { popUpTo(0) { inclusive = true } } },
             )
@@ -580,7 +583,16 @@ fun LegumNavGraph(navController: NavHostController) {
                 // The Counsel workspace is gone: a person who was in it moves to the Client Portal, with a note.
                 onCounselRemoved = { msg ->
                     com.legumlex.client.feature.workspace.WorkspaceSession.say(msg)
-                    openScope.launch { openSide(navController, TokenStore(profileContext.applicationContext), com.legumlex.client.feature.workspace.Mode.Portal) }
+                    // On the counsel's side there is no crossing to the Client Area: "No workspace yet." (the client's side as before).
+                    openScope.launch {
+                        val session = com.legumlex.client.feature.workspace.WorkspaceSession
+                        if (session.mode.value != com.legumlex.client.feature.workspace.Mode.Counsel) openSide(navController, TokenStore(profileContext.applicationContext), com.legumlex.client.feature.workspace.Mode.Portal)
+                        else {
+                            session.loseCounsel(TokenStore(profileContext.applicationContext))
+                            com.legumlex.client.feature.board.BoardHub.hide()
+                            navController.navigate(Route.NoWorkspace.path) { popUpTo(0) { inclusive = true } }
+                        }
+                    }
                 },
             )
         }

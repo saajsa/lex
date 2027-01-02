@@ -561,6 +561,8 @@ data class CounselHome(
     val account: AccountNotice? = null, val accountSent: Boolean = false,
     /** REQ-184 B, for a junior's or clerk's Home: who is signed in, and the dates moved since yesterday. Absent on an older server. */
     val me: HomeMe? = null, val datesMoved: Int? = null,
+    /** The tiles the server sent: a member gets only those their rights open. */
+    val sent: Set<String> = emptySet(),
 )
 
 /** [enrolment] only for a junior whose enrolment is verified. */
@@ -582,7 +584,7 @@ internal fun parseHome(d: Map<String, Any?>): CounselHome {
     val bar = me["bar"].map()
     return CounselHome(
         me = me.takeIf { it.isNotEmpty() }?.let { HomeMe(it["name"].str(), bar["council"].str(), bar["number"].str(), bar["years_at_bar"].intOrNull()) },
-        datesMoved = t["dates_moved"].map()["count"].intOrNull(),
+        datesMoved = t["dates_moved"].map()["count"].intOrNull(), sent = t.keys.map { it.toString() }.toSet(),
         profile = HomeProfile(
             name = p["name"].str(), displayName = p["display_name"].str(), initials = p["initials"].str(), barCouncil = p["bar_council"].str(),
             enrolmentNo = p["enrolment_no"].str(), yearsAtBar = p["years_at_bar"].intOrNull(), chambers = p["chambers"].str(), email = p["email"].str(),

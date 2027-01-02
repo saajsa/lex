@@ -116,7 +116,7 @@ class AccountsViewModel(app: Application) : AndroidViewModel(app) {
         if (a.current || _state.value.busy) return
         _state.value = _state.value.copy(busy = true, error = null, info = null)
         viewModelScope.launch {
-            runCatching { api.accountSwitch(a.id) }
+            runCatching { api.accountSwitch(a.id, com.legumlex.client.feature.workspace.WorkspaceSession.mode.value.side) }
                 .onSuccess { r ->
                     @Suppress("UNCHECKED_CAST")
                     val d = r["data"] as? Map<String, Any?> ?: emptyMap()
@@ -137,7 +137,7 @@ class AccountsViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, error = null)
         viewModelScope.launch {
-            runCatching { api.accountSwitchStep("verify", c.ref, to = c.target.id, code = code) }
+            runCatching { api.accountSwitchStep("verify", c.ref, to = c.target.id, code = code, side = com.legumlex.client.feature.workspace.WorkspaceSession.mode.value.side) }
                 .onSuccess { r ->
                     @Suppress("UNCHECKED_CAST")
                     done(r["data"] as? Map<String, Any?> ?: emptyMap())

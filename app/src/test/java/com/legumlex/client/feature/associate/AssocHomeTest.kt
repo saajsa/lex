@@ -50,4 +50,9 @@ class AssocHomeTest {
         assertEquals("Next: 22 Jan 2027", nextLine(List(30) { if (it == 20) 1 else 0 }, today))
         assertEquals("Next: Friday", nextLine(List(30) { if (it == 6) 1 else 0 }, today))
     }
+
+    @Test fun a_tile_the_server_left_out_is_not_shown() {
+        val only = parseHome(mapOf("tiles" to mapOf("this_month" to mapOf("hearings" to 2))))
+        assertEquals(listOf(AssocTileKind.Month), assocTiles(Sees(true, true, false), only, null, today).map { it.kind })
+    }
 }

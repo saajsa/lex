@@ -56,8 +56,7 @@ fun AssocWorkspaces(
     val mine = m?.own?.takeIf { own != null }?.let { personalCard(it.name, it.listedToday, it.cases) }
     // A junior or clerk in no office is offered both ways in.
     val none = m != null && !counsel && m.workspaces.isEmpty()
-    // Signing up with their own Google address only signs them in here again.
-    val cards = if (none) offerCards(canOpen = true, canJoin = true, openNote = "Sign up with a different Google address") else listOfNotNull(mine) + m?.workspaces.orEmpty().map { officeCard(it) }
+    val cards = if (none) offerCards(canOpen = true, canJoin = true) else listOfNotNull(mine) + m?.workspaces.orEmpty().map { officeCard(it) }
     val page = choiceWords(own = mine != null, none = none)
     fun of(card: WorkCard) = m?.workspaces?.firstOrNull { "office:${it.member}" == card.key }
     val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher

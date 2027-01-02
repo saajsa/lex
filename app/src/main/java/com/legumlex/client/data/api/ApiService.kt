@@ -43,6 +43,8 @@ interface ApiService {
     @POST("authentication/google")
     suspend fun loginWithGoogle(
         @Field("id_token") idToken: String,
+        /** REQ-184: "1" from the counsel's sign up only: a junior or clerk then opens a workspace of their own with the same address. */
+        @Field("own") own: String? = null,
         // Someone with no client account signs in as a lead (owner, 2026-10-20).
         @Field("allow_lead") allowLead: String = "1",
         // REQ-177 D1: one door for juniors and clerks too; the answer's `role` says which.
@@ -152,7 +154,7 @@ interface ApiService {
     /** Move to another of the person's accounts: {token, contact, client}, or {code, to, ref} when a code is needed. */
     @FormUrlEncoded
     @POST("accounts/switch")
-    suspend fun accountSwitch(@Field("to") to: Int): Map<String, Any?>
+    suspend fun accountSwitch(@Field("to") to: Int, @Field("side") side: String? = null): Map<String, Any?>
 
     /** The switch code: step = status|sms|verify. */
     @FormUrlEncoded
@@ -162,6 +164,8 @@ interface ApiService {
         @Field("ref") ref: String,
         @Field("to") to: Int? = null,
         @Field("code") code: String? = null,
+        /** REQ-184: the side the app stands on; an account without it is refused. */
+        @Field("side") side: String? = null,
     ): Map<String, Any?>
 
     @GET("registry")

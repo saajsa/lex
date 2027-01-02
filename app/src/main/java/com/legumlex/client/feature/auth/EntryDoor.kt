@@ -35,6 +35,7 @@ import com.legumlex.client.ui.components.BarIcons
 import com.legumlex.client.ui.components.ChoicePage
 import com.legumlex.client.ui.components.doorCards
 import com.legumlex.client.ui.components.offerCards
+import com.legumlex.client.ui.components.officeCard
 import com.legumlex.client.feature.associate.joinKey
 import com.legumlex.client.feature.board.Cormorant
 
@@ -107,13 +108,14 @@ internal fun DoorChoiceScreen(choices: List<DoorChoice>, door: String?, busy: Bo
  * of it and come back to it; Close, Back and Sign Out sign out. A workspace got meanwhile opens ([entered]).
  */
 @Composable
-internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, entered: () -> Unit, signedOut: () -> Unit) {
+internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, office: (Int) -> Unit, workspaces: () -> Unit, entered: () -> Unit, signedOut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var team by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var offices by remember { mutableStateOf<List<com.legumlex.client.data.team.Workspace>>(emptyList()) }
     val ws by WorkspaceSession.workspaces.collectAsState()
     var tick by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
@@ -123,6 +125,8 @@ internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, ente
         if (config != null) team = teamOpen(config)
         failed = config == null
         WorkspaceSession.open(ApiClient.get(context), TokenStore(context.applicationContext))
+        // Offices they assist in stay open to them.
+        com.legumlex.client.data.team.teamCall { ApiClient.team(context).me() }.onSuccess { offices = com.legumlex.client.data.team.parseMe(it).workspaces }
         if (!WorkspaceSession.noneYet) entered()
         else if (WorkspaceSession.workspaces.value == null) failed = true
     }
@@ -146,6 +150,11 @@ internal fun NoWorkspaceScreen(openOwn: () -> Unit, join: (String) -> Unit, ente
     } else if (joining) Box(Modifier.fillMaxSize().background(Entry.Ink).statusBarsPadding().navigationBarsPadding()) {
         BarIcons(dark = false)
         EntryJoin(join, { joining = false }, Modifier.fillMaxSize())
-    } else OfferPage(openOwn.takeIf { ws?.counsel?.canAdd == true }, { joining = true }.takeIf { team }, signedIn = true, busy = leaving,
+    } else if (offices.isNotEmpty()) ChoicePage(
+        title = "Choose an office.", say = "The counsel you work with.",
+        cards = offices.map { officeCard(it) } + offerCards(canOpen = ws?.counsel?.canAdd == true, canJoin = false),
+        onPress = { card -> if (card.key == "open") openOwn() else offices.firstOrNull { "office:${it.member}" == card.key }?.let { office(it.clientId) } },
+        onClose = ::leave, links = listOf("Sign Out" to ::leave), onLink = { workspaces() }, busy = leaving, edge = true,
+    ) else OfferPage(openOwn.takeIf { ws?.counsel?.canAdd == true }, { joining = true }.takeIf { team }, signedIn = true, busy = leaving,
         leave = ::leave)
 }

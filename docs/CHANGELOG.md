@@ -14,6 +14,9 @@ Groups: Added, Changed, Fixed, Removed. One line a change, in plain words, with 
 - A counsel's own side is "Personal Workspace"; an office they assist in is "Office Of" and the senior's name, also at the top of that office's screens (REQ-184).
 - The profile row "Seniors You Assist" is now "Your Workspaces" (REQ-184).
 - A junior's or clerk's Home looks like the counsel's Home: their own details, a ring for the next 30 days, the week's hearings, tiles and next hearings (REQ-184).
+- A paused Counsel Workspace shows its card greyed with the reason, with the offices and Sign Out; it no longer leads to the Client Area (REQ-184).
+- Removing, or losing, the Counsel Workspace while on the counsel side shows "No workspace yet." (or the offices you assist in), never the Client Area (REQ-184).
+- A junior or clerk can open their own workspace with the same Google address; Switch Account is refused by the server for an account of the other side (REQ-184).
 
 ### Removed
 - No way from the Counsel side to the Client Area, and none back, by a button: sign out and use the other door. "Where To Today?" is gone; somebody holding both, from before the side was kept, opens their Personal Workspace (REQ-184).

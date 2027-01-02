@@ -321,6 +321,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
         }
     }
     // A workspace added or removed: said once on arrival, never a silent swap (the chooser shows its own).
+    // REQ-184: the Counsel Workspace went while the app was open: nothing of any side stays up.
+    val noneYet = com.legumlex.client.feature.workspace.WorkspaceSession.noneYet
+    LaunchedEffect(noneYet, currentRoute) {
+        if (noneYet && showAppFooter(currentRoute)) navController.navigate(Route.NoWorkspace.path) { popUpTo(0) { inclusive = true } }
+    }
     val wsNote by com.legumlex.client.feature.workspace.WorkspaceSession.note.collectAsState()
     LaunchedEffect(wsNote, currentRoute) {
         if (wsNote.isNotBlank() && currentRoute != null && currentRoute != Route.Splash.path) {
@@ -396,7 +401,9 @@ private fun AppShell(deepLinkIntent: Intent?) {
     // A counsel-only account whose workspace is paused: the paused screen and Sign Out, as on the web (not the Client Portal).
     val wsList by com.legumlex.client.feature.workspace.WorkspaceSession.workspaces.collectAsState()
     val serverPaused by com.legumlex.client.feature.board.BoardHub.paused.collectAsState()
-    val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList) || serverPaused) && currentRoute != Route.Splash.path && currentRoute != Route.Login.path
+    val paused = !lead && (com.legumlex.client.feature.workspace.isWorkspacePaused(wsList, wsMode) || serverPaused) && currentRoute != Route.Splash.path &&
+        // An office opened from that page is read under it.
+        currentRoute?.substringBefore("?") != "associate" && currentRoute != Route.Login.path
 
     // REQ-103: the Counsel credit wall is a drawer over the workspace that cannot be closed (Amendment 3; the header, with the chooser and Sign Out, stays above it); a pending, paused or suspended
     // counsel is exempt on the server and never gets `wall`.
@@ -574,7 +581,11 @@ private fun AppShell(deepLinkIntent: Intent?) {
             com.legumlex.client.feature.reports.ReportsHost(account = profile)
             // Paused: covers the whole app (header and bar too) until the person signs out.
             if (paused) Box(Modifier.fillMaxSize()) {
-                com.legumlex.client.feature.workspace.WorkspacePausedScreen(onSignOut = { confirmSignOut = true })
+                com.legumlex.client.feature.workspace.WorkspacePausedScreen(
+                    onOffice = { com.legumlex.client.feature.associate.AssocLanding.set(it); navController.navigate(Route.Associate.build()) },
+                    onWorkspaces = { navController.navigate(Route.Associate.build()) },
+                    onSignOut = { confirmSignOut = true },
+                )
             }
         }
     }

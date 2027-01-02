@@ -2,6 +2,8 @@ package com.legumlex.client.feature.workspace
 
 import com.legumlex.client.data.api.ApiService
 import com.legumlex.client.data.auth.TokenStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,9 +85,15 @@ object WorkspaceSession {
     var pushHint: String? = null
 
     /** REQ-184: signed in at the Counsel door with no workspace: no side is open, the page "No workspace yet." stands instead. */
-    var noneYet = false
+    var noneYet by androidx.compose.runtime.mutableStateOf(false)
         private set
     fun entered() { noneYet = false }
+    /** The Counsel Workspace of the side that is open is gone: "No workspace yet.", never the Client Area. */
+    suspend fun loseCounsel(tokens: TokenStore?) {
+        noneYet = true
+        _mode.value = Mode.Unknown
+        tokens?.keepSide(SIDE_NONE)
+    }
 
     /** Also drops a push hint: a hint from before a sign-out must never decide the next sign-in. */
     fun clear() { noneYet = false; signInData = null; pushHint = null; _mode.value = Mode.Unknown; _workspaces.value = null; _note.value = "" }
@@ -157,6 +165,14 @@ object WorkspaceSession {
             return
         }
         _workspaces.value = ws
+        val opening = opening(ws, kept)
+        if (opening.to == OpenAs.NoneYet) {
+            pushHint = null
+            loseCounsel(tokens)
+            if (opening.note.isNotBlank()) say(opening.note)
+            trace("open source=$source profile=$call kept counsel is gone: none_yet")
+            return
+        }
         // A tapped push already says where to go (when that workspace is held): no question.
         pushHint = null
         val pushed = workspaceForPush(hint, ws, Mode.Unknown) as? PushRoute.Open
@@ -165,7 +181,6 @@ object WorkspaceSession {
             trace("open source=$source profile=$call workspaces=present choose=${ws.choose} counsel_only=${ws.counselOnly} hint=$hint consumed=yes mode=${pushed.mode}")
             return
         }
-        val opening = opening(ws, kept)
         _mode.value = if (opening.to == OpenAs.Counsel) Mode.Counsel else Mode.Portal
         if (opening.note.isNotBlank()) say(opening.note)
         sideToKeep(kept, opening)?.let { tokens?.keepSide(it) }
@@ -178,7 +193,8 @@ object WorkspaceSession {
  * The server refuses the board with a plain 403 either way, so this is read from the workspace list the sign-in and profile carry
  * (the counsel item's status "suspended" on an account that holds nothing else).
  */
-fun isWorkspacePaused(ws: Workspaces?): Boolean = ws != null && ws.counselOnly && ws.counsel?.status == "suspended"
+fun isWorkspacePaused(ws: Workspaces?, mode: Mode = Mode.Unknown): Boolean =
+    ws != null && (ws.counselOnly || mode == Mode.Counsel) && ws.counsel?.status == "suspended" && !ws.counsel!!.enterable
 
 /** The side's word, as the server and the device keep it. */
 val Mode.side: String? get() = when (this) { Mode.Counsel -> "counsel"; Mode.Portal -> "client"; Mode.Unknown -> null }
@@ -218,6 +234,10 @@ fun opening(ws: Workspaces, kept: Mode?): Opening {
     val counsel = kept == Mode.Counsel
     val mine = if (counsel) ws.counsel else ws.portal
     val other = if (counsel) ws.portal else ws.counsel
+    // REQ-184: a paused Counsel Workspace stays on its side, on the page that says so; never the Client Area.
+    if (counsel && mine?.status == "suspended" && !mine.enterable) return Opening(OpenAs.Counsel)
+    // Removed or no longer to be entered: "No workspace yet." (a counsel-only account keeps the rules below, it has no other side).
+    if (counsel && mine?.enterable != true && !ws.counselOnly) return Opening(OpenAs.NoneYet, if (mine == null || mine.status == "none") "" else mine.note.ifBlank { GONE_NOTE })
     return when {
         mine?.enterable == true -> Opening(if (counsel) OpenAs.Counsel else OpenAs.Portal)
         other?.enterable == true -> Opening(
@@ -233,10 +253,10 @@ fun sideWithoutList(hint: String?, kept: Mode?): Mode = modeOfSide(hint) ?: kept
 
 /** What an opening writes: a first side, or a change it tells about. An account switch and back leaves the kept side. */
 fun sideToKeep(kept: Mode?, opening: Opening): String? =
-    if (kept != null && opening.note.isBlank()) null else (if (opening.to == OpenAs.Counsel) Mode.Counsel else Mode.Portal).side
+    if (kept != null && opening.note.isBlank()) null else if (opening.to == OpenAs.NoneYet) SIDE_NONE else (if (opening.to == OpenAs.Counsel) Mode.Counsel else Mode.Portal).side
 
 /** Where an opening goes with no side kept: Counsel for an account holding both or counsel only, otherwise the Portal. */
-enum class OpenAs { Counsel, Portal }
+enum class OpenAs { Counsel, Portal, NoneYet }
 
 fun openAs(ws: Workspaces): OpenAs = if (ws.choose || ws.counselOnly) OpenAs.Counsel else OpenAs.Portal
 
@@ -244,12 +264,12 @@ fun openAs(ws: Workspaces): OpenAs = if (ws.choose || ws.counselOnly) OpenAs.Cou
 sealed interface WorkspaceChange {
     data object None : WorkspaceChange
     /** The Counsel workspace can no longer be entered: someone in it moves to the Client Portal; someone in the Portal is only told. */
-    data class CounselGone(val note: String, val moveToPortal: Boolean) : WorkspaceChange
+    data class CounselGone(val note: String, val leaveCounsel: Boolean) : WorkspaceChange
     /** A Counsel workspace appeared: a note, and the app stays where it is. */
     data class CounselAdded(val note: String) : WorkspaceChange
 }
 
-const val GONE_NOTE = "Your Counsel workspace is no longer available. You are now in your Client Area."
+const val GONE_NOTE = "Your Counsel workspace is no longer available."
 const val ADDED_NOTE = "A Counsel workspace has been added to your account. Sign out and sign in by Counsel to open it."
 const val PORTAL_GONE_NOTE = "Your Client Area is no longer available. You are now in your Counsel workspace."
 
@@ -258,21 +278,23 @@ fun workspaceChange(before: Workspaces?, after: Workspaces, mode: Mode): Workspa
     val had = before.counsel?.enterable == true
     val has = after.counsel?.enterable == true
     return when {
-        had && !has -> WorkspaceChange.CounselGone(after.counsel?.note?.takeIf { it.isNotBlank() } ?: GONE_NOTE, mode == Mode.Counsel)
+        // Paused: the page that says so covers the app; nobody is moved.
+        had && !has && after.counsel?.status != "suspended" -> WorkspaceChange.CounselGone(after.counsel?.note?.takeIf { it.isNotBlank() } ?: GONE_NOTE, mode == Mode.Counsel)
         !had && has -> WorkspaceChange.CounselAdded(ADDED_NOTE)
         else -> WorkspaceChange.None
     }
 }
 
-/** Look again at what this sign-in holds (the app came back to the front) and act on a change: a note, or a move to the Portal. */
+/** Look again at what this sign-in holds (the app came back to the front) and act on a change: a note, or "No workspace yet.". */
 suspend fun syncWorkspaces(context: android.content.Context) {
     val before = WorkspaceSession.workspaces.value
     val after = WorkspaceRepository(context).state().getOrNull()?.workspaces ?: return
     // A pause that began or ended meanwhile changes the screen at once.
-    if (isWorkspacePaused(before) != isWorkspacePaused(after)) WorkspaceSession.update(after)
+    val here = WorkspaceSession.mode.value
+    if (isWorkspacePaused(before, here) != isWorkspacePaused(after, here)) WorkspaceSession.update(after)
     when (val c = workspaceChange(before, after, WorkspaceSession.mode.value)) {
         is WorkspaceChange.CounselGone -> {
-            if (c.moveToPortal) { WorkspaceSession.set(Mode.Portal); com.legumlex.client.feature.board.BoardHub.hide() }
+            if (c.leaveCounsel) { WorkspaceSession.loseCounsel(com.legumlex.client.data.auth.TokenStore(context.applicationContext)); com.legumlex.client.feature.board.BoardHub.hide() }
             WorkspaceSession.say(c.note)
         }
         is WorkspaceChange.CounselAdded -> WorkspaceSession.say(c.note)

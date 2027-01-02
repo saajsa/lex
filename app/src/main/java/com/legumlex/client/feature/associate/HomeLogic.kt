@@ -19,8 +19,8 @@ data class AssocTile(val kind: AssocTileKind, val title: String, val number: Str
 
 /** The tiles in the checkerboard's order. [home] and [alerts] are null while not read (or not given). */
 fun assocTiles(sees: Sees, home: CounselHome?, alerts: List<BoardAlert>?, today: LocalDate): List<AssocTile> = listOfNotNull(
-    home?.takeIf { sees.cases }?.tiles?.let { AssocTile(AssocTileKind.Diary, "Diary", it.ongoing.toString(), "ongoing", diaryLine(it), false) },
-    home?.takeIf { sees.list }?.tiles?.let { AssocTile(AssocTileKind.Month, "This Month", it.hearings.toString(), if (it.hearings == 1) "hearing" else "hearings", busiestLine(it), true) },
+    home?.takeIf { sees.cases && "diary" in it.sent }?.tiles?.let { AssocTile(AssocTileKind.Diary, "Diary", it.ongoing.toString(), "ongoing", diaryLine(it), false) },
+    home?.takeIf { sees.list && "this_month" in it.sent }?.tiles?.let { AssocTile(AssocTileKind.Month, "This Month", it.hearings.toString(), if (it.hearings == 1) "hearing" else "hearings", busiestLine(it), true) },
     home?.datesMoved?.takeIf { sees.cases }?.let { AssocTile(AssocTileKind.Moved, "Dates Moved", it.toString(), if (it == 1) "change" else "changes", "Since yesterday", true) },
     alerts?.takeIf { sees.cases }?.let { list ->
         val new = list.count { !it.read }
